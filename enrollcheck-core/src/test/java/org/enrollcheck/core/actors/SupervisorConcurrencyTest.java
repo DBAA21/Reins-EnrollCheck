@@ -78,6 +78,10 @@ class SupervisorConcurrencyTest {
         d -> assertThat(d.report().status()).isEqualTo(SessionStatus.COMPLETED)));
     assertThat(llm.inner.callCount()).isEqualTo(6);
     assertThat(llm.maxInFlight.get()).as("sessions in flight at once").isEqualTo(2);
-    assertThat(harness.activeSessions()).isZero();
+    // FR-06: no session remains. A session replies before it stops, so wait for the stop (as EndToEndReviewTest does).
+    testKit.createTestProbe().awaitAssert(Duration.ofSeconds(3), () -> {
+      assertThat(harness.activeSessions()).isZero();
+      return null;
+    });
   }
 }
