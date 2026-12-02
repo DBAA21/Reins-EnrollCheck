@@ -1,0 +1,11 @@
+config,packetId,split,source,status,expected,reported,matched,unsupported,timeMs,inputTokens,outputTokens,costUsd,llmCalls,error
+1,dc-g01,dev,generated,COMPLETED,0,0,0,0,4887,2521,521,0.0205,1,
+1,dc-g02,dev,generated,COMPLETED,1,1,1,0,4812,2523,484,0.0198,1,
+1,dc-g07,dev,generated,COMPLETED,1,1,1,0,5135,2518,580,0.0217,1,
+1,dc-g11,dev,generated,COMPLETED,1,1,1,0,6171,2476,737,0.0246,1,
+1,dc-h01,dev,hand-written,COMPLETED,0,0,0,0,4336,2523,492,0.0199,1,
+2,dc-g01,dev,generated,COMPLETED,0,0,0,0,16557,7812,2255,0.0763,2,
+2,dc-g02,dev,generated,COMPLETED,1,1,1,0,16372,7883,2200,0.0755,2,
+2,dc-g07,dev,generated,COMPLETED,1,1,1,0,18735,7871,2504,0.0816,2,
+2,dc-g11,dev,generated,COMPLETED,1,1,1,0,15172,7710,1981,0.0705,2,
+2,dc-h01,dev,hand-written,COMPLETED,0,0,0,0,15858,7813,2157,0.0744,2,

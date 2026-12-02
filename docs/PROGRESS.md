@@ -25,7 +25,12 @@ Milestones are defined in docs/SPEC.md section 11.
   - Config 1 found "no immunization dates" on d2 (dc-g11), but the Reviewer replaced every LLM MISSING evidence with the packet's document list, so the label pinned to d2 could not match. Fixed: a MISSING finding keeps its quotes, and gets the document list only when it has none.
   - Config 2 found that dc-g07's immunization certificate was dated before the doses it lists. That was true: the generator could place the MMR dose (birth + 1 year) after the certification date for young children. Fixed: children are 3 to 4.6 years old, so every dose precedes any certification date. `TestSetTest.immunizationDatesAreInOrder` guards it. The test set was regenerated (same defect assignment and labels). `make_hand_cases.py` now reads names and dates from dc-g01's truth.json instead of hard-coded strings. The offline results were rerun with the same metrics (truth: config 2 precision 0.94, recall 0.89).
 - Run 3, on the fixed data ($0.22): config 1 matched 3 of 3 expected issues with no extra findings (precision 1.00, recall 1.00). Config 2 stopped after 1 packet: from then on every call returned HTTP 400 "Your credit balance is too low to access the Anthropic API". The sessions ended FAILED with that cause; nothing hung or retried (400 is not retried). The partial run is kept locally only.
-- Next: once the API account has credit, rerun the dev split, then the full eval.
+- Run 4, after the owner topped up the account ($0.48, `eval/results/daycare-ma-claude-20261202-172401/`). All 10 sessions completed, no errors:
+  - config 1: precision 1.00, recall 1.00, unsupported rate 0.00, 5.1 s and about 3.1k tokens per packet;
+  - config 2: precision 1.00, recall 1.00, unsupported rate 0.00, 16.5 s and about 10k tokens per packet.
+  - Dev split only (5 packets, 3 expected issues), so it is a pipeline check, not a headline result.
+- Real spend to date: $1.45.
+- Next: the full eval (all 25 packets, configs 1 to 3) after M3, as agreed.
 
 ### 2026-12-02 — M2 spec review and fixes
 - Spec review (spec-reviewer subagent, `git diff main...m2-daycare`): no CLAUDE.md architecture violations; 14 findings. Fixed:
