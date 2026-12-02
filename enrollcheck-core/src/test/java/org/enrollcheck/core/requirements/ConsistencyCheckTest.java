@@ -47,6 +47,16 @@ class ConsistencyCheckTest {
   }
 
   @Test
+  void anUnreadableDateIsANoteNotAMismatch() {
+    var r = plugin.run(facts(packet(),
+        doc("d1", "form", "holderName", "Alex Sample", "birthDate", "2021-03-04"),
+        doc("d2", "card", "holderName", "Alex Sample", "birthDate", "04 Mar 2021")), "FC-CON:consistency");
+    assertThat(r.findings()).isEmpty();
+    assertThat(r.outcome()).isEqualTo(RuleOutcome.INDETERMINATE);
+    assertThat(r.notes()).containsExactly("d2: field birthDate is not a readable date: 04 Mar 2021");
+  }
+
+  @Test
   void blankAndMissingValuesAreIgnored() {
     var r = plugin.run(facts(packet(),
         doc("d1", "form", "holderName", "Alex Sample", "birthDate", null),

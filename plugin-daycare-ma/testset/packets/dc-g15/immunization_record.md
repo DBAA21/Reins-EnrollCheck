@@ -3,9 +3,9 @@
 Synthetic test document. Every name and date is made up.
 
 Child's name: Jordan Marie Sample
-Date of birth: 2023-07-23
+Date of birth: 2022-09-26
 
-Immunizations given: DTaP 2023-09-18, 2023-11-25; MMR 2024-08-04; Varicella 2024-08-04
+Immunizations given: DTaP 2022-11-22, 2023-01-29; MMR 2023-10-09; Varicella 2023-10-09
 
 I certify that this child has been immunized in accordance with the current Department of Public Health recommended schedules.
 

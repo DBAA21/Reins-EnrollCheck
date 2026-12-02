@@ -1,7 +1,7 @@
 {
   "packetId": "dc-h04",
   "source": "hand-written",
-  "note": "Semantic inconsistency: every field matches, but the exam statement describes an 8-year-old, while the date of birth (2022-11-30) makes the child 3. Only reading the text catches it (DC-05, d3).",
+  "note": "Semantic inconsistency: every field matches, but the exam statement describes a 10-year-old, while the date of birth (2022-06-08) makes the child 4. Only reading the text catches it (DC-05, d3).",
   "issues": [
     {
       "requirementId": "DC-05",

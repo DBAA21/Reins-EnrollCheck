@@ -3,9 +3,9 @@
 Synthetic test document. Every name and date is made up.
 
 Child's name: Rowan Kai Sample
-Date of birth: 2022-10-18
+Date of birth: 2022-05-19
 
-Immunizations given: DTaP 2022-12-13, 2023-02-19; MMR 2023-11-13; Varicella 2023-11-13
+Immunizations given: DTaP 2022-07-14, 2022-09-20; MMR 2023-06-14; Varicella 2023-06-14
 
 I certify that this child has been immunized in accordance with the current Department of Public Health recommended schedules.
 

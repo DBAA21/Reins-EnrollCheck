@@ -18,6 +18,43 @@ Milestones are defined in docs/SPEC.md section 11.
 - Next:
 -->
 
+### 2026-12-02 — First real Claude runs (dev split) and what they found
+- Owner asked for a real run. I ran `eval plugin-daycare-ma/testset --configs 1,2 --split dev --llm claude --allow-spend --max-run-cost 3` with the key loaded from `.env` into the process environment (never printed). Ledger total after all runs: $0.96 (git-ignored `eval/spend.json`).
+- Run 1: 5 of 10 sessions SKIPPED by the spend guard although only about $0.22 had been spent. The guard stopped for good the first time "one more could pass the cap" held. Fixed: it now waits for in-flight sessions to report their real cost and stops only when nothing is in flight and one more session could pass the cap (`EvalCommandTest.withSeveralInFlightTheGuardWaitsForRealCostsInsteadOfStoppingForGood`).
+- Run 2 (all 10 completed, $0.52): config 1 precision 0.67, recall 0.67; config 2 precision 0.75, recall 1.00. The two mismatches were real problems on our side:
+  - Config 1 found "no immunization dates" on d2 (dc-g11), but the Reviewer replaced every LLM MISSING evidence with the packet's document list, so the label pinned to d2 could not match. Fixed: a MISSING finding keeps its quotes, and gets the document list only when it has none.
+  - Config 2 found that dc-g07's immunization certificate was dated before the doses it lists. That was true: the generator could place the MMR dose (birth + 1 year) after the certification date for young children. Fixed: children are 3 to 4.6 years old, so every dose precedes any certification date. `TestSetTest.immunizationDatesAreInOrder` guards it. The test set was regenerated (same defect assignment and labels). `make_hand_cases.py` now reads names and dates from dc-g01's truth.json instead of hard-coded strings. The offline results were rerun with the same metrics (truth: config 2 precision 0.94, recall 0.89).
+- Run 3, on the fixed data ($0.22): config 1 matched 3 of 3 expected issues with no extra findings (precision 1.00, recall 1.00). Config 2 stopped after 1 packet: from then on every call returned HTTP 400 "Your credit balance is too low to access the Anthropic API". The sessions ended FAILED with that cause; nothing hung or retried (400 is not retried). The partial run is kept locally only.
+- Run 4, after the owner topped up the account ($0.48, `eval/results/daycare-ma-claude-20261202-172401/`). All 10 sessions completed, no errors:
+  - config 1: precision 1.00, recall 1.00, unsupported rate 0.00, 5.1 s and about 3.1k tokens per packet;
+  - config 2: precision 1.00, recall 1.00, unsupported rate 0.00, 16.5 s and about 10k tokens per packet.
+  - Dev split only (5 packets, 3 expected issues), so it is a pipeline check, not a headline result.
+- Real spend to date: $1.45.
+- Next: the full eval (all 25 packets, configs 1 to 3) after M3, as agreed.
+
+### 2026-12-02 — M2 spec review and fixes
+- Spec review (spec-reviewer subagent, `git diff main...m2-daycare`): no CLAUDE.md architecture violations; 14 findings. Fixed:
+  - Spend accounting (paid path): a row's cost and tokens are now the larger of the report's usage and the trajectory's LLM_RESPONSE events, so calls of a step that later timed out still count. The ledger is written in a `finally`, so a run that throws or stops early still records its spend.
+  - `SupportChecker`: a blank-field pointer without a quote supports only UNSIGNED; an EXPIRED, LATE or INCONSISTENT finding without a quote is unsupported (NFR-02).
+  - `consistency`: in a date field, a value `DateValues` can't read is a note (INDETERMINATE), not a false INCONSISTENT.
+  - `summary.md`: mean and max time and tokens per packet count only sessions that ran (not SKIPPED, REJECTED or NO_REPLY).
+  - NFR-07: the config hash includes `--store`, and summary.md shows the store.
+  - `Matcher`: maximum bipartite matching (augmenting paths); the score no longer depends on finding order.
+  - KR-01 IT: re-ingest now compares the chunkId lists themselves (new read query `LIST_CHUNK_IDS`), including a split corpus.
+  - `TruthLlmClient` reads every truth.json in its constructor; no file I/O on the Reviewer's thread (NFR-05).
+  - Generator: `cleanShare: 0` no longer divides by zero. A packet missing from split.json is "unsplit" and never in the headline.
+  - `--store neo4j` with Neo4j down exits 2 with a message and closes the driver.
+- Left as known issues (logged, not fixed in M2):
+  - The per-session cost cap is checked before each call, so one call can pass `caps.cost-usd`. The run guard counts in-flight sessions at that cap, so a run can pass its cap by at most one call per session. Revisit before the real eval.
+  - KR-04 neighbors exist in both stores and are tested at the store level, but the Retriever does not attach them to hits yet (Should; on the cut list).
+  - KR-02 "configurable embedding model": only MiniLM exists (D5). The model id is stored on every chunk but not checked against the query embedder.
+  - Ingest is not one transaction. A failure mid-ingest leaves requirements without CITES until the next ingest; requirements, rules and types removed from the YAML are not deleted.
+  - Vector search filters by plugin after a global top-N (candidates = max(50, 10k)). With a much larger second corpus (M4), a small plugin could get fewer than k hits. Check this when onboarding-ma is ingested.
+- Evidence:
+  - `mvn -q test`, exit 0: 211 tests (core 139, plugin-stub 5, plugin-daycare-ma 29, app 38), 0 failures.
+  - `env -u ANTHROPIC_API_KEY mvn -q verify -Pintegration`, exit 0: Neo4jKnowledgeStoreIT 9/9, DaycareRetrievalIT 4/4, Claude IT skipped.
+  - Offline evals rerun with the fixes: same metrics (truth: config 2 precision 0.94, recall 0.89 on the test split).
+
 ### 2026-12-02 — M2-5 eval harness, concurrency limit, summary.md (sub-slice 5 of 5)
 - Done:
   - FR-07: `ReviewSupervisor` runs at most `enrollcheck.sessions.max-concurrent` (default 4) sessions; validated packets beyond that wait in order.
@@ -33,10 +70,10 @@ Milestones are defined in docs/SPEC.md section 11.
   - `mvn -q test`, exit 0 (counts in the commit message), including:
     - `SupervisorConcurrencyTest`: 6 packets at a limit of 2; at most 2 in flight, all 6 completed;
     - `EvalCommandTest`: a truth run writes both files with the expected rows; claude without `--allow-spend`, or with a full ledger, exits 2; a priced fake stops after 3 packets at a $2.50 cap and records $1.80.
-  - `java -jar enrollcheck-app/target/enrollcheck.jar eval plugin-daycare-ma/testset --configs 1,2 --llm truth`, exit 0. Committed: `eval/results/daycare-ma-truth-20261202-050859/`. Test split, 20 packets:
+  - `java -jar enrollcheck-app/target/enrollcheck.jar eval plugin-daycare-ma/testset --configs 1,2 --llm truth`, exit 0. Committed: `eval/results/daycare-ma-truth-20261202-135946/`. Test split, 20 packets:
     - config 2: precision 0.94, recall 0.89, unsupported rate 0.00. The misses are the hard cases h03 (wrong declared type: a false DC-02 MISSING and a missed DC-04) and h04 (a contradiction only reading catches);
     - config 1: reports nothing (the truth client proposes no findings).
-  - Same with `--llm fake`, exit 0: `eval/results/daycare-ma-fake-20261202-050900/`. Config 2 precision 0.80, recall 0.22: only presence checks fire without extraction.
+  - Same with `--llm fake`, exit 0: `eval/results/daycare-ma-fake-20261202-135946/`. Config 2 precision 0.80, recall 0.22: only presence checks fire without extraction.
   - Same truth run with `--store neo4j` on a throwaway Neo4j after `ingest daycare-ma`: identical metrics. 25 packets loaded into the graph (25 GRAPH_LOADED events); regulation chunks still 969 after the run (KR-05).
 - Left / known issues:
   - The M2 criterion "configs 1 and 2 run on the full daycare test set and summary.md is produced" is met with the offline clients. The real Claude run waits for the owner's budget approval, so M2 stays unchecked and untagged.

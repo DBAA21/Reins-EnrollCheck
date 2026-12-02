@@ -1,17 +1,19 @@
 {
   "meta" : {
     "pluginId" : "daycare-ma",
-    "runId" : "daycare-ma-truth-20261202-050859",
-    "startedAt" : "2026-12-02T05:09:00.323094Z",
+    "runId" : "daycare-ma-truth-20261202-172013",
+    "startedAt" : "2026-12-02T17:20:13.579257Z",
     "llm" : "truth",
     "model" : "offline-truth",
     "effort" : "medium",
-    "configHash" : "49788455afc4",
+    "store" : "memory",
+    "configHash" : "5d2f8131303d",
     "testSet" : "plugin-daycare-ma/testset",
     "packets" : 25,
     "note" : "offline truth client: perfect field extraction and no LLM findings, so config 2 measures the rules and labels; config 1 reports nothing. Not a Claude result."
   },
   "configs" : [ 1, 2 ],
   "store" : "memory",
+  "split" : "all",
   "costUsd" : 0.0
 }

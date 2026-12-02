@@ -3,9 +3,9 @@
 Synthetic test document. Every name and date is made up.
 
 Child's name: Quinn Lee Mockley
-Date of birth: 2023-04-08
+Date of birth: 2022-08-08
 
-Immunizations given: DTaP 2023-06-09, 2023-08-12; MMR 2024-04-07; Varicella 2024-04-07
+Immunizations given: DTaP 2022-10-09, 2022-12-12; MMR 2023-08-08; Varicella 2023-08-08
 
 I certify that this child has been immunized in accordance with the current Department of Public Health recommended schedules.
 

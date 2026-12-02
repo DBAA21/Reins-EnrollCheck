@@ -62,4 +62,10 @@ class SupportCheckerTest {
     assertThat(checker.supported(finding(FindingType.UNSIGNED, "DC-02:signature", CHUNK,
         Evidence.field("d9", "practitionerSignature", null)), packet)).isFalse();
   }
+
+  @Test
+  void aFieldPointerWithoutAQuoteSupportsNothingButUnsigned() {
+    assertThat(checker.supported(finding(FindingType.EXPIRED, "DC-02:expiry", CHUNK,
+        Evidence.field("d3", "examDate", null)), packet)).isFalse();
+  }
 }

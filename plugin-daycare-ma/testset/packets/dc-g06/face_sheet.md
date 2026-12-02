@@ -3,7 +3,7 @@
 Synthetic test document. Every name, address and number is made up.
 
 Child's name: Rowan Sky Specimen
-Date of birth: June 22, 2023
+Date of birth: September 12, 2022
 Primary language: English
 
 Parent/guardian: Jordan Specimen, 12 Example Street, Springfield, MA

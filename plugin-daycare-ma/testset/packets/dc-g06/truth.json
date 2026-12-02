@@ -3,7 +3,7 @@
     "documentType" : "emergency-contacts",
     "fields" : {
       "childName" : "Rowan Sky Specimen",
-      "childDateOfBirth" : "June 22, 2023",
+      "childDateOfBirth" : "September 12, 2022",
       "contact1Name" : "Chris Roe",
       "contact1Phone" : "(555) 012-8425",
       "contact1Address" : "77 Mock Lane, Springfield, MA",
@@ -16,7 +16,7 @@
     "documentType" : "physical-exam",
     "fields" : {
       "childName" : "Rowan Sky Specimen",
-      "childDateOfBirth" : "6/22/2023",
+      "childDateOfBirth" : "9/12/2022",
       "examDate" : "July 9, 2026",
       "practitionerName" : "Lee Demoson, NP",
       "practitionerSignature" : null,
@@ -27,7 +27,7 @@
     "documentType" : "enrollment-agreement",
     "fields" : {
       "childName" : "Rowan Sky Specimen",
-      "childDateOfBirth" : "June 22, 2023",
+      "childDateOfBirth" : "September 12, 2022",
       "parentName" : "Jordan Specimen",
       "parentSignature" : "Jordan Specimen",
       "signatureDate" : "2026-07-28"

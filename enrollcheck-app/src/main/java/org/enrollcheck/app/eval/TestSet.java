@@ -47,7 +47,9 @@ public record TestSet(Path root, List<Item> items) {
         issues.add(new ExpectedIssue(i.get("requirementId").asText(), FindingType.valueOf(i.get("type").asText()),
             i.hasNonNull("documentId") ? i.get("documentId").asText() : null));
       }
-      items.add(new Item(packet, dir, split.getOrDefault(packet.packetId(), "test"), e.path("source").asText("?"),
+      // A packet split.json doesn't list is "unsplit": reported in results.csv, never in the headline.
+      items.add(new Item(packet, dir, split.isEmpty() ? "test" : split.getOrDefault(packet.packetId(), "unsplit"),
+          e.path("source").asText("?"),
           List.copyOf(issues)));
     }
     return new TestSet(root, List.copyOf(items));

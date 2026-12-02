@@ -14,8 +14,9 @@ import org.enrollcheck.core.spi.EnrollCheckPlugin;
 /**
  * SPEC section 9: a claim is supported when every citation resolves (its rule belongs to the plugin,
  * its chunk to the corpus) and, unless it is MISSING, its evidence is in the packet: each quote is on
- * its cited page (ignoring case and runs of whitespace), and a blank-field pointer names a document of
- * the packet. This is the structural check; whether the passage really backs the finding is the
+ * its cited page (ignoring case and runs of whitespace). A blank-field pointer (no quote) supports
+ * only an UNSIGNED finding, whose evidence is a blank signature line, and must name a document of the
+ * packet; for any other type a missing quote means the claim is unsupported. This is the structural check; whether the passage really backs the finding is the
  * separate hand-check of 30 findings per configuration.
  */
 public final class SupportChecker {
@@ -53,6 +54,9 @@ public final class SupportChecker {
         return false;
       }
       if (e.isBlankField()) {
+        if (f.type() != FindingType.UNSIGNED) {
+          return false;
+        }
         continue;
       }
       Page page = e.page() == null ? null : d.page(e.page());

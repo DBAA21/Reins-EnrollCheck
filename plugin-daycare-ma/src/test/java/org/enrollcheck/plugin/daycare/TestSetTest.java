@@ -144,6 +144,26 @@ class TestSetTest {
     }
   }
 
+  /**
+   * The records never contradict themselves by accident: on each immunization record the child is born
+   * before every dose, and every dose is before the certification date. (A real review found this once.)
+   */
+  @Test
+  void immunizationDatesAreInOrder() throws Exception {
+    var iso = java.util.regex.Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
+    for (Path p : packets()) {
+      JsonNode d2 = json(p.resolve("truth.json")).path("d2").path("fields");
+      if (d2.isMissingNode() || d2.path("doseDates").isNull() || d2.path("certificationDate").isNull()) {
+        continue;
+      }
+      var born = org.enrollcheck.core.spi.DateValues.parse(d2.get("childDateOfBirth").asText()).orElseThrow();
+      var certified = org.enrollcheck.core.spi.DateValues.parse(d2.get("certificationDate").asText()).orElseThrow();
+      var doses = iso.matcher(d2.get("doseDates").asText()).results().map(m -> java.time.LocalDate.parse(m.group())).toList();
+      assertThat(doses).as(p.getFileName().toString()).isNotEmpty()
+          .allSatisfy(d -> assertThat(d).isAfter(born).isBeforeOrEqualTo(certified));
+    }
+  }
+
   /** With perfect extraction, the rules find exactly the labeled issues of every generated packet. */
   @Test
   void rulesOnTruthFieldsMatchEveryGeneratedLabel() throws Exception {

@@ -480,13 +480,13 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
       String reqId = f.get("requirementId").asText();
       FindingType type = FindingType.valueOf(f.get("type").asText());
       List<Evidence> evidence = new ArrayList<>();
-      if (type == FindingType.MISSING) {
-        // SPEC section 2: a MISSING finding's evidence is the packet's document list.
+      for (JsonNode e : f.get("evidence")) {
+        evidence.add(Evidence.quote(e.get("documentId").asText(), e.get("page").asInt(), e.get("quote").asText()));
+      }
+      if (type == FindingType.MISSING && evidence.isEmpty()) {
+        // SPEC section 2: a MISSING finding without a quote rests on the packet's document list. With a quote
+        // (content missing from a document that is there, e.g. a blank section) the quote is kept.
         evidence.add(Evidence.absence(loop.packet.documentIds()));
-      } else {
-        for (JsonNode e : f.get("evidence")) {
-          evidence.add(Evidence.quote(e.get("documentId").asText(), e.get("page").asInt(), e.get("quote").asText()));
-        }
       }
       List<Citation> citations = new ArrayList<>();
       for (JsonNode c : f.get("citations")) {

@@ -164,13 +164,24 @@ final class StandardChecks {
    */
   static Outcome consistency(CheckSpec check, PacketFacts facts) {
     List<CandidateFinding> findings = new ArrayList<>();
+    List<String> notes = new ArrayList<>();
     for (String field : strings(check.params().get("fields"))) {
-      Map<String, List<Map.Entry<Document, ExtractedField>>> byValue = new LinkedHashMap<>();
+      List<Map.Entry<Document, ExtractedField>> present = new ArrayList<>();
       for (Document d : facts.packet().documents()) {
         Optional<ExtractedField> f = extracted(facts, d, field);
         if (f.isPresent() && !isBlank(f.get().value())) {
-          byValue.computeIfAbsent(comparable(f.get().value()), k -> new ArrayList<>()).add(Map.entry(d, f.get()));
+          present.add(Map.entry(d, f.get()));
         }
+      }
+      // A date field: values that are not readable dates are left out with a note, never a mismatch.
+      boolean dateField = present.stream().anyMatch(e -> DateValues.parse(e.getValue().value()).isPresent());
+      Map<String, List<Map.Entry<Document, ExtractedField>>> byValue = new LinkedHashMap<>();
+      for (var e : present) {
+        if (dateField && DateValues.parse(e.getValue().value()).isEmpty()) {
+          notes.add(e.getKey().documentId() + ": field " + field + " is not a readable date: " + e.getValue().value());
+          continue;
+        }
+        byValue.computeIfAbsent(comparable(e.getValue().value()), k -> new ArrayList<>()).add(e);
       }
       if (byValue.size() < 2) {
         continue;
@@ -186,7 +197,7 @@ final class StandardChecks {
       findings.add(new CandidateFinding(FindingType.INCONSISTENT,
           field + " differs across documents: " + String.join("; ", shown), evidence));
     }
-    return new Outcome(findings, List.of());
+    return new Outcome(findings, notes);
   }
 
   // ---- helpers -------------------------------------------------------------------------------

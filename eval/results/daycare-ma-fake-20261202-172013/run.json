@@ -1,17 +1,19 @@
 {
   "meta" : {
     "pluginId" : "daycare-ma",
-    "runId" : "daycare-ma-fake-20261202-050900",
-    "startedAt" : "2026-12-02T05:09:00.998815Z",
+    "runId" : "daycare-ma-fake-20261202-172013",
+    "startedAt" : "2026-12-02T17:20:14.231060Z",
     "llm" : "fake",
     "model" : "offline-fake",
     "effort" : "medium",
-    "configHash" : "e29acfaa71f6",
+    "store" : "memory",
+    "configHash" : "525508948aeb",
     "testSet" : "plugin-daycare-ma/testset",
     "packets" : 25,
     "note" : "offline fake client: no field values and no LLM findings; this measures the pipeline only."
   },
   "configs" : [ 1, 2 ],
   "store" : "memory",
+  "split" : "all",
   "costUsd" : 0.0
 }

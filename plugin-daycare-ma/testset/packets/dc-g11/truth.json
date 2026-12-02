@@ -3,7 +3,7 @@
     "documentType" : "emergency-contacts",
     "fields" : {
       "childName" : "Jordan Ray Specimen",
-      "childDateOfBirth" : "January 18, 2023",
+      "childDateOfBirth" : "July 1, 2022",
       "contact1Name" : "Morgan Lee",
       "contact1Phone" : "(555) 015-4865",
       "contact1Address" : "12 Example Street, Springfield, MA",
@@ -16,7 +16,7 @@
     "documentType" : "immunization-record",
     "fields" : {
       "childName" : "Jordan Ray Specimen",
-      "childDateOfBirth" : "2023-01-18",
+      "childDateOfBirth" : "2022-07-01",
       "providerName" : "Pat Example, MD",
       "providerSignature" : "Pat Example",
       "certificationDate" : "2026-04-21",
@@ -27,7 +27,7 @@
     "documentType" : "physical-exam",
     "fields" : {
       "childName" : "Jordan Ray Specimen",
-      "childDateOfBirth" : "1/18/2023",
+      "childDateOfBirth" : "7/1/2022",
       "examDate" : "June 11, 2026",
       "practitionerName" : "Pat Example, MD",
       "practitionerSignature" : "Pat Example",
@@ -38,7 +38,7 @@
     "documentType" : "enrollment-agreement",
     "fields" : {
       "childName" : "Jordan Ray Specimen",
-      "childDateOfBirth" : "January 18, 2023",
+      "childDateOfBirth" : "July 1, 2022",
       "parentName" : "Alex Specimen",
       "parentSignature" : "Alex Specimen",
       "signatureDate" : "2026-08-28"

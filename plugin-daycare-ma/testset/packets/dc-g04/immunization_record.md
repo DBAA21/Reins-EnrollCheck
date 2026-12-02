@@ -3,9 +3,9 @@
 Synthetic test document. Every name and date is made up.
 
 Child's name: Rowan Lee Testwood
-Date of birth: 2023-10-17
+Date of birth: 2022-11-06
 
-Immunizations given: DTaP 2023-12-21, 2024-02-20; MMR 2024-11-15; Varicella 2024-11-15
+Immunizations given: DTaP 2023-01-10, 2023-03-12; MMR 2023-12-06; Varicella 2023-12-06
 
 I certify that this child has been immunized in accordance with the current Department of Public Health recommended schedules.
 

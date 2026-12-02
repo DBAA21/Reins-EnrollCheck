@@ -3,7 +3,7 @@
     "documentType" : "emergency-contacts",
     "fields" : {
       "childName" : "Rowan Lee Testwood",
-      "childDateOfBirth" : "October 17, 2023",
+      "childDateOfBirth" : "November 6, 2022",
       "contact1Name" : "Pat Doe",
       "contact1Phone" : "(555) 014-6387",
       "contact1Address" : "48 Sample Road, Springfield, MA",
@@ -16,18 +16,18 @@
     "documentType" : "immunization-record",
     "fields" : {
       "childName" : "Rowan Lee Testwood",
-      "childDateOfBirth" : "2023-10-17",
+      "childDateOfBirth" : "2022-11-06",
       "providerName" : "Lee Demoson, NP",
       "providerSignature" : "Lee Demoson",
       "certificationDate" : "2026-06-09",
-      "doseDates" : "DTaP 2023-12-21, 2024-02-20; MMR 2024-11-15; Varicella 2024-11-15"
+      "doseDates" : "DTaP 2023-01-10, 2023-03-12; MMR 2023-12-06; Varicella 2023-12-06"
     }
   },
   "d4" : {
     "documentType" : "enrollment-agreement",
     "fields" : {
       "childName" : "Rowan Lee Testwood",
-      "childDateOfBirth" : "October 17, 2023",
+      "childDateOfBirth" : "November 6, 2022",
       "parentName" : "Robin Testwood",
       "parentSignature" : "Robin Testwood",
       "signatureDate" : "2026-07-25"

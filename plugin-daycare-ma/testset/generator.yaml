@@ -15,7 +15,9 @@ values:
   childMiddle: { pick: [Lee, Ann, James, Marie, Ray, Jo, Kai, Sky] }
   childLast: { pick: [Sample, Example, Testwood, Placeholder, Demoson, Fictiva, Mockley, Specimen] }
   childName: { template: "{{childFirst}} {{childMiddle}} {{childLast}}" }
-  childDateOfBirth: { date: { daysBefore: [420, 1700] } }
+  # Ages 3 to 4.6: every dose (at most 400 days after birth) is then before any certification date, even an
+  # expired one (380-700 days back), so the generated records never contradict themselves.
+  childDateOfBirth: { date: { daysBefore: [1100, 1700] } }
   parentFirst: { pick: [Alex, Sam, Jamie, Drew, Robin, Taylor, Jordan, Cameron] }
   parentName: { template: "{{parentFirst}} {{childLast}}" }
   contact1Name: { pick: [Morgan Lee, Pat Doe, Chris Roe, Dana Poe, Lou Moe, Kit Noe] }

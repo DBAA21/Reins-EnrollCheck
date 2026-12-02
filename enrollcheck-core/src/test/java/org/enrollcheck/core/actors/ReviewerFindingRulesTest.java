@@ -79,6 +79,16 @@ class ReviewerFindingRulesTest {
   }
 
   @Test
+  void aBaselineMissingFindingKeepsItsQuoteWhenItHasOne() throws Exception {
+    var packet = TestPackets.missingIdProof();
+    var llm = new FakeLlmClient().thenRespond(FakeLlmClient.tools(toolUse("submit_findings", finding("MISSING",
+        "[{\"documentId\":\"d1\",\"page\":1,\"quote\":\"Holder: Alex Sample\"}]", "permit-rules#section-3-requests"))));
+    var report = harness(llm).review(packet, ReviewConfig.LLM_ONLY);
+    assertThat(report.findings()).singleElement().satisfies(f -> assertThat(f.evidence())
+        .containsExactly(org.enrollcheck.core.model.Evidence.quote("d1", 1, "Holder: Alex Sample")));
+  }
+
+  @Test
   void aCitationOutsideTheCorpusIsRejected() throws Exception {
     var packet = TestPackets.missingIdProof();
     var llm = new FakeLlmClient()

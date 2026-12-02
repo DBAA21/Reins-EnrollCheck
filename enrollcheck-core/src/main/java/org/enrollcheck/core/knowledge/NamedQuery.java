@@ -39,7 +39,8 @@ public enum NamedQuery {
   PASSAGES_FOR_REQUIREMENTS(Kind.READ, "passages-for-requirements", Set.of("pluginId", "requirementIds")),
   SEARCH_REGULATIONS(Kind.READ, "search-regulations", Set.of("pluginId", "embedding", "candidates", "k")),
   PASSAGE_NEIGHBORS(Kind.READ, "passage-neighbors", Set.of("pluginId", "chunkId")),
-  COUNT_REGULATION_CHUNKS(Kind.READ, "count-regulation-chunks", Set.of("pluginId"));
+  COUNT_REGULATION_CHUNKS(Kind.READ, "count-regulation-chunks", Set.of("pluginId")),
+  LIST_CHUNK_IDS(Kind.READ, "list-chunk-ids", Set.of("pluginId"));
 
   /** SCHEMA and INGEST run only from the ingest command; PACKET at packet load; READ anywhere. */
   public enum Kind { SCHEMA, INGEST, PACKET, READ }
