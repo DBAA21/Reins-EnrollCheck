@@ -34,6 +34,16 @@ final class ReviewerPrompts {
       at least one citation chunkId taken from the passages below or from search_regulations.
       When you are done, call submit_findings exactly once. Submit an empty list if you found nothing.""";
 
+  /** Added to PROPOSE_SYSTEM when the graph tools are available (configs 2 and 3). */
+  static final String GRAPH_TOOLS_NOTE = """
+      You can also call missing_documents, requirements_for and citations_for to look up facts about this packet       and the requirements in the knowledge graph.""";
+
+  /** Config 1 (SPEC section 9, D10): the model alone, with no rules, retrieval or verification. */
+  static final String BASELINE_SYSTEM = """
+      You review one submitted packet against a list of requirements. Read every document and report each       requirement the packet does not meet: a required document that is missing (MISSING), a document past its       validity period (EXPIRED), a record dated after its deadline (LATE), a missing signature (UNSIGNED), or       information that disagrees across documents (INCONSISTENT). Use the packet's as-of date for all date logic.
+      Every finding needs the requirementId it affects and at least one citation chunkId from that requirement's       citations below. Every finding except MISSING needs at least one verbatim evidence quote with its page number.
+      Call submit_findings exactly once. Submit an empty list if the packet meets every requirement.""";
+
   static final String CORRECTION = "Your last output was not valid. Fix the problems listed in the tool results and "
       + "continue. This is the only retry.";
 
@@ -43,6 +53,26 @@ final class ReviewerPrompts {
     for (DocumentTypeDef t : plugin.requirements().documentTypes()) {
       sb.append("- ").append(t.id()).append(" (").append(t.label()).append("): ")
           .append(String.join(", ", t.fields())).append('\n');
+    }
+    sb.append('\n');
+    appendDocuments(sb, packet);
+    return sb.toString();
+  }
+
+  static String baselineUser(EnrollCheckPlugin plugin, Packet packet, java.util.Set<String> requirementIds) {
+    StringBuilder sb = new StringBuilder();
+    sb.append("Requirements that apply to this packet:\n");
+    for (Requirement r : plugin.requirements().requirements()) {
+      if (!requirementIds.contains(r.id())) {
+        continue;
+      }
+      String type = plugin.requirements().documentType(r.documentType()).map(DocumentTypeDef::label)
+          .orElse(r.documentType());
+      sb.append("- ").append(r.id()).append(": ").append(r.description()).append(" (document type: ").append(type)
+          .append("). Citations: ");
+      sb.append(r.citations().stream()
+          .map(c -> c + " (" + plugin.corpus().passage(c).map(p -> p.section()).orElse(c) + ")")
+          .collect(Collectors.joining(", "))).append('\n');
     }
     sb.append('\n');
     appendDocuments(sb, packet);

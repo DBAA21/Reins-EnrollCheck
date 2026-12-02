@@ -18,6 +18,27 @@ Milestones are defined in docs/SPEC.md section 11.
 - Next:
 -->
 
+### 2026-12-01 — M2-3 review configs, graph tools, Reviewer (sub-slice 3 of 5)
+- Done:
+  - `ReviewConfig { LLM_ONLY, GROUNDED, FULL }` (SPEC section 9), carried by `SubmitPacket` (FULL by default) and logged at SESSION_STARTED.
+  - SessionActor, one path per config:
+    - LLM_ONLY: one `baseline` phase;
+    - GROUNDED: `loadingGraph` → retrieving → extracting → rules → proposing, then reporting with findings left PROPOSED and no actions;
+    - FULL: as before (stub Judge until M3), now also loading the graph.
+  - RetrieverActor: `LoadPacket` (logged as the new event type GRAPH_LOADED; it is a write, not a retrieval) and `GraphQuery` (RETRIEVAL with query name, params and row count). A failed load fails the session before any LLM call.
+  - Reviewer:
+    - `Baseline` request: submit_findings only; all five types; MISSING evidence is the packet's document list, and every other type needs a quote;
+    - graph tools `missing_documents`, `requirements_for` and `citations_for` (requirementId limited to applicable requirements), with pluginId and packetId filled in by code (KR-07);
+    - a slow or failed graph ask is an error tool result and the loop goes on;
+    - citations are checked against the corpus in code instead of a schema enum (494 chunk ids would go into every request).
+  - CLI `review --config llm_only|grounded|full --store memory|neo4j`. With neo4j, a corpus that was never ingested exits 2 with "Run `enrollcheck ingest <plugin>` first".
+- Evidence:
+  - `mvn -q test`, exit 0: 181 tests (core 137, plugin-stub 5, plugin-daycare-ma 24, app 15), 0 failures. M1's `SessionPhasesTest` passes unchanged.
+  - `env -u ANTHROPIC_API_KEY mvn -q verify -Pintegration`, exit 0: `Neo4jKnowledgeStoreIT` 9/9, now including a whole GROUNDED review on Neo4j whose graph tools read real rows and which leaves the regulation chunk count unchanged (KR-05); `DaycareRetrievalIT` 4/4; Claude IT skipped.
+  - Throwaway Neo4j, CLI end to end: `review --store neo4j` before ingest exits 2 with the hint. After `ingest daycare-ma`, `review samples/daycare/missing-exam --llm fake --store neo4j --config grounded` exits 0 with one PROPOSED MISSING DC-02 cited to 606 CMR 7.04(7). The graph holds the packet's 3 documents and 5 SUBJECT_TO edges; the trajectory has GRAPH_LOADED, RETRIEVAL and 12 RULE_RESULT events, and no VERDICT or ACTION.
+- Left / known issues: the propose prompt does not yet show passage neighbors (KR-04 is available in the store and the IT).
+- Next: M2-4, the seeded test-set generator and 25 labeled daycare packets.
+
 ### 2026-12-01 — M2-2 Neo4j knowledge layer and `ingest` (sub-slice 2 of 5)
 - Done:
   - Core `knowledge/` (domain-free):

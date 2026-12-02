@@ -71,6 +71,43 @@ class ReviewCommandTest {
   }
 
   @Test
+  void groundedDaycareReviewProposesButNeverVerifiesOrActs() throws Exception {
+    var r = run("", SAMPLES.resolveSibling("daycare").resolve("missing-exam").toString(), "--llm", "fake",
+        "--config", "grounded", "--out", out.toString());
+    assertThat(r.exit()).as(r.stderr()).isZero();
+    var report = onlyReport();
+    assertThat(report.findings()).singleElement().satisfies(f -> {
+      assertThat(f.requirementId()).isEqualTo("DC-02");
+      assertThat(f.status().name()).isEqualTo("PROPOSED");
+    });
+    assertThat(report.actions()).isEmpty();
+  }
+
+  @Test
+  void llmOnlyRunsTheBaselineWithoutRules() throws Exception {
+    var r = run("", SAMPLES.resolveSibling("daycare").resolve("missing-exam").toString(), "--llm", "fake",
+        "--config", "llm_only", "--out", out.toString());
+    assertThat(r.exit()).as(r.stderr()).isZero();
+    // The offline fake submits no findings, and config 1 runs no rules, so nothing is reported.
+    assertThat(onlyReport().findings()).isEmpty();
+    assertThat(Files.readString(Path.of(onlyReport().trajectoryPath()))).contains("\"config\":\"LLM_ONLY\"")
+        .doesNotContain("RULE_RESULT");
+  }
+
+  @Test
+  void neo4jStoreWithoutCredentialsFailsFast() throws Exception {
+    var cmd = new ReviewCommand();
+    var e = new ByteArrayOutputStream();
+    cmd.stderr = new PrintStream(e, true);
+    cmd.env = java.util.Map.of();
+    int exit = new CommandLine(cmd).execute(SAMPLES.resolve("missing-address").toString(), "--llm", "fake",
+        "--store", "neo4j", "--out", out.toString());
+    assertThat(exit).isEqualTo(2);
+    assertThat(e.toString()).contains("Cannot connect to Neo4j").contains("NEO4J_PASSWORD is not set");
+    assertThat(out.resolve("reports")).doesNotExist();
+  }
+
+  @Test
   void invalidPacketIsRejectedBeforeAnySession() throws Exception {
     Files.writeString(out.resolve("manifest.json"), "{ \"packetId\": \"x\" }");
     var r = run("", out.toString(), "--llm", "fake", "--out", out.toString());

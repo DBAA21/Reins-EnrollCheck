@@ -23,7 +23,13 @@ public final class ReviewSupervisor {
 
   public sealed interface Command {}
 
-  public record SubmitPacket(Packet packet, ActorRef<SubmitResult> replyTo) implements Command {}
+  /** {@code config}: which evaluation configuration to run (SPEC section 9); FULL by default. */
+  public record SubmitPacket(Packet packet, org.enrollcheck.core.model.ReviewConfig config,
+      ActorRef<SubmitResult> replyTo) implements Command {
+    public SubmitPacket(Packet packet, ActorRef<SubmitResult> replyTo) {
+      this(packet, org.enrollcheck.core.model.ReviewConfig.FULL, replyTo);
+    }
+  }
 
   /** How many sessions are running. For tests and monitoring. */
   public record ActiveSessions(ActorRef<Integer> replyTo) implements Command {}
@@ -71,7 +77,7 @@ public final class ReviewSupervisor {
           }
           String sessionId = UUID.randomUUID().toString();
           var session = ctx.spawn(
-              SessionActor.create(sessionId, m.packet(), plugin.get(), deps, approvals, finishedAdapter),
+              SessionActor.create(sessionId, m.packet(), m.config(), plugin.get(), deps, approvals, finishedAdapter),
               "session-" + sessionId);
           ctx.watchWith(session, new SessionEnded(sessionId));
           waiting.put(sessionId, m.replyTo());

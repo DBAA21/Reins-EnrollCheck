@@ -142,6 +142,44 @@ class Neo4jKnowledgeStoreIT {
   }
 
   @Test
+  void kr05AWholeGroundedReviewOnNeo4jLeavesRegulationNodesUnchanged(@org.junit.jupiter.api.io.TempDir java.nio.file.Path out)
+      throws Exception {
+    var before = graph.read(NamedQuery.COUNT_REGULATION_CHUNKS, Map.of("pluginId", FakePlugin.ID));
+    var packet = TestPackets.missingIdProof();
+    var turns = new java.util.concurrent.atomic.AtomicInteger();
+    var llm = new org.enrollcheck.core.testkit.FakeLlmClient().otherwise(req -> {
+      if (req.purpose() == org.enrollcheck.core.llm.Purpose.REVIEWER_EXTRACT) {
+        return org.enrollcheck.core.testkit.ReviewerScripts.recordAll(packet);
+      }
+      return switch (turns.getAndIncrement()) {
+        case 0 -> org.enrollcheck.core.testkit.FakeLlmClient.tools(
+            org.enrollcheck.core.testkit.FakeLlmClient.toolUse("missing_documents", "{}"));
+        case 1 -> org.enrollcheck.core.testkit.ReviewerScripts.search("proof of identity");
+        default -> org.enrollcheck.core.testkit.ReviewerScripts.submitNothing();
+      };
+    });
+    var testKit = akka.actor.testkit.typed.javadsl.ActorTestKit.create();
+    try {
+      var harness = new org.enrollcheck.core.testkit.ReviewHarness(testKit, PERMIT, llm,
+          org.enrollcheck.core.testkit.ScriptedApprover.approving(), org.enrollcheck.core.testkit.TestSettings.create(out),
+          p -> new Neo4jKnowledgeStore(graph, EMBEDDER, p));
+      var report = harness.review(packet, org.enrollcheck.core.model.ReviewConfig.GROUNDED);
+      assertThat(report.status()).isEqualTo(org.enrollcheck.core.model.SessionStatus.COMPLETED);
+      var turn1 = llm.requests().stream().filter(r -> r.purpose() == org.enrollcheck.core.llm.Purpose.REVIEWER_PROPOSE)
+          .toList().get(1);
+      assertThat(org.enrollcheck.core.testkit.ReviewerScripts.toolResultsText(turn1))
+          .contains("\"requirement\":\"FP-01\"").contains("Section 1 Identity");
+      var turn2 = llm.requests().stream().filter(r -> r.purpose() == org.enrollcheck.core.llm.Purpose.REVIEWER_PROPOSE)
+          .toList().get(2);
+      assertThat(org.enrollcheck.core.testkit.ReviewerScripts.toolResultsText(turn2))
+          .contains("permit-rules#section-1-identity");
+    } finally {
+      testKit.shutdownTestKit();
+    }
+    assertThat(graph.read(NamedQuery.COUNT_REGULATION_CHUNKS, Map.of("pluginId", FakePlugin.ID))).isEqualTo(before);
+  }
+
+  @Test
   void kr05AReviewsReadsAndPacketLoadsLeaveRegulationNodesUnchanged() {
     var before = graph.read(NamedQuery.COUNT_REGULATION_CHUNKS, Map.of("pluginId", FakePlugin.ID));
     var neo = store(PERMIT);
