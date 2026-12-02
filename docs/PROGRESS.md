@@ -2,7 +2,7 @@
 
 ## Milestones
 Milestones are defined in docs/SPEC.md section 11.
-- [ ] M1 Core skeleton: SPI, protocols, every actor, stub Judge, console approver, stub plugin
+- [x] M1 Core skeleton: SPI, protocols, every actor, stub Judge, console approver, stub plugin
 - [ ] M2 daycare-ma: requirements, rules, corpus, Neo4j, real Reviewer, labeled packets
 - [ ] M3 Judge and approval: code pre-check, Judge with revision loop, approval timers, outbox
 - [ ] (after M3) report.html slice (D6)
@@ -18,7 +18,7 @@ Milestones are defined in docs/SPEC.md section 11.
 - Next:
 -->
 
-### 2026-12-01 — M1 core skeleton (in progress: real call and CI run outstanding)
+### 2026-12-01 — M1 core skeleton (done)
 - Done:
   - Maven multi-module build:
     - parent POM, Java `release 21`, Akka 2.6.21 / Scala 2.13;
@@ -64,9 +64,15 @@ Milestones are defined in docs/SPEC.md section 11.
   - `mvn -q -DskipTests package` builds `enrollcheck-app/target/enrollcheck.jar`. `echo approve | java -jar enrollcheck-app/target/enrollcheck.jar review samples/stub/missing-address --llm fake --out <tmp>`, exit 0: status COMPLETED, one MISSING LC-01 finding cited to "2 Proof of address", reminder APPROVED, report.json and trajectory written.
   - Domain deny-list grep on `enrollcheck-core/src/main`: no matches (also `CoreBoundaryTest`).
   - Akka 2.6.21 runs on local JDK 24 (target 21). It prints `sun.misc.Unsafe` deprecation warnings only.
+  - Real Claude calls (`claude-opus-5-5`):
+    - `mvn -q verify -Pintegration` with the key set, exit 0: `AnthropicLlmClientIT` passed, not skipped. Turn 1 used 411 in / 50 out tokens and called the tool. Turn 2 sent the assistant turn back with the tool result and got 487 in / 84 out. About $0.006.
+    - `echo approve | java -jar enrollcheck-app/target/enrollcheck.jar review samples/stub/missing-address --llm claude --out <tmp>`, exit 0: COMPLETED. 2 LLM calls, 2 tool steps, 2411 in / 477 out tokens, $0.0192.
+      - Claude extracted all four application-form fields with page numbers and submitted no extra findings.
+      - The rule reported MISSING LC-01 with its citation, and the reminder was approved at the console.
+      - The trajectory has 16 events with strictly increasing seq.
+    - Total real spend for M1: about $0.025.
 - Left / known issues:
-  - The real Claude call needs `ANTHROPIC_API_KEY`, which is not set in this session. Run `mvn -q verify -Pintegration` and `java -jar enrollcheck-app/target/enrollcheck.jar review samples/stub/missing-address --llm claude`, then record the tokens and cost here.
-  - CI green needs a push to GitHub.
+  - CI on branch `m1-core` is green (commit 0d21572): https://github.com/DBAA21/Reins-EnrollCheck/actions/runs/46787163756. `main` gets it once the PR is merged.
 - Tried but didn't work: json-schema-validator 3.0.9 (Jackson 3).
 - Next: real call, push for CI, `/finish-slice M1`, tag `m1-done`; then `/plan-slice M2`.
 
