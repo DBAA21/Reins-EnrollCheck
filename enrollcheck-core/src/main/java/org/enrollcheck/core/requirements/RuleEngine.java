@@ -1,0 +1,97 @@
+package org.enrollcheck.core.requirements;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import org.enrollcheck.core.model.Citation;
+import org.enrollcheck.core.model.Finding;
+import org.enrollcheck.core.model.FindingStatus;
+import org.enrollcheck.core.model.Origin;
+import org.enrollcheck.core.spi.CandidateFinding;
+import org.enrollcheck.core.spi.CheckSpec;
+import org.enrollcheck.core.spi.Corpus;
+import org.enrollcheck.core.spi.EnrollCheckPlugin;
+import org.enrollcheck.core.spi.PacketFacts;
+import org.enrollcheck.core.spi.Passage;
+import org.enrollcheck.core.spi.Requirement;
+import org.enrollcheck.core.spi.ReviewRule;
+
+/**
+ * Runs every applicable requirement's standard checks and the plugin's rules, in code, after field
+ * extraction (FR-05, FR-11). Pure and deterministic: no I/O, no LLM, no clock.
+ *
+ * <p>Standard checks get the rule id {@code <requirementId>:<kind>}. Each finding gets the
+ * requirement's citations and the id {@code <ruleId>#<n>}.
+ */
+public final class RuleEngine {
+
+  private final EnrollCheckPlugin plugin;
+
+  public RuleEngine(EnrollCheckPlugin plugin) {
+    this.plugin = plugin;
+  }
+
+  public List<RuleResult> run(PacketFacts facts) {
+    var set = plugin.requirements();
+    List<RuleResult> results = new ArrayList<>();
+    for (Requirement req : set.requirements()) {
+      if (!req.appliesWhen().test(facts.packet().attributes())) {
+        results.add(new RuleResult(req.id() + ":applies-when", req.id(), RuleOutcome.NOT_APPLICABLE, List.of()));
+        continue;
+      }
+      boolean documentMissing = false;
+      for (CheckSpec check : req.checks()) {
+        String ruleId = req.id() + ":" + check.kind();
+        if (documentMissing) {
+          results.add(new RuleResult(ruleId, req.id(), RuleOutcome.SKIPPED, List.of()));
+          continue;
+        }
+        Optional<List<CandidateFinding>> found = StandardChecks.run(check, req, set, facts);
+        if (found.isEmpty()) {
+          results.add(new RuleResult(ruleId, req.id(), RuleOutcome.NOT_IMPLEMENTED, List.of()));
+          continue;
+        }
+        results.add(toResult(ruleId, req, found.get()));
+        if (check.kind().equals("presence") && !found.get().isEmpty()) {
+          documentMissing = true;
+        }
+      }
+      for (ReviewRule rule : plugin.rules()) {
+        if (!rule.requirementId().equals(req.id())) {
+          continue;
+        }
+        if (documentMissing) {
+          results.add(new RuleResult(rule.ruleId(), req.id(), RuleOutcome.SKIPPED, List.of()));
+        } else {
+          results.add(toResult(rule.ruleId(), req, rule.evaluate(facts)));
+        }
+      }
+    }
+    return results;
+  }
+
+  private RuleResult toResult(String ruleId, Requirement req, List<CandidateFinding> candidates) {
+    if (candidates.isEmpty()) {
+      return new RuleResult(ruleId, req.id(), RuleOutcome.PASS, List.of());
+    }
+    List<Citation> citations = citations(ruleId, req, plugin.corpus());
+    List<Finding> findings = new ArrayList<>();
+    int n = 1;
+    for (CandidateFinding c : candidates) {
+      findings.add(new Finding(
+          ruleId + "#" + n++, req.id(), ruleId, c.type(), Origin.RULE, c.description(),
+          c.evidence(), citations, FindingStatus.PROPOSED, null));
+    }
+    return new RuleResult(ruleId, req.id(), RuleOutcome.FAIL, findings);
+  }
+
+  private static List<Citation> citations(String ruleId, Requirement req, Corpus corpus) {
+    List<Citation> out = new ArrayList<>();
+    for (String chunkId : req.citations()) {
+      Passage p = corpus.passage(chunkId).orElseThrow(() -> new IllegalStateException(
+          "requirement " + req.id() + " cites unknown chunk " + chunkId + " (PluginRegistry should have caught this)"));
+      out.add(new Citation(ruleId, p.chunkId(), p.section()));
+    }
+    return out;
+  }
+}

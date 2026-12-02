@@ -1,0 +1,391 @@
+package org.enrollcheck.core.actors;
+
+import akka.Done;
+import akka.actor.typed.ActorRef;
+import akka.actor.typed.Behavior;
+import akka.actor.typed.DispatcherSelector;
+import akka.actor.typed.javadsl.ActorContext;
+import akka.actor.typed.javadsl.Behaviors;
+import akka.actor.typed.javadsl.TimerScheduler;
+import java.nio.file.Path;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeoutException;
+import java.util.stream.Collectors;
+import org.enrollcheck.core.knowledge.ScoredPassage;
+import org.enrollcheck.core.model.Action;
+import org.enrollcheck.core.model.ActionStatus;
+import org.enrollcheck.core.model.EventType;
+import org.enrollcheck.core.model.Finding;
+import org.enrollcheck.core.model.FindingStatus;
+import org.enrollcheck.core.model.FindingType;
+import org.enrollcheck.core.model.Packet;
+import org.enrollcheck.core.model.ReviewReport;
+import org.enrollcheck.core.model.SessionStatus;
+import org.enrollcheck.core.model.Usage;
+import org.enrollcheck.core.report.ReportWriter;
+import org.enrollcheck.core.requirements.RuleEngine;
+import org.enrollcheck.core.requirements.RuleResult;
+import org.enrollcheck.core.spi.ActionType;
+import org.enrollcheck.core.spi.EnrollCheckPlugin;
+import org.enrollcheck.core.spi.ExtractedDocument;
+import org.enrollcheck.core.spi.PacketFacts;
+import org.enrollcheck.core.spi.Requirement;
+import org.enrollcheck.core.config.EnrollCheckSettings;
+
+/**
+ * Reviews one packet, then stops itself (FR-06). Each phase is its own Behavior:
+ * retrieving, extracting, (rules run in code), proposing, judging, approving, reporting.
+ *
+ * <p>Every ask has a timeout. A failed or timed-out step logs ERROR and ends the session with a
+ * FAILED partial report, never a hang (FR-23); a cap hit ends it with BUDGET_EXCEEDED (NFR-06).
+ * Approval decisions arrive through a message adapter, with a timer as the deadline; a missing
+ * decision never approves (NFR-01).
+ */
+public final class SessionActor {
+
+  public sealed interface Command {}
+
+  private record Retrieved(RetrieverActor.Passages passages) implements Command {}
+
+  private record Extracted(ReviewerActor.Extraction extraction) implements Command {}
+
+  private record Proposed(ReviewerActor.Proposals proposals) implements Command {}
+
+  private record Judged(JudgeActor.Verdicts verdicts) implements Command {}
+
+  private record StepFailed(String step, Throwable cause) implements Command {}
+
+  private record Decided(ApprovalActor.ApprovalDecision decision) implements Command {}
+
+  private record ApprovalTimedOut(String actionId) implements Command {}
+
+  private record ReportWritten(ReviewReport report, Path file, Throwable error) implements Command {}
+
+  private record Flushed(ReviewReport report) implements Command {}
+
+  /** Sent to the supervisor when the session is done, just before it stops. */
+  public record Finished(String sessionId, ReviewReport report) {}
+
+  public static Behavior<Command> create(
+      String sessionId, Packet packet, EnrollCheckPlugin plugin, SessionDeps deps,
+      ActorRef<ApprovalActor.Command> approvals, ActorRef<Finished> replyTo) {
+    return Behaviors.setup(ctx -> Behaviors.withTimers(timers ->
+        new SessionActor(ctx, timers, sessionId, packet, plugin, deps, approvals, replyTo).start()));
+  }
+
+  private final ActorContext<Command> ctx;
+  private final TimerScheduler<Command> timers;
+  private final String sessionId;
+  private final Packet packet;
+  private final EnrollCheckPlugin plugin;
+  private final SessionDeps deps;
+  private final EnrollCheckSettings settings;
+  private final ActorRef<ApprovalActor.Command> approvals;
+  private final ActorRef<Finished> replyTo;
+  private final Instant startedAt;
+  private final Path trajectoryFile;
+  private final Trajectory trajectory;
+  private final ActorRef<TrajectoryLogger.Command> logger;
+  private final ActorRef<RetrieverActor.Command> retriever;
+  private final ActorRef<ReviewerActor.Command> reviewer;
+  private final ActorRef<JudgeActor.Command> judge;
+  private final ActorRef<ApprovalActor.ApprovalDecision> decisionAdapter;
+  private final Executor blocking;
+  /** Requirements whose appliesWhen holds for this packet (FR-05). */
+  private final Set<String> applicable;
+
+  private SessionActor(
+      ActorContext<Command> ctx, TimerScheduler<Command> timers, String sessionId, Packet packet,
+      EnrollCheckPlugin plugin, SessionDeps deps, ActorRef<ApprovalActor.Command> approvals,
+      ActorRef<Finished> replyTo) {
+    this.ctx = ctx;
+    this.timers = timers;
+    this.sessionId = sessionId;
+    this.packet = packet;
+    this.plugin = plugin;
+    this.deps = deps;
+    this.settings = deps.settings();
+    this.approvals = approvals;
+    this.replyTo = replyTo;
+    this.startedAt = deps.clock().instant();
+    this.trajectoryFile = ReportWriter.trajectoryPath(settings.outputDir(), sessionId);
+    var blockingSelector = DispatcherSelector.fromConfig(EnrollCheckSettings.BLOCKING_DISPATCHER);
+    this.blocking = ctx.getSystem().dispatchers().lookup(blockingSelector);
+    this.logger = ctx.spawn(TrajectoryLogger.create(sessionId, trajectoryFile, deps.clock()), "trajectory", blockingSelector);
+    this.trajectory = new Trajectory(logger, "session");
+    this.retriever = ctx.spawn(
+        RetrieverActor.create(plugin.id(), deps.knowledge().apply(plugin), trajectory.as("retriever")), "retriever");
+    this.reviewer = ctx.spawn(ReviewerActor.supervised(
+        plugin, deps.llm(), retriever, settings, trajectory.as("reviewer"), deps.workerMinBackoff()), "reviewer");
+    this.judge = ctx.spawn(deps.judge().apply(trajectory.as("judge")), "judge");
+    this.applicable = plugin.requirements().requirements().stream()
+        .filter(r -> r.appliesWhen().test(packet.attributes()))
+        .map(Requirement::id)
+        .collect(Collectors.toCollection(java.util.LinkedHashSet::new));
+    this.decisionAdapter = ctx.messageAdapter(ApprovalActor.ApprovalDecision.class, Decided::new);
+  }
+
+  /** What the session has so far. Immutable; each phase passes a new copy on. */
+  private record State(
+      Usage usage,
+      List<ScoredPassage> passages,
+      Map<String, ExtractedDocument> extracted,
+      List<Finding> findings,
+      List<Action> actions) {
+
+    static State initial() {
+      return new State(Usage.NONE, List.of(), Map.of(), List.of(), List.of());
+    }
+
+    State plusUsage(Usage u) {
+      return new State(usage.plus(u), passages, extracted, findings, actions);
+    }
+
+    State withPassages(List<ScoredPassage> p) {
+      return new State(usage, List.copyOf(p), extracted, findings, actions);
+    }
+
+    State withExtracted(Map<String, ExtractedDocument> e) {
+      return new State(usage, passages, Map.copyOf(e), findings, actions);
+    }
+
+    State withFindings(List<Finding> f) {
+      return new State(usage, passages, extracted, List.copyOf(f), actions);
+    }
+
+    State withActions(List<Action> a) {
+      return new State(usage, passages, extracted, findings, List.copyOf(a));
+    }
+  }
+
+  // ---- phases ------------------------------------------------------------------------------
+
+  private Behavior<Command> start() {
+    trajectory.log(EventType.SESSION_STARTED, Map.of(
+        "packetId", packet.packetId(), "pluginId", plugin.id(), "asOfDate", packet.asOfDate().toString(),
+        "model", deps.llm().model(), "effort", settings.effort(), "caps", settings.caps(),
+        "applicableRequirements", List.copyOf(applicable)));
+    trajectory.log(EventType.PACKET_LOADED, Map.of("documents", packet.documents()));
+    ctx.askWithStatus(RetrieverActor.Passages.class, retriever, settings.retrieverTimeout(),
+        r -> new RetrieverActor.Retrieve(applicable, r),
+        (res, err) -> err != null ? new StepFailed("retrieval", err) : new Retrieved(res));
+    return retrieving(State.initial());
+  }
+
+  private Behavior<Command> retrieving(State s) {
+    return Behaviors.receive(Command.class)
+        .onMessage(Retrieved.class, m -> {
+          State next = s.withPassages(m.passages().hits());
+          ctx.askWithStatus(ReviewerActor.Extraction.class, reviewer, settings.reviewerTimeout(),
+              r -> new ReviewerActor.ExtractFields(packet, settings.caps(), next.usage(), r),
+              (res, err) -> err != null ? new StepFailed("extraction", err) : new Extracted(res));
+          return extracting(next);
+        })
+        .onMessage(StepFailed.class, m -> failed(s, m))
+        .build();
+  }
+
+  private Behavior<Command> extracting(State s) {
+    return Behaviors.receive(Command.class)
+        .onMessage(Extracted.class, m -> {
+          State next = s.plusUsage(m.extraction().usage()).withExtracted(m.extraction().documents());
+          List<Finding> ruleFindings;
+          try {
+            ruleFindings = runRules(next);
+          } catch (RuntimeException e) {
+            // A broken plugin rule must still give a FAILED partial report, not a dead session (FR-23).
+            return failed(next, new StepFailed("rules", e));
+          }
+          State withRules = next.withFindings(ruleFindings);
+          if (applicable.isEmpty()) {
+            ctx.getSelf().tell(new Proposed(new ReviewerActor.Proposals(List.of(), Usage.NONE)));
+          } else {
+            ctx.askWithStatus(ReviewerActor.Proposals.class, reviewer, settings.reviewerTimeout(),
+                r -> new ReviewerActor.ProposeFindings(packet, applicable, withRules.extracted(), ruleFindings,
+                    withRules.passages(), settings.caps(), withRules.usage(), r),
+                (res, err) -> err != null ? new StepFailed("proposal", err) : new Proposed(res));
+          }
+          return proposing(withRules);
+        })
+        .onMessage(StepFailed.class, m -> failed(s, m))
+        .build();
+  }
+
+  private List<Finding> runRules(State s) {
+    List<Finding> out = new ArrayList<>();
+    for (RuleResult r : new RuleEngine(plugin).run(new PacketFacts(packet, s.extracted()))) {
+      trajectory.as("rules").log(EventType.RULE_RESULT, Map.of(
+          "ruleId", r.ruleId(), "requirementId", r.requirementId(), "outcome", r.outcome().name(),
+          "findingIds", r.findings().stream().map(Finding::findingId).toList()));
+      out.addAll(r.findings());
+    }
+    return out;
+  }
+
+  private Behavior<Command> proposing(State s) {
+    return Behaviors.receive(Command.class)
+        .onMessage(Proposed.class, m -> {
+          List<Finding> all = new ArrayList<>(s.findings());
+          all.addAll(m.proposals().findings());
+          State next = s.plusUsage(m.proposals().usage()).withFindings(all);
+          for (Finding f : all) {
+            trajectory.log(EventType.FINDING_PROPOSED, Map.of("finding", f));
+          }
+          ctx.askWithStatus(JudgeActor.Verdicts.class, judge, settings.judgeTimeout(),
+              r -> new JudgeActor.Verify(all, r),
+              (res, err) -> err != null ? new StepFailed("judge", err) : new Judged(res));
+          return judging(next);
+        })
+        .onMessage(StepFailed.class, m -> failed(s, m))
+        .build();
+  }
+
+  private Behavior<Command> judging(State s) {
+    return Behaviors.receive(Command.class)
+        .onMessage(Judged.class, m -> {
+          State next = s.withFindings(m.verdicts().findings());
+          List<Action> actions = proposeActions(next.findings());
+          return approving(next.withActions(actions), 0);
+        })
+        .onMessage(StepFailed.class, m -> failed(s, m))
+        .build();
+  }
+
+  /** One action per plugin-listed action type, built only from VERIFIED findings (FR-15). */
+  private List<Action> proposeActions(List<Finding> findings) {
+    List<Finding> verified = findings.stream().filter(f -> f.status() == FindingStatus.VERIFIED).toList();
+    if (verified.isEmpty()) {
+      return List.of();
+    }
+    String list = verified.stream().map(f -> "- " + f.description() + " (" + f.requirementId() + ")")
+        .collect(Collectors.joining("\n"));
+    List<Action> out = new ArrayList<>();
+    int n = 1;
+    for (ActionType t : plugin.actionsRequiringApproval().stream()
+        .sorted(java.util.Comparator.comparing(ActionType::id)).toList()) {
+      String draft = t.draftTemplate().replace("{{packetId}}", packet.packetId()).replace("{{findings}}", list);
+      Action a = new Action("a" + n++, t.id(), t.recipientRole(), draft,
+          verified.stream().map(Finding::findingId).toList(), ActionStatus.PROPOSED, null);
+      trajectory.log(EventType.ACTION_PROPOSED, Map.of("action", a));
+      out.add(a);
+    }
+    return out;
+  }
+
+  private Behavior<Command> approving(State s, int index) {
+    if (index >= s.actions().size()) {
+      return reporting(s, SessionStatus.COMPLETED, null);
+    }
+    Action pending = s.actions().get(index).withStatus(ActionStatus.PENDING_APPROVAL, null);
+    State withPending = replaceAction(s, index, pending);
+    Set<String> listed = plugin.actionsRequiringApproval().stream().map(ActionType::id).collect(Collectors.toSet());
+    approvals.tell(new ApprovalActor.RequestApproval(
+        packet.packetId(), pending, listed, trajectory.as("approval"), decisionAdapter));
+    timers.startSingleTimer(pending.actionId(), new ApprovalTimedOut(pending.actionId()), settings.approvalTimeout());
+    return Behaviors.receive(Command.class)
+        .onMessage(Decided.class, m -> m.decision().actionId().equals(pending.actionId()), m -> {
+          timers.cancel(pending.actionId());
+          var d = m.decision();
+          ActionStatus status = switch (d.outcome()) {
+            case APPROVED -> ActionStatus.APPROVED;
+            case REJECTED -> ActionStatus.REJECTED;
+            case NO_DECISION -> ActionStatus.PENDING_APPROVAL;
+          };
+          return approving(replaceAction(withPending, index, pending.withStatus(status, d.decidedBy())), index + 1);
+        })
+        .onMessage(ApprovalTimedOut.class, m -> m.actionId().equals(pending.actionId()), m -> {
+          approvals.tell(new ApprovalActor.Cancel(pending.actionId(), "no decision within " + settings.approvalTimeout()));
+          trajectory.log(EventType.ERROR, Map.of(
+              "step", "approval", "actionId", pending.actionId(),
+              "cause", "no decision within " + settings.approvalTimeout() + "; the action is not approved"));
+          return approving(withPending, index + 1);
+        })
+        .build();
+  }
+
+  private static State replaceAction(State s, int index, Action a) {
+    List<Action> list = new ArrayList<>(s.actions());
+    list.set(index, a);
+    return s.withActions(list);
+  }
+
+  private Behavior<Command> failed(State s, StepFailed m) {
+    // Stop the workers now, so a late LLM answer can't start another paid call or log after the ERROR.
+    ctx.stop(reviewer);
+    ctx.stop(judge);
+    Throwable cause = m.cause();
+    if (cause instanceof ReviewFailure rf) {
+      State withUsage = s.plusUsage(rf.usage());
+      if (rf.kind() == ReviewFailure.Kind.BUDGET_EXCEEDED) {
+        return reporting(withUsage, SessionStatus.BUDGET_EXCEEDED, m.step() + ": " + rf.getMessage());
+      }
+      trajectory.log(EventType.ERROR, Map.of("step", m.step(), "cause", rf.getMessage()));
+      return reporting(withUsage, SessionStatus.FAILED, m.step() + ": " + rf.getMessage());
+    }
+    String why = cause instanceof TimeoutException
+        ? "no reply within the ask timeout (" + cause.getMessage() + ")" : String.valueOf(cause);
+    trajectory.log(EventType.ERROR, Map.of("step", m.step(), "cause", why));
+    return reporting(s, SessionStatus.FAILED, m.step() + ": " + why);
+  }
+
+  private Behavior<Command> reporting(State s, SessionStatus status, String error) {
+    ReviewReport report = new ReviewReport(
+        sessionId, packet.packetId(), plugin.id(), status, error, deps.llm().model(), startedAt,
+        deps.clock().instant(), s.findings(), s.actions(), counts(s), s.usage(), trajectoryFile.toString());
+    ctx.pipeToSelf(
+        CompletableFuture.supplyAsync(() -> {
+          try {
+            return ReportWriter.write(settings.outputDir(), report);
+          } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+          }
+        }, blocking),
+        (file, err) -> new ReportWritten(report, file, err));
+    return Behaviors.receive(Command.class)
+        .onMessage(ReportWritten.class, m -> {
+          Map<String, Object> payload = new LinkedHashMap<>();
+          payload.put("status", m.report().status().name());
+          payload.put("counts", m.report().counts());
+          payload.put("usage", m.report().usage());
+          if (m.error() != null) {
+            payload.put("reportError", String.valueOf(m.error()));
+          } else {
+            payload.put("reportFile", m.file().toString());
+          }
+          trajectory.log(EventType.SESSION_COMPLETED, payload);
+          ctx.ask(Done.class, logger, java.time.Duration.ofSeconds(5), TrajectoryLogger.Flush::new,
+              (done, err) -> new Flushed(m.report()));
+          return Behaviors.receive(Command.class)
+              .onMessage(Flushed.class, f -> {
+                replyTo.tell(new Finished(sessionId, f.report()));
+                return Behaviors.stopped();
+              })
+              .onAnyMessage(other -> Behaviors.same())
+              .build();
+        })
+        .onAnyMessage(other -> Behaviors.same())
+        .build();
+  }
+
+  private static Map<String, Integer> counts(State s) {
+    Map<String, Integer> out = new LinkedHashMap<>();
+    Map<FindingType, Integer> byType = new EnumMap<>(FindingType.class);
+    for (Finding f : s.findings()) {
+      byType.merge(f.type(), 1, Integer::sum);
+    }
+    byType.forEach((t, n) -> out.put(t.name(), n));
+    out.put("findings", s.findings().size());
+    out.put("verified", (int) s.findings().stream().filter(f -> f.status() == FindingStatus.VERIFIED).count());
+    out.put("unverified", (int) s.findings().stream().filter(f -> f.status() == FindingStatus.UNVERIFIED).count());
+    out.put("actions", s.actions().size());
+    return out;
+  }
+}

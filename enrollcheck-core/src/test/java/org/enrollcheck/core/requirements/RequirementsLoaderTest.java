@@ -1,0 +1,83 @@
+package org.enrollcheck.core.requirements;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import org.enrollcheck.core.spi.AppliesWhen;
+import org.enrollcheck.core.spi.RequirementSet;
+import org.enrollcheck.core.testkit.FakePlugin;
+import org.junit.jupiter.api.Test;
+
+class RequirementsLoaderTest {
+
+  private static RequirementSet load(String yaml) {
+    return new RequirementsLoader().load(
+        new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)), "requirements.yaml");
+  }
+
+  @Test
+  void parsesTheSchema() {
+    RequirementSet set = new FakePlugin().requirements();
+
+    assertThat(set.pluginId()).isEqualTo("fake-permit");
+    assertThat(set.documentTypes()).hasSize(3);
+    var fp02 = set.requirement("FP-02").orElseThrow();
+    assertThat(fp02.appliesWhen()).isEqualTo(new AppliesWhen.AttributeEquals("visitor", "yes"));
+    var fp03 = set.requirement("FP-03").orElseThrow();
+    assertThat(fp03.checks()).extracting(c -> c.kind()).containsExactly("presence", "signature");
+    assertThat(fp03.checks().get(1).params()).containsEntry("field", "holderSignature");
+    assertThat(fp03.citations()).containsExactly("permit-rules#section-3-requests");
+  }
+
+  @Test
+  void deadlineParametersKeepTheirTypes() {
+    var set = load("""
+        plugin: p
+        documentTypes: [ { id: t, label: T, fields: [d] } ]
+        requirements:
+          - id: R-1
+            description: d
+            documentType: t
+            checks:
+              - deadline: { field: d, within: 3, unit: businessDays, after: startDate }
+            citations: [ c#1 ]
+        """);
+    var params = set.requirements().get(0).checks().get(0).params();
+    assertThat(params).containsEntry("within", 3L).containsEntry("unit", "businessDays");
+    assertThat(set.requirements().get(0).appliesWhen()).isInstanceOf(AppliesWhen.Always.class);
+  }
+
+  @Test
+  void errorsNameTheFileAndYamlPath() {
+    assertThatThrownBy(() -> load("""
+        plugin: p
+        documentTypes: [ { id: t, label: T, fields: [] } ]
+        requirements:
+          - id: R-1
+            description: d
+            documentType: t
+            checks: [ presence, { expires: { field: x } } ]
+            citations: [ c#1 ]
+          - id: R-2
+            description: d
+            documentType: nope
+            appliesWhen: sometimes
+            checks: [ presence ]
+            citations: []
+        """))
+        .isInstanceOfSatisfying(RequirementsException.class, e -> assertThat(e.problems()).containsExactlyInAnyOrder(
+            "requirements.yaml: requirements[0].checks[1]: unknown check kind 'expires'",
+            "requirements.yaml: requirements[1].documentType: unknown document type 'nope'",
+            "requirements.yaml: requirements[1].appliesWhen: must be 'always' or { attribute: <name>, equals: <value> }",
+            "requirements.yaml: requirements[1].citations: must not be empty"));
+  }
+
+  @Test
+  void invalidYamlIsReported() {
+    assertThatThrownBy(() -> load("plugin: [unclosed"))
+        .isInstanceOf(RequirementsException.class)
+        .hasMessageContaining("requirements.yaml: not valid YAML");
+  }
+}

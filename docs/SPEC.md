@@ -60,7 +60,7 @@ The core takes a packet in and returns verified, cited findings plus an approval
 | FR-08 | Retrieve regulation passages and graph facts for the applicable requirements | Must | Each retrieval logs its query, chunk IDs and scores |
 | FR-09 | Reviewer gets findings from Claude through tool use, as a structured report validated against a JSON schema | Must | Invalid output is retried once, then the step fails with an ERROR event |
 | FR-10 | Every finding carries type, requirementId, at least one citation, and evidence | Must | Schema validation rejects a finding missing any of these |
-| FR-11 | Standard checks (presence, signature, expiry, deadline, consistency) run in code from requirements.yaml; plugin rules cover the rest; all are Reviewer tools | Must | Each rule has a unit test that needs no LLM |
+| FR-11 | Standard checks (presence, signature, expiry, deadline, consistency) run in code from requirements.yaml, and plugin rules cover the rest. After field extraction the session runs every applicable rule, and the Reviewer gets their results; rules are not Reviewer tools | Must | Each rule has a unit test that needs no LLM |
 | FR-12 | Before the Judge call, code checks that each quote appears on the cited page and each citation resolves | Must | A fabricated quote is rejected with no LLM call |
 | FR-13 | Judge verifies each remaining finding in a separate Claude call (model configurable) and returns VERIFIED or REJECTED with a reason | Must | Every finding ends with exactly one final verdict event |
 | FR-14 | Rejected findings go back to the Reviewer with the reason, at most 2 rounds | Must | After the cap the finding is UNVERIFIED and shown to the human, never dropped silently |

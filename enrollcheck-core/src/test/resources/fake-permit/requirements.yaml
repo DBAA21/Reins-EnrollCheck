@@ -1,0 +1,33 @@
+# Neutral test domain for core tests. No real-world regulation.
+plugin: fake-permit
+documentTypes:
+  - id: request_form
+    label: Permit request form
+    fields: [holderName, requestDate, holderSignature]
+  - id: id_proof
+    label: Proof of identity
+    fields: [holderName]
+  - id: guest_pass
+    label: Guest pass
+    fields: [holderName]
+requirements:
+  - id: FP-01
+    description: Proof of identity on file
+    documentType: id_proof
+    appliesWhen: always
+    checks: [presence]
+    citations: [permit-rules#section-1-identity]
+  - id: FP-02
+    description: Guest pass on file for visitors
+    documentType: guest_pass
+    appliesWhen: { attribute: visitor, equals: "yes" }
+    checks: [presence]
+    citations: [permit-rules#section-2-visitors]
+  - id: FP-03
+    description: Request form on file and signed
+    documentType: request_form
+    appliesWhen: always
+    checks:
+      - presence
+      - signature: { field: holderSignature }
+    citations: [permit-rules#section-3-requests]

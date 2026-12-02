@@ -1,0 +1,106 @@
+package org.enrollcheck.core.actors;
+
+import akka.actor.typed.ActorRef;
+import akka.actor.typed.Behavior;
+import akka.actor.typed.javadsl.ActorContext;
+import akka.actor.typed.javadsl.Behaviors;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+import org.enrollcheck.core.approval.Approver;
+import org.enrollcheck.core.model.Packet;
+import org.enrollcheck.core.model.ReviewReport;
+import org.enrollcheck.core.plugin.PluginRegistry;
+
+/**
+ * Long-lived entry point: picks the plugin by the packet's pluginId (FR-02), rejects documents whose
+ * type the plugin doesn't define (FR-01), spawns one SessionActor
+ * per packet (FR-06), watches it, and answers the caller. If a session stops without a report, the
+ * caller still gets an answer, so nothing hangs. (Runs on a plain ActorSystem in M1; the cluster
+ * singleton wrap arrives in M3, D8.)
+ */
+public final class ReviewSupervisor {
+
+  public sealed interface Command {}
+
+  public record SubmitPacket(Packet packet, ActorRef<SubmitResult> replyTo) implements Command {}
+
+  /** How many sessions are running. For tests and monitoring. */
+  public record ActiveSessions(ActorRef<Integer> replyTo) implements Command {}
+
+  private record SessionFinished(SessionActor.Finished finished) implements Command {}
+
+  private record SessionEnded(String sessionId) implements Command {}
+
+  public sealed interface SubmitResult {}
+
+  public record ReviewDone(ReviewReport report) implements SubmitResult {}
+
+  public record Rejected(String reason) implements SubmitResult {}
+
+  public static Behavior<Command> create(PluginRegistry registry, SessionDeps deps, Approver approver) {
+    return Behaviors.setup(ctx -> {
+      var approvals = ctx.spawn(ApprovalActor.create(approver, deps.clock()), "approvals");
+      var finishedAdapter = ctx.messageAdapter(SessionActor.Finished.class, SessionFinished::new);
+      return running(ctx, registry, deps, approvals, finishedAdapter, new HashMap<>());
+    });
+  }
+
+  private static Behavior<Command> running(
+      ActorContext<Command> ctx, PluginRegistry registry, SessionDeps deps,
+      ActorRef<ApprovalActor.Command> approvals, ActorRef<SessionActor.Finished> finishedAdapter,
+      Map<String, ActorRef<SubmitResult>> waiting) {
+    return Behaviors.receive(Command.class)
+        .onMessage(SubmitPacket.class, m -> {
+          var plugin = registry.find(m.packet().pluginId());
+          if (plugin.isEmpty()) {
+            m.replyTo().tell(new Rejected("unknown pluginId '" + m.packet().pluginId()
+                + "'; installed plugins: " + registry.ids()));
+            return Behaviors.same();
+          }
+          var known = plugin.get().requirements().documentTypes().stream()
+              .map(org.enrollcheck.core.spi.DocumentTypeDef::id).collect(java.util.stream.Collectors.toSet());
+          var unknown = m.packet().documents().stream()
+              .filter(d -> !known.contains(d.declaredType()))
+              .map(d -> d.documentId() + " has type '" + d.declaredType() + "'")
+              .toList();
+          if (!unknown.isEmpty()) {
+            m.replyTo().tell(new Rejected("document types not defined by plugin " + plugin.get().id() + ": "
+                + String.join("; ", unknown) + " (known: " + new java.util.TreeSet<>(known) + ")"));
+            return Behaviors.same();
+          }
+          String sessionId = UUID.randomUUID().toString();
+          var session = ctx.spawn(
+              SessionActor.create(sessionId, m.packet(), plugin.get(), deps, approvals, finishedAdapter),
+              "session-" + sessionId);
+          ctx.watchWith(session, new SessionEnded(sessionId));
+          waiting.put(sessionId, m.replyTo());
+          return Behaviors.same();
+        })
+        .onMessage(SessionFinished.class, m -> {
+          var caller = waiting.remove(m.finished().sessionId());
+          if (caller != null) {
+            caller.tell(new ReviewDone(m.finished().report()));
+          }
+          return Behaviors.same();
+        })
+        .onMessage(SessionEnded.class, m -> {
+          var caller = waiting.remove(m.sessionId());
+          if (caller != null) {
+            ctx.getLog().error("session {} stopped without a report", m.sessionId());
+            caller.tell(new Rejected("session " + m.sessionId() + " stopped unexpectedly; see the logs and its trajectory"));
+          }
+          return Behaviors.same();
+        })
+        .onMessage(ActiveSessions.class, m -> {
+          m.replyTo().tell(ctx.getChildren().iterator().hasNext()
+              ? (int) java.util.stream.StreamSupport.stream(ctx.getChildren().spliterator(), false)
+                  .filter(c -> c.path().name().startsWith("session-")).count()
+              : 0);
+          return Behaviors.same();
+        })
+        .build();
+  }
+
+  private ReviewSupervisor() {}
+}

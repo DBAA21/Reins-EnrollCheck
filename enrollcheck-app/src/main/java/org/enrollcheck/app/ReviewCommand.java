@@ -1,0 +1,151 @@
+package org.enrollcheck.app;
+
+import akka.actor.typed.ActorSystem;
+import akka.actor.typed.javadsl.AskPattern;
+import com.typesafe.config.Config;
+import com.typesafe.config.ConfigFactory;
+import com.typesafe.config.ConfigValueFactory;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Duration;
+import java.util.concurrent.Callable;
+import java.util.concurrent.TimeUnit;
+import org.enrollcheck.core.actors.ReviewSupervisor;
+import org.enrollcheck.core.actors.SessionDeps;
+import org.enrollcheck.core.approval.Approver;
+import org.enrollcheck.core.approval.AutoRejectApprover;
+import org.enrollcheck.core.config.EnrollCheckSettings;
+import org.enrollcheck.core.knowledge.InMemoryKnowledgeStore;
+import org.enrollcheck.core.llm.AnthropicLlmClient;
+import org.enrollcheck.core.llm.LlmClient;
+import org.enrollcheck.core.llm.RetryingLlmClient;
+import org.enrollcheck.core.model.ReviewReport;
+import org.enrollcheck.core.model.SessionStatus;
+import org.enrollcheck.core.packet.ManifestLoader;
+import org.enrollcheck.core.packet.PacketValidationException;
+import org.enrollcheck.core.plugin.PluginRegistry;
+import org.enrollcheck.core.report.MarkdownSummary;
+import org.enrollcheck.core.report.ReportWriter;
+import picocli.CommandLine.Command;
+import picocli.CommandLine.Option;
+import picocli.CommandLine.Parameters;
+
+/**
+ * {@code enrollcheck review <packet-dir>}: loads and validates the packet (before any LLM call),
+ * runs one session, asks for approval at the console, prints a Markdown summary.
+ *
+ * <p>Exit codes: 0 completed; 1 failed or over budget; 2 invalid packet or unknown plugin.
+ */
+@Command(name = "review", mixinStandardHelpOptions = true, description = "Review one packet folder.")
+public final class ReviewCommand implements Callable<Integer> {
+
+  enum LlmChoice { fake, claude }
+
+  enum ApproverChoice { console, auto_reject }
+
+  @Parameters(index = "0", paramLabel = "<packet-dir>", description = "Folder with manifest.json and the documents.")
+  Path packetDir;
+
+  @Option(names = "--llm", defaultValue = "claude",
+      description = "claude (real API, needs ANTHROPIC_API_KEY) or fake (offline, no key). Default: ${DEFAULT-VALUE}.")
+  LlmChoice llm;
+
+  @Option(names = "--approver", defaultValue = "console",
+      description = "console (ask here) or auto_reject (never execute). Default: ${DEFAULT-VALUE}.")
+  ApproverChoice approver;
+
+  @Option(names = "--out", description = "Where reports/ and trajectories/ go. Default: enrollcheck.output-dir.")
+  Path out;
+
+  PrintStream stdout = System.out;
+  PrintStream stderr = System.err;
+  BufferedReader stdin = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
+  LlmClient llmOverride;
+
+  @Override
+  public Integer call() throws Exception {
+    Config config = ConfigFactory.load();
+    if (out != null) {
+      config = config.withValue("enrollcheck.output-dir", ConfigValueFactory.fromAnyRef(out.toString()));
+    }
+    EnrollCheckSettings settings = EnrollCheckSettings.from(config);
+
+    var packet = loadPacket();
+    if (packet == null) {
+      return 2;
+    }
+
+    LlmClient client = llmOverride != null ? llmOverride : switch (llm) {
+      case fake -> new OfflineLlmClient();
+      case claude -> {
+        String key = System.getenv("ANTHROPIC_API_KEY");
+        if (key == null || key.isBlank()) {
+          stderr.println("ANTHROPIC_API_KEY is not set. Set it in the environment, or use --llm fake.");
+          yield null;
+        }
+        yield new RetryingLlmClient(
+            AnthropicLlmClient.fromEnv(settings.model(), settings.effort(), settings.requestTimeout()),
+            settings.maxAttempts(), settings.retryBaseDelay());
+      }
+    };
+    if (client == null) {
+      return 2;
+    }
+
+    Approver chosen;
+    ConsoleApprover console = null;
+    if (approver == ApproverChoice.console) {
+      console = new ConsoleApprover(stdin, stdout, System.getProperty("user.name", "reviewer"));
+      chosen = console;
+    } else {
+      chosen = new AutoRejectApprover();
+    }
+
+    var deps = new SessionDeps(client, InMemoryKnowledgeStore::new, settings, Clock.systemUTC(), Duration.ofMillis(200));
+    var registry = PluginRegistry.fromClasspath();
+    // One approval wait per action type the plugin can propose (the session asks for them in turn).
+    int approvals = registry.find(packet.pluginId()).map(p -> p.actionsRequiringApproval().size()).orElse(0);
+    var system = ActorSystem.create(ReviewSupervisor.create(registry, deps, chosen), "enrollcheck", config);
+    try {
+      Duration wait = settings.retrieverTimeout().plus(settings.reviewerTimeout().multipliedBy(2))
+          .plus(settings.judgeTimeout()).plus(settings.approvalTimeout().multipliedBy(Math.max(1, approvals)))
+          .plusSeconds(30);
+      ReviewSupervisor.SubmitResult result = AskPattern.<ReviewSupervisor.Command, ReviewSupervisor.SubmitResult>ask(
+              system, replyTo -> new ReviewSupervisor.SubmitPacket(packet, replyTo), wait, system.scheduler())
+          .toCompletableFuture().get(wait.toMillis() + 5_000, TimeUnit.MILLISECONDS);
+      return switch (result) {
+        case ReviewSupervisor.Rejected r -> {
+          stderr.println("Review rejected: " + r.reason());
+          yield 2;
+        }
+        case ReviewSupervisor.ReviewDone d -> print(d.report(), settings);
+      };
+    } finally {
+      if (console != null) {
+        console.close();
+      }
+      system.terminate();
+      system.getWhenTerminated().toCompletableFuture().get(10, TimeUnit.SECONDS);
+    }
+  }
+
+  private org.enrollcheck.core.model.Packet loadPacket() {
+    try {
+      return new ManifestLoader().load(packetDir);
+    } catch (PacketValidationException e) {
+      stderr.println("The packet can't be reviewed:");
+      e.problems().forEach(p -> stderr.println("  - " + p));
+      return null;
+    }
+  }
+
+  private int print(ReviewReport report, EnrollCheckSettings settings) {
+    Path file = ReportWriter.reportPath(settings.outputDir(), report.sessionId());
+    stdout.println(MarkdownSummary.render(report, file.toString()));
+    return report.status() == SessionStatus.COMPLETED ? 0 : 1;
+  }
+}

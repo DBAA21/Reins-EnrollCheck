@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://enrollcheck.org/schema/report.schema.json",
+  "title": "EnrollCheck review report (FR-22)",
+  "type": "object",
+  "required": ["sessionId", "packetId", "pluginId", "status", "model", "startedAt", "finishedAt",
+               "findings", "actions", "counts", "usage", "trajectoryPath"],
+  "properties": {
+    "sessionId": { "type": "string", "minLength": 1 },
+    "packetId": { "type": "string", "minLength": 1 },
+    "pluginId": { "type": "string", "minLength": 1 },
+    "status": { "enum": ["COMPLETED", "FAILED", "BUDGET_EXCEEDED"] },
+    "error": { "type": "string" },
+    "model": { "type": "string" },
+    "startedAt": { "type": "string", "format": "date-time" },
+    "finishedAt": { "type": "string", "format": "date-time" },
+    "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+    "actions": { "type": "array", "items": { "$ref": "#/$defs/action" } },
+    "counts": { "type": "object", "additionalProperties": { "type": "integer", "minimum": 0 } },
+    "usage": {
+      "type": "object",
+      "required": ["llmCalls", "toolSteps", "inputTokens", "outputTokens", "costUsd"],
+      "properties": {
+        "llmCalls": { "type": "integer", "minimum": 0 },
+        "toolSteps": { "type": "integer", "minimum": 0 },
+        "inputTokens": { "type": "integer", "minimum": 0 },
+        "outputTokens": { "type": "integer", "minimum": 0 },
+        "costUsd": { "type": "number", "minimum": 0 }
+      }
+    },
+    "trajectoryPath": { "type": "string", "minLength": 1 }
+  },
+  "$defs": {
+    "finding": {
+      "type": "object",
+      "required": ["findingId", "requirementId", "type", "origin", "description", "evidence", "citations", "status"],
+      "properties": {
+        "findingId": { "type": "string" },
+        "requirementId": { "type": "string" },
+        "ruleId": { "type": "string" },
+        "type": { "enum": ["MISSING", "EXPIRED", "UNSIGNED", "INCONSISTENT", "LATE"] },
+        "origin": { "enum": ["RULE", "LLM"] },
+        "description": { "type": "string" },
+        "status": { "enum": ["PROPOSED", "VERIFIED", "REJECTED", "UNVERIFIED"] },
+        "verdictReason": { "type": "string" },
+        "citations": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "required": ["ruleId", "chunkId", "section"],
+            "properties": { "ruleId": { "type": "string" }, "chunkId": { "type": "string" }, "section": { "type": "string" } }
+          }
+        },
+        "evidence": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object",
+            "oneOf": [
+              { "required": ["documentId", "page", "quote"] },
+              { "required": ["packetDocuments"] }
+            ],
+            "properties": {
+              "documentId": { "type": "string" },
+              "page": { "type": "integer", "minimum": 1 },
+              "quote": { "type": "string" },
+              "packetDocuments": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
+    "action": {
+      "type": "object",
+      "required": ["actionId", "actionType", "draft", "findingIds", "status"],
+      "properties": {
+        "actionId": { "type": "string" },
+        "actionType": { "type": "string" },
+        "recipientRole": { "type": "string" },
+        "draft": { "type": "string" },
+        "findingIds": { "type": "array", "items": { "type": "string" } },
+        "status": { "enum": ["PROPOSED", "PENDING_APPROVAL", "APPROVED", "EXECUTED", "REJECTED", "ESCALATED"] },
+        "decidedBy": { "type": "string" }
+      }
+    }
+  }
+}
