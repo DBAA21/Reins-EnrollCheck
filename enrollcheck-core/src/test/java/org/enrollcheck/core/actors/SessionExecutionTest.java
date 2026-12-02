@@ -97,6 +97,41 @@ class SessionExecutionTest {
   }
 
   @Test
+  void anExecutorThatNeverFinishesDoesNotHangTheSession() throws Exception {
+    var packet = TestPackets.missingIdProof();
+    ActionExecutor stuck = (sessionId, packetId, action) -> {
+      try {
+        Thread.sleep(3_000);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+      throw new java.io.IOException("gave up");
+    };
+    var report = reviewWith(packet, stuck, TestSettings.create(out, "timeouts.execution = 300ms"));
+
+    assertThat(report.status()).isEqualTo(SessionStatus.COMPLETED);
+    assertThat(report.actions()).singleElement().satisfies(a -> assertThat(a.status()).isEqualTo(ActionStatus.APPROVED));
+    assertThat(ReviewHarness.trajectory(report)).anySatisfy(e -> {
+      assertThat(e.eventType()).isEqualTo(EventType.ERROR);
+      assertThat(e.payload()).containsEntry("step", "execution");
+      assertThat(e.payload().get("cause").toString()).contains("did not finish");
+    });
+  }
+
+  private ReviewReport reviewWith(org.enrollcheck.core.model.Packet packet, ActionExecutor executor,
+      org.enrollcheck.core.config.EnrollCheckSettings settings) {
+    var deps = new SessionDeps(ReviewerScripts.happyPath(packet), ReviewerScripts.happyPath(packet),
+        InMemoryKnowledgeStore::new, settings, Clock.systemUTC(), Duration.ofMillis(10),
+        (plugin, t) -> JudgeActor.stub(t), executor);
+    var supervisor = testKit.spawn(ReviewSupervisor.create(new PluginRegistry(List.of(new FakePlugin())), deps,
+        ScriptedApprover.approving()));
+    var probe = testKit.<ReviewSupervisor.SubmitResult>createTestProbe();
+    supervisor.tell(new ReviewSupervisor.SubmitPacket(packet, probe.getRef()));
+    return ((ReviewSupervisor.ReviewDone) probe.expectMessageClass(ReviewSupervisor.SubmitResult.class,
+        Duration.ofSeconds(10))).report();
+  }
+
+  @Test
   void executorFailureLeavesTheActionApproved() throws Exception {
     var packet = TestPackets.missingIdProof();
     ActionExecutor broken = (sessionId, packetId, action) -> {

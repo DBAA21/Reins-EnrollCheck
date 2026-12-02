@@ -75,7 +75,9 @@ public final class CitationCheck {
         continue;
       }
       Page page = e.page() == null ? null : d.page(e.page());
-      if (page == null) {
+      if (e.quote().isBlank()) {
+        out.add("an empty quote supports nothing (" + e.documentId() + ")");
+      } else if (page == null) {
         out.add("document " + e.documentId() + " has no page " + e.page());
       } else if (!normalize(page.text()).contains(normalize(e.quote()))) {
         out.add("quote \"" + e.quote() + "\" is not on page " + e.page() + " of " + e.documentId());

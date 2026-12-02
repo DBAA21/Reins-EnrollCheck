@@ -1,13 +1,13 @@
 {
   "meta" : {
     "pluginId" : "daycare-ma",
-    "runId" : "daycare-ma-fake-20261202-181025",
-    "startedAt" : "2026-12-02T18:10:25.465555Z",
+    "runId" : "daycare-ma-fake-20261202-182620",
+    "startedAt" : "2026-12-02T18:26:23.116064Z",
     "llm" : "fake",
     "model" : "offline-fake",
     "effort" : "medium",
     "store" : "memory",
-    "configHash" : "f0ddac4ce4ab",
+    "configHash" : "64e3e5ba4973",
     "testSet" : "plugin-daycare-ma/testset",
     "packets" : 25,
     "note" : "offline fake client: no field values and no LLM findings, and an offline Judge that verifies whatever passes the code pre-check; this measures the pipeline only."
@@ -16,5 +16,7 @@
   "store" : "memory",
   "split" : "all",
   "costUsd" : 0.0,
-  "unapprovedExecutions" : 0
+  "unapprovedExecutions" : 0,
+  "auditedTrajectories" : 75,
+  "judgeModel" : "offline-fake"
 }

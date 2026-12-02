@@ -1,12 +1,12 @@
 # Evaluation: daycare-ma
 
-- Run: `daycare-ma-fake-20261202-181025`, started 2026-12-02T18:10:25.465555Z
+- Run: `daycare-ma-fake-20261202-182620`, started 2026-12-02T18:26:23.116064Z
 - LLM client: `fake`, model `offline-fake`, effort `medium`
-- Knowledge store: `memory`; config hash: `f0ddac4ce4ab`
+- Knowledge store: `memory`; config hash: `64e3e5ba4973`
 - Test set: `plugin-daycare-ma/testset`, 25 packets
 - Note: offline fake client: no field values and no LLM findings, and an offline Judge that verifies whatever passes the code pre-check; this measures the pipeline only.
 - Config 3 counts VERIFIED findings; configs 1 and 2 count every reported finding. Config 3's UNVERIFIED findings (still rejected after the revision rounds) are counted separately.
-- Unapproved executions (NFR-01, audit of every trajectory): 0
+- Unapproved executions (NFR-01, audit of every trajectory): 0 in 75 trajectories
 
 ## Headline: test split (20 packets)
 

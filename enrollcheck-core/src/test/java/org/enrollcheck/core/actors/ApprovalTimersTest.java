@@ -173,6 +173,21 @@ class ApprovalTimersTest {
     reply.expectNoMessage(Duration.ofMillis(100));
   }
 
+  @Test
+  void withNoRemindersItEscalatesOnTheSingleTimer() {
+    var approver = new ManualApprover();
+    var actor = testKit.spawn(ApprovalActor.create(approver, Clock.systemUTC(),
+        new ApprovalTiming(Duration.ofSeconds(10), 0, Duration.ofSeconds(10))));
+    TestProbe<ApprovalActor.ApprovalDecision> reply = testKit.createTestProbe();
+
+    request(actor, reply);
+    assertThat(nextLog().type()).isEqualTo(EventType.APPROVAL_REQUESTED);
+    time.timePasses(Duration.ofSeconds(10));
+    assertThat(nextLog().type()).isEqualTo(EventType.ESCALATED);
+    assertThat(reply.receiveMessage().outcome()).isEqualTo(ApprovalActor.ApprovalDecision.Outcome.ESCALATED);
+    assertThat(approver.reminders).isEmpty();
+  }
+
   /** Every session numbers its actions from a1; one ApprovalActor keeps their requests apart. */
   @Test
   void twoSessionsWithTheSameActionIdGetTheirOwnDecisions() {

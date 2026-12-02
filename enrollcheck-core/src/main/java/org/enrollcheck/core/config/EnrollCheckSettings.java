@@ -24,7 +24,8 @@ public record EnrollCheckSettings(
     int maxConcurrentSessions,
     String judgeModel,
     int maxReviseRounds,
-    org.enrollcheck.core.approval.ApprovalTiming approvalTiming) {
+    org.enrollcheck.core.approval.ApprovalTiming approvalTiming,
+    Duration executionTimeout) {
 
   public static final String BLOCKING_DISPATCHER = "enrollcheck.blocking-io-dispatcher";
 
@@ -50,6 +51,7 @@ public record EnrollCheckSettings(
         c.getString("judge.model"),
         c.getInt("judge.max-revise-rounds"),
         new org.enrollcheck.core.approval.ApprovalTiming(c.getDuration("approval.remind-every"),
-            c.getInt("approval.max-reminders"), c.getDuration("approval.escalate-after")));
+            c.getInt("approval.max-reminders"), c.getDuration("approval.escalate-after")),
+        c.getDuration("timeouts.execution"));
   }
 }

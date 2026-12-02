@@ -39,6 +39,12 @@ class CitationCheckTest {
   }
 
   @Test
+  void aBlankQuoteFails() {
+    var f = finding(FindingType.INCONSISTENT, "llm:FP-03", CHUNK, Evidence.quote("d1", 1, "   "));
+    assertThat(CitationCheck.problems(f, packet, plugin)).singleElement().asString().contains("empty quote");
+  }
+
+  @Test
   void aWrongPageOrUnknownDocumentFails() {
     assertThat(CitationCheck.problems(
         finding(FindingType.INCONSISTENT, "llm:FP-03", CHUNK, Evidence.quote("d1", 2, "Alex Sample")), packet, plugin))

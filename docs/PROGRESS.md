@@ -18,6 +18,23 @@ Milestones are defined in docs/SPEC.md section 11.
 - Next:
 -->
 
+### 2026-12-02 — M3 spec review and fixes
+- Spec review (spec-reviewer subagent, `git diff main...m3-judge-approval`): no path executes an action without an APPROVED decision; no blocking calls in actor code; no domain words in core; no test deleted or weakened. 9 findings. Fixed:
+  - FR-13/FR-14: a finding the Judge rejected whose revision never came back (cap, timeout or failure mid-loop) stayed REJECTED with no final VERDICT, like a withdrawal. The session now closes it as UNVERIFIED ("not revised: the session stopped at ...") with a final VERDICT `by: session`.
+  - FR-14 and the rule-finding decision are now enforced by the session too, whatever Judge is plugged in: only LLM findings before the last round go back to the Reviewer; any other rejection becomes UNVERIFIED with a final VERDICT `by: session-policy`.
+  - FR-12: a blank quote no longer passes the pre-check (it matched every page).
+  - FR-17: the supervisor warns at start when `timeouts.approval` is not later than the escalation time.
+  - NFR-01 in eval: the audit now reads every trajectory file the run wrote (sessions without a reply included); summary.md says "0 in 75 trajectories".
+  - NFR-07: the Judge's model is logged at SESSION_STARTED and named in summary.md and run.json when it differs from the Reviewer's.
+  - FR-23: the executing phase has a deadline (`timeouts.execution = 30s`); on timeout ERROR, the action stays APPROVED.
+  - New tests: `CitationCheckTest.aBlankQuoteFails`; `RevisionLoopTest.reviseThatNeverAnswersFailsAndTheFindingGoesToTheHuman`, `aFabricatedRevisionIsRejectedByCodeUntilItIsUnverified`, `theSessionEnforcesTheCapWhateverTheJudge`, plus status and final-verdict checks added to `capHitDuringRevisionEndsBudgetExceeded`; `ApprovalTimersTest.withNoRemindersItEscalatesOnTheSingleTimer`; `SessionExecutionTest.anExecutorThatNeverFinishesDoesNotHangTheSession`.
+- Left as known issues:
+  - A late approval that reaches ApprovalActor just before the session's backstop Cancel is logged as APPROVAL_DECIDED APPROVED, while the session has already moved on and reports PENDING_APPROVAL. Nothing executes (safe), but the trail looks inconsistent. With the defaults, escalation (15m) always comes before the backstop (30m), and a misconfiguration now logs a warning.
+  - `ApprovalActor.Cancel(actionId, reason)` without a requester cancels that id for every session; it is documented as test-only and no production code uses it.
+- Evidence:
+  - `mvn -q test`, exit 0: 262 tests (core 186, plugin-stub 5, plugin-daycare-ma 30, app 41), 0 failures.
+  - Offline evals of configs 1 to 3 on all 25 daycare packets, rerun with the fixes; they replace the M3-5 runs: `eval/results/daycare-ma-truth-20261202-182617/` (configs 2 and 3: precision 0.94, recall 0.89, unsupported 0.00; config 3 unverified 0) and `eval/results/daycare-ma-fake-20261202-182620/` (configs 2 and 3: precision 0.80, recall 0.22). Both: unapproved executions 0 in 75 trajectories.
+
 ### 2026-12-02 — M3-6 Supervisor as a cluster singleton (sub-slice 6 of 6, D8)
 - Done:
   - `akka-cluster-typed_2.13` 2.6.21 (parent dependencyManagement and core).

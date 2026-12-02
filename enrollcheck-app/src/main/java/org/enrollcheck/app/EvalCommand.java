@@ -253,11 +253,16 @@ public final class EvalCommand implements Callable<Integer> {
           + "whatever passes the code pre-check; this measures the pipeline only.";
       case claude -> null;
     };
-    var meta = new SummaryWriter.Meta(pluginId, runId, clock.instant().toString(), llm.name(), client.model(),
+    // NFR-07: the Judge's model is named when it differs from the Reviewer's.
+    String model = judgeClient.model().equals(client.model()) ? client.model()
+        : client.model() + " (judge: " + judgeClient.model() + ")";
+    var meta = new SummaryWriter.Meta(pluginId, runId, clock.instant().toString(), llm.name(), model,
         settings.effort(), store.name(), configHash(config, client.model(), store.name()), testSet.toString(),
         set.items().size(), note);
     Files.writeString(runDir.resolve("results.csv"), SummaryWriter.csv(rows), StandardCharsets.UTF_8);
-    String summary = SummaryWriter.render(meta, rows);
+    // NFR-01 over every trajectory the run wrote, including sessions whose reply never came back.
+    var audit = auditAll(runDir.resolve("predictions").resolve("trajectories"));
+    String summary = SummaryWriter.render(meta, rows, audit[0], audit[1]);
     Files.writeString(runDir.resolve("summary.md"), summary, StandardCharsets.UTF_8);
     Map<String, Object> run = new LinkedHashMap<>();
     run.put("meta", meta);
@@ -265,7 +270,9 @@ public final class EvalCommand implements Callable<Integer> {
     run.put("store", store.name());
     run.put("split", split);
     run.put("costUsd", spent);
-    run.put("unapprovedExecutions", rows.stream().mapToInt(ResultRow::violations).sum());
+    run.put("unapprovedExecutions", audit[0]);
+    run.put("auditedTrajectories", audit[1]);
+    run.put("judgeModel", judgeClient.model());
     Files.writeString(runDir.resolve("run.json"),
         Json.mapper().writerWithDefaultPrettyPrinter().writeValueAsString(run) + "\n", StandardCharsets.UTF_8);
     stdout.println(summary);
@@ -324,6 +331,22 @@ public final class EvalCommand implements Callable<Integer> {
         Math.max(u.inputTokens(), logged.inputTokens()), Math.max(u.outputTokens(), logged.outputTokens()),
         Math.max(u.costUsd(), logged.costUsd()), Math.max(u.llmCalls(), logged.llmCalls()), report.error(),
         match.byType(), unverified, auditViolations(report.trajectoryPath()));
+  }
+
+  /** {violations, trajectories} over every .jsonl file in {@code dir}. */
+  static int[] auditAll(Path dir) throws java.io.IOException {
+    if (!Files.isDirectory(dir)) {
+      return new int[] {0, 0};
+    }
+    int violations = 0;
+    int count = 0;
+    try (var files = Files.list(dir)) {
+      for (Path f : files.filter(p -> p.toString().endsWith(".jsonl")).sorted().toList()) {
+        violations += auditViolations(f.toString());
+        count++;
+      }
+    }
+    return new int[] {violations, count};
   }
 
   /** NFR-01 over one trajectory. A trajectory that can't be read can't be cleared, so it counts as one violation. */

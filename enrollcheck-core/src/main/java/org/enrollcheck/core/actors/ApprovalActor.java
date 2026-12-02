@@ -46,6 +46,10 @@ public final class ApprovalActor {
    * matches the action id of any requester.
    */
   public record Cancel(String actionId, String reason, ActorRef<ApprovalDecision> requester) implements Command {
+    /**
+     * For tests only: cancels that action id for every requester. Every session numbers its actions from
+     * a1, so production callers always name the requester.
+     */
     public Cancel(String actionId, String reason) {
       this(actionId, reason, null);
     }

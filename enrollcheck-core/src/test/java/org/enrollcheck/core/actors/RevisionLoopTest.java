@@ -199,7 +199,7 @@ class RevisionLoopTest {
   }
 
   @Test
-  void capHitDuringRevisionEndsBudgetExceeded() {
+  void capHitDuringRevisionEndsBudgetExceeded() throws Exception {
     // Extraction 1 + proposal 2 + Judge 1 = 4 calls; the revision would be the fifth.
     var llm = script((call, id) -> id.equals(LLM) ? "REJECTED" : "VERIFIED", req -> revise(LLM, "Signed: Alex Sample"));
 
@@ -209,5 +209,84 @@ class RevisionLoopTest {
     assertThat(report.error()).startsWith("revision (round 1)");
     assertThat(calls(llm, Purpose.REVIEWER_REVISE)).isZero();
     assertThat(report.actions()).isEmpty();
+    // FR-14: the rejected finding the Reviewer never revised goes to the human, not silently REJECTED.
+    assertThat(byId(report).get(LLM)).satisfies(f -> {
+      assertThat(f.status()).isEqualTo(FindingStatus.UNVERIFIED);
+      assertThat(f.verdictReason()).startsWith("not revised: the session stopped at revision (round 1)");
+    });
+    assertOneFinalVerdictEach(report);
+  }
+
+  @Test
+  void reviseThatNeverAnswersFailsAndTheFindingGoesToTheHuman() throws Exception {
+    var script = script((call, id) -> id.equals(LLM) ? "REJECTED" : "VERIFIED", req -> revise(LLM, "Signed: Alex Sample"));
+    org.enrollcheck.core.llm.LlmClient llm = new org.enrollcheck.core.llm.LlmClient() {
+      @Override
+      public java.util.concurrent.CompletionStage<LlmResponse> complete(LlmRequest request) {
+        return request.purpose() == Purpose.REVIEWER_REVISE
+            ? new java.util.concurrent.CompletableFuture<>() : script.complete(request);
+      }
+
+      @Override
+      public String model() {
+        return script.model();
+      }
+    };
+    var report = ReviewHarness.withRealJudge(testKit, new FakePlugin(), llm, ScriptedApprover.rejecting(),
+        TestSettings.create(out, "timeouts.reviewer = 500ms")).review(packet);
+
+    assertThat(report.status()).isEqualTo(SessionStatus.FAILED);
+    assertThat(report.error()).startsWith("revision (round 1)").contains("ask timeout");
+    assertThat(byId(report).get(LLM).status()).isEqualTo(FindingStatus.UNVERIFIED);
+    assertThat(byId(report).get(RULE).status()).isEqualTo(FindingStatus.VERIFIED);
+    assertThat(report.actions()).isEmpty();
+    assertOneFinalVerdictEach(report);
+  }
+
+  /** FR-12 through the loop: a revision that quotes text not in the packet is rejected by code, round after round. */
+  @Test
+  void aFabricatedRevisionIsRejectedByCodeUntilItIsUnverified() throws Exception {
+    var llm = script((call, id) -> id.equals(LLM) ? "REJECTED" : "VERIFIED", req -> revise(LLM, "Signed: Sam Other"));
+
+    var report = review(llm);
+
+    assertThat(calls(llm, Purpose.JUDGE)).as("rounds 1 and 2 need no LLM call").isEqualTo(1);
+    assertThat(calls(llm, Purpose.REVIEWER_REVISE)).isEqualTo(2);
+    assertThat(byId(report).get(LLM)).satisfies(f -> {
+      assertThat(f.status()).isEqualTo(FindingStatus.UNVERIFIED);
+      assertThat(f.verdictReason()).startsWith("pre-check:");
+    });
+    assertThat(ReviewHarness.trajectory(report)).filteredOn(e -> e.eventType() == EventType.VERDICT
+            && LLM.equals(e.payload().get("findingId")) && Boolean.TRUE.equals(e.payload().get("final")))
+        .singleElement().satisfies(e -> assertThat(e.payload()).containsEntry("by", "code").containsEntry("round", 2));
+    assertOneFinalVerdictEach(report);
+  }
+
+  /** The session enforces the round cap and the rule-finding policy even with a Judge that ignores lastRound. */
+  @Test
+  void theSessionEnforcesTheCapWhateverTheJudge() throws Exception {
+    var llm = script((call, id) -> "VERIFIED", req -> revise(LLM, "Signed: Alex Sample"));
+    akka.actor.typed.Behavior<JudgeActor.Command> alwaysReject = akka.actor.typed.javadsl.Behaviors
+        .receive(JudgeActor.Command.class)
+        .onMessage(JudgeActor.Verify.class, m -> {
+          m.replyTo().tell(akka.pattern.StatusReply.success(new JudgeActor.Verdicts(m.findings().stream()
+              .map(f -> f.withVerdict(FindingStatus.REJECTED, "no")).toList())));
+          return akka.actor.typed.javadsl.Behaviors.same();
+        })
+        .build();
+    var harness = new ReviewHarness(testKit, new FakePlugin(), llm, ScriptedApprover.rejecting(),
+        TestSettings.create(out), java.time.Clock.systemUTC(), t -> alwaysReject);
+
+    var report = harness.review(packet);
+
+    assertThat(report.status()).isEqualTo(SessionStatus.COMPLETED);
+    assertThat(calls(llm, Purpose.REVIEWER_REVISE)).isEqualTo(2);
+    assertThat(byId(report).get(LLM).status()).isEqualTo(FindingStatus.UNVERIFIED);
+    assertThat(byId(report).get(RULE).status()).as("a rule finding is never revised").isEqualTo(FindingStatus.UNVERIFIED);
+    assertThat(llm.requests()).filteredOn(r -> r.purpose() == Purpose.REVIEWER_REVISE)
+        .allSatisfy(r -> assertThat(JudgeScripts.offeredIds(r)).isEmpty())
+        .allSatisfy(r -> assertThat(r.messages().get(0).toString()).doesNotContain(RULE));
+    assertThat(report.actions()).isEmpty();
+    assertOneFinalVerdictEach(report);
   }
 }
