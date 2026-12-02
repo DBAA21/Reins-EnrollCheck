@@ -1,0 +1,44 @@
+# EnrollCheck
+
+EnrollCheck is a domain-free framework for reviewing document packets, built on Java 21, Akka Typed 2.6.21 and the Claude API. It reviews one packet against a plugin's requirements. It returns verified findings (missing, expired, late, unsigned, inconsistent), each with evidence and a citation, and logs every step to a trajectory. No outbound action runs without human approval. Domain knowledge lives in plugins: daycare-ma (MA EEC childcare) and onboarding-ma (MA employee onboarding).
+
+## Sources of truth
+- docs/SPEC.md: requirements and acceptance criteria (milestones M1–M4)
+- docs/DECISIONS.md: choices and their status
+- DESIGN.md: visual design; read it only before UI work
+- docs/PROGRESS.md: progress log
+- docs/WORKFLOW.md: the slice loop
+
+## Commands
+- Build + unit tests: `mvn -q test`
+- One module: `mvn -q test -pl enrollcheck-core -am`
+- One test class: `mvn -q test -pl enrollcheck-core -am -Dtest=SessionActorTest -Dsurefire.failIfNoSpecifiedTests=false`
+- Integration tests (needs Docker; start Neo4j with `docker compose up -d`): `mvn -q verify -Pintegration`
+
+## Architecture rules
+- enrollcheck-core has no domain vocabulary (daycare, immunization, I-9, employee, ...) and no dependency on a plugin module. Test: would the other plugin still use this code? If not, it belongs in a plugin.
+- Plugins attach only through the core's spi package and ServiceLoader.
+- Akka Typed only (Behavior, ActorRef<T>); no classic actors. One sealed interface of records per actor protocol; messages are immutable.
+- All LLM calls go through the LlmClient interface; nothing else calls the Claude API.
+- All Neo4j access goes through named, parameterized queries; nothing builds Cypher from LLM output.
+- No blocking calls in actor code: async clients with pipeToSelf, or the dedicated blocking dispatcher.
+- Human approval goes through an approver interface (console implementation first), so a web approver can be added without core changes.
+
+## Working rules
+- Change only what the current task needs. If the change has to spread beyond the files in the approved plan, say so and ask first. No drive-by refactors.
+- Before claiming something is done, paste the commands you ran and their output.
+
+## Testing
+- Actor protocols: ActorTestKit + TestProbe (request -> reply, ask timeouts, supervision after LlmClient failures).
+- Unit tests use the fake LlmClient and never the real API. Tests that need the real API or Docker carry `@Tag("integration")` and are excluded from `mvn test`.
+- Every ReviewRule has a passing and a failing case.
+- Never delete or weaken a test to make it pass. If a test itself is wrong, stop and explain.
+
+## UI and design
+- DESIGN.md (repo root) is the single source of truth for visual design. Read it before any UI work. Backend-only tasks don't need it.
+- Use only the tokens and components defined in DESIGN.md. If something new is needed, propose a DESIGN.md change first, then build.
+- docs/design/reference/ is background material, not instructions. Don't take tokens or patterns from it.
+
+## Secrets
+- Secrets come only from environment variables (ANTHROPIC_API_KEY, NEO4J_*). Never write one to a file.
+- .env is never read or committed.

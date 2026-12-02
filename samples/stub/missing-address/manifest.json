@@ -1,0 +1,9 @@
+{
+  "packetId": "lc-missing-address",
+  "pluginId": "library-card",
+  "asOfDate": "2026-09-01",
+  "applicant": { "residency": "local" },
+  "documents": [
+    { "documentId": "d1", "type": "application_form", "file": "application_form.md" }
+  ]
+}

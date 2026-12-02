@@ -1,0 +1,90 @@
+package org.enrollcheck.core;
+
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.tngtech.archunit.core.domain.JavaClasses;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+
+/**
+ * NFR-10 and the architecture rules in CLAUDE.md: the core has no plugin dependency, no classic
+ * actors, no direct Claude SDK use outside the llm package, and no domain vocabulary.
+ */
+class CoreBoundaryTest {
+
+  /** Case-insensitive. "child" only as a whole word: Akka's getChildren and "children" are fine. */
+  static final Pattern DOMAIN_TERMS = Pattern.compile(
+      "daycare|childcare|child care|\\bchild\\b|immuniz|vaccin|\\bEEC\\b|\\bCMR\\b|\\bI-9\\b|\\bW-4\\b|\\bM-4\\b"
+          + "|PFML|DFML|onboarding|employee|employer|physician|pediatric|clinician|USCIS",
+      Pattern.CASE_INSENSITIVE);
+
+  private static final JavaClasses CORE = new ClassFileImporter()
+      .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+      .importPackages("org.enrollcheck.core");
+
+  @Test
+  void coreDoesNotDependOnPlugins() {
+    noClasses().that().resideInAPackage("org.enrollcheck.core..")
+        .should().dependOnClassesThat().resideInAPackage("org.enrollcheck.plugin..")
+        .check(CORE);
+  }
+
+  @Test
+  void noClassicActors() {
+    noClasses().should().dependOnClassesThat().haveFullyQualifiedName("akka.actor.AbstractActor")
+        .orShould().dependOnClassesThat().haveFullyQualifiedName("akka.actor.UntypedAbstractActor")
+        .orShould().dependOnClassesThat().haveFullyQualifiedName("akka.actor.Props")
+        .check(CORE);
+  }
+
+  @Test
+  void onlyTheLlmPackageTouchesTheClaudeSdk() {
+    noClasses().that().resideOutsideOfPackage("org.enrollcheck.core.llm..")
+        .should().dependOnClassesThat().resideInAPackage("com.anthropic..")
+        .check(CORE);
+  }
+
+  @Test
+  void coreSourceHasNoDomainVocabulary() throws IOException {
+    Path src = locateCoreMain();
+    List<String> hits = new ArrayList<>();
+    try (Stream<Path> files = Files.walk(src)) {
+      for (Path f : files.filter(Files::isRegularFile).toList()) {
+        List<String> lines = Files.readAllLines(f);
+        for (int i = 0; i < lines.size(); i++) {
+          var m = DOMAIN_TERMS.matcher(lines.get(i));
+          if (m.find()) {
+            hits.add(src.relativize(f) + ":" + (i + 1) + ": " + m.group());
+          }
+        }
+      }
+    }
+    assertThat(hits).as("domain terms in enrollcheck-core/src/main").isEmpty();
+  }
+
+  @Test
+  void denyListCatchesDomainTerms() {
+    assertThat(DOMAIN_TERMS.matcher("checks the Form I-9 section").find()).isTrue();
+    assertThat(DOMAIN_TERMS.matcher("immunization record").find()).isTrue();
+    assertThat(DOMAIN_TERMS.matcher("ctx.getChildren() and child actors").find()).isTrue();
+    assertThat(DOMAIN_TERMS.matcher("ctx.getChildren()").find()).isFalse();
+  }
+
+  private static Path locateCoreMain() {
+    for (Path p : List.of(Path.of("src/main"), Path.of("enrollcheck-core/src/main"))) {
+      if (Files.isDirectory(p.resolve("java/org/enrollcheck/core"))) {
+        return p;
+      }
+    }
+    throw new IllegalStateException("cannot find enrollcheck-core/src/main from " + Path.of("").toAbsolutePath());
+  }
+}

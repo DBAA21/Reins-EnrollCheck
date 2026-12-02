@@ -1,0 +1,130 @@
+package org.enrollcheck.core.actors;
+
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.List;
+import org.enrollcheck.core.llm.ToolDef;
+import org.enrollcheck.core.model.FindingType;
+import org.enrollcheck.core.spi.DocumentTypeDef;
+import org.enrollcheck.core.spi.EnrollCheckPlugin;
+import org.enrollcheck.core.spi.Passage;
+import org.enrollcheck.core.spi.Requirement;
+import org.enrollcheck.core.util.Json;
+
+/**
+ * The Reviewer's tool schemas, generated per plugin and packet. Rules are not tools: the session
+ * runs them in code (FR-11 as amended). The Reviewer reports only INCONSISTENT findings, the kind
+ * rules can't fully express.
+ */
+final class ReviewerTools {
+
+  static final String RECORD_FIELDS = "record_document_fields";
+  static final String SEARCH = "search_regulations";
+  static final String SUBMIT = "submit_findings";
+  static final String UNKNOWN_TYPE = "unknown";
+  static final int MAX_K = 8;
+
+  /** The finding types the Reviewer may report. */
+  static final List<FindingType> LLM_TYPES = List.of(FindingType.INCONSISTENT);
+
+  private ReviewerTools() {}
+
+  static ToolDef recordFields(EnrollCheckPlugin plugin, Collection<String> documentIds) {
+    ObjectNode s = object();
+    ObjectNode props = s.putObject("properties");
+    props.set("documentId", enumOf(documentIds));
+    List<String> types = new ArrayList<>(plugin.requirements().documentTypes().stream().map(DocumentTypeDef::id).toList());
+    types.add(UNKNOWN_TYPE);
+    props.set("documentType", enumOf(types));
+    ObjectNode field = object();
+    ObjectNode fp = field.putObject("properties");
+    fp.putObject("name").put("type", "string");
+    fp.set("value", nullable("string"));
+    fp.set("page", nullable("integer"));
+    fp.set("quote", nullable("string"));
+    required(field, "name", "value", "page", "quote");
+    ObjectNode fields = props.putObject("fields");
+    fields.put("type", "array");
+    fields.set("items", field);
+    required(s, "documentId", "documentType", "fields");
+    return new ToolDef(RECORD_FIELDS,
+        "Record the fields of one document. Call once per document. Use null for a value that is absent or blank, "
+            + "and give the page and a short verbatim quote for every non-null value.",
+        s);
+  }
+
+  static ToolDef search() {
+    ObjectNode s = object();
+    ObjectNode props = s.putObject("properties");
+    props.putObject("query").put("type", "string").put("minLength", 1);
+    props.putObject("k").put("type", "integer").put("minimum", 1).put("maximum", MAX_K);
+    required(s, "query", "k");
+    return new ToolDef(SEARCH, "Search the regulation passages for this checklist. Returns chunkId, section and text.", s);
+  }
+
+  /** {@code requirementIds}: the applicable requirements, the only ones a finding may name (FR-05). */
+  static ToolDef submit(EnrollCheckPlugin plugin, Collection<String> documentIds, Collection<String> requirementIds) {
+    ObjectNode evidence = object();
+    ObjectNode ep = evidence.putObject("properties");
+    ep.set("documentId", enumOf(documentIds));
+    ep.putObject("page").put("type", "integer").put("minimum", 1);
+    ep.putObject("quote").put("type", "string").put("minLength", 1);
+    required(evidence, "documentId", "page", "quote");
+
+    ObjectNode finding = object();
+    ObjectNode fp = finding.putObject("properties");
+    fp.set("type", enumOf(LLM_TYPES.stream().map(Enum::name).toList()));
+    fp.set("requirementId", enumOf(plugin.requirements().requirements().stream().map(Requirement::id)
+        .filter(requirementIds::contains).toList()));
+    fp.putObject("description").put("type", "string").put("minLength", 1);
+    ObjectNode ev = fp.putObject("evidence");
+    ev.put("type", "array").put("minItems", 1);
+    ev.set("items", evidence);
+    ObjectNode cit = fp.putObject("citations");
+    cit.put("type", "array").put("minItems", 1);
+    cit.set("items", enumOf(plugin.corpus().passages().stream().map(Passage::chunkId).toList()));
+    required(finding, "type", "requirementId", "description", "evidence", "citations");
+
+    ObjectNode s = object();
+    ObjectNode props = s.putObject("properties");
+    ObjectNode list = props.putObject("findings");
+    list.put("type", "array");
+    list.set("items", finding);
+    props.putObject("summary").put("type", "string");
+    required(s, "findings", "summary");
+    return new ToolDef(SUBMIT,
+        "Submit your findings once, when you are done. Use an empty list if you found nothing. Every finding needs "
+            + "a requirementId, at least one verbatim evidence quote with its page, and at least one citation chunkId.",
+        s);
+  }
+
+  private static ObjectNode object() {
+    ObjectNode n = Json.mapper().createObjectNode();
+    n.put("type", "object");
+    n.put("additionalProperties", false);
+    return n;
+  }
+
+  private static ObjectNode nullable(String type) {
+    ObjectNode n = Json.mapper().createObjectNode();
+    n.putArray("type").add(type).add("null");
+    return n;
+  }
+
+  private static ObjectNode enumOf(Collection<String> values) {
+    ObjectNode n = Json.mapper().createObjectNode();
+    n.put("type", "string");
+    ArrayNode arr = n.putArray("enum");
+    values.forEach(arr::add);
+    return n;
+  }
+
+  private static void required(ObjectNode schema, String... names) {
+    ArrayNode r = schema.putArray("required");
+    for (String name : names) {
+      r.add(name);
+    }
+  }
+}

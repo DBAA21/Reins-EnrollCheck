@@ -1,0 +1,36 @@
+# CI: build and unit tests on every push and pull request. No secrets are used or needed (NFR-09):
+# unit tests run on the fake LLM, and every dependency resolves from Maven Central.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      # NFR-08: fail on a committed .env file or something that looks like an Anthropic API key.
+      - name: No committed secrets
+        run: |
+          bad_env=$(git ls-files | grep -E '(^|/)\.env(\..+)?$' | grep -vE '(^|/)\.env\.example$' || true)
+          if [ -n "$bad_env" ]; then echo "Committed .env file(s): $bad_env"; exit 1; fi
+          if git grep -nE 'sk-ant-[A-Za-z0-9_-]{20,}' -- . ':!.github/workflows/ci.yml'; then
+            echo "Something that looks like an Anthropic API key is committed."; exit 1
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # Unit tests, including the ArchUnit boundary checks and the domain deny-list (NFR-10).
+      - name: Build and test
+        run: mvn -B -q test

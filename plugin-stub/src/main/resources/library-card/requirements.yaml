@@ -1,0 +1,16 @@
+# Stub plugin: a made-up public library card application. Synthetic; not a real policy.
+plugin: library-card
+documentTypes:
+  - id: application_form
+    label: Library card application
+    fields: [applicantName, dateOfBirth, applicantSignature, applicationDate]
+  - id: proof_of_address
+    label: Proof of address
+    fields: [applicantName, streetAddress, issueDate]
+requirements:
+  - id: LC-01
+    description: Proof of a local address is on file
+    documentType: proof_of_address
+    appliesWhen: always
+    checks: [presence]
+    citations: [library-card-policy#2-proof-of-address]

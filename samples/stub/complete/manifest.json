@@ -1,0 +1,10 @@
+{
+  "packetId": "lc-complete",
+  "pluginId": "library-card",
+  "asOfDate": "2026-09-01",
+  "applicant": { "residency": "local" },
+  "documents": [
+    { "documentId": "d1", "type": "application_form", "file": "application_form.md" },
+    { "documentId": "d2", "type": "proof_of_address", "file": "proof_of_address.txt" }
+  ]
+}

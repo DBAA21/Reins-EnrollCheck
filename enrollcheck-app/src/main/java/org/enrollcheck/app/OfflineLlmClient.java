@@ -1,0 +1,56 @@
+package org.enrollcheck.app;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.enrollcheck.core.llm.ContentBlock;
+import org.enrollcheck.core.llm.LlmClient;
+import org.enrollcheck.core.llm.LlmRequest;
+import org.enrollcheck.core.llm.LlmResponse;
+import org.enrollcheck.core.llm.StopReason;
+import org.enrollcheck.core.llm.ToolDef;
+import org.enrollcheck.core.util.Json;
+
+/**
+ * A deterministic stand-in for Claude, for {@code review --llm fake}: no network, no key, no cost.
+ * It records every document with no field values and submits no findings, so the report shows exactly
+ * what the deterministic rules found.
+ */
+public final class OfflineLlmClient implements LlmClient {
+
+  public static final String MODEL = "offline-fake";
+  private final AtomicInteger ids = new AtomicInteger();
+
+  @Override
+  public String model() {
+    return MODEL;
+  }
+
+  @Override
+  public CompletionStage<LlmResponse> complete(LlmRequest request) {
+    List<ContentBlock> calls = new ArrayList<>();
+    for (ToolDef tool : request.tools()) {
+      if (tool.name().equals("record_document_fields")) {
+        for (JsonNode id : tool.inputSchema().at("/properties/documentId/enum")) {
+          calls.add(use(tool.name(), Json.mapper().createObjectNode()
+              .put("documentId", id.asText()).put("documentType", "unknown").set("fields", Json.mapper().createArrayNode())));
+        }
+      } else if (tool.name().equals("submit_findings")) {
+        calls.add(use(tool.name(), Json.mapper().createObjectNode()
+            .put("summary", "offline fake: no LLM findings").set("findings", Json.mapper().createArrayNode())));
+      }
+    }
+    var stop = calls.isEmpty() ? StopReason.END_TURN : StopReason.TOOL_USE;
+    if (calls.isEmpty()) {
+      calls.add(new ContentBlock.Text("offline fake: nothing to do"));
+    }
+    return CompletableFuture.completedFuture(new LlmResponse(calls, stop, MODEL, 0, 0, 0, null));
+  }
+
+  private ContentBlock.ToolUse use(String name, JsonNode input) {
+    return new ContentBlock.ToolUse("offline_" + ids.incrementAndGet(), name, input);
+  }
+}
