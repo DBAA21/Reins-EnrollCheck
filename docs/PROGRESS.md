@@ -18,6 +18,19 @@ Milestones are defined in docs/SPEC.md section 11.
 - Next:
 -->
 
+### 2026-12-02 — M3-5 eval with config 3 (sub-slice 5 of 6)
+- Done:
+  - `eval --configs 1,2,3` runs config 3 through the code pre-check, the Judge with revision rounds, and approval (every action auto-rejected, FR-24). The ask wait now covers the revision rounds: retriever + reviewer x (2 + rounds) + judge x (rounds + 1) + 30s.
+  - Each row records UNVERIFIED findings and the ApprovalAudit result of its trajectory (an unreadable trajectory counts as one violation). summary.md: an "Unverified" column (config 3), and "Unapproved executions (NFR-01, audit of every trajectory): N"; run.json: `unapprovedExecutions`. results.csv is unchanged.
+  - The offline notes in summary.md now say what config 3 measures with the offline clients.
+- Evidence:
+  - `mvn -q test`, exit 0: 255 tests (core 179, plugin-stub 5, plugin-daycare-ma 30, app 41), 0 failures. New `EvalCommandTest.threeConfigsRunOnTheDaycareSetWithTheTruthClient`: 15 rows, every config 3 row COMPLETED, the config 3 headline row, "Unapproved executions ... 0", Judge VERDICTs in the 3 config 3 sessions that had findings, and no outbox.
+  - `java -jar enrollcheck-app/target/enrollcheck.jar eval plugin-daycare-ma/testset --configs 1,2,3 --llm truth`, exit 0. Committed: `eval/results/daycare-ma-truth-20261202-181024/`. Test split, 20 packets: config 2 and config 3 both precision 0.94, recall 0.89, unsupported 0.00, config 3 unverified 0; config 1 reports nothing; unapproved executions 0.
+  - Same with `--llm fake`, exit 0: `eval/results/daycare-ma-fake-20261202-181025/`. Configs 2 and 3: precision 0.80, recall 0.22; unapproved executions 0.
+  - Offline, config 3 equals config 2: the offline Judges verify everything that passes the pre-check, and every rule finding passes it. The difference the Judge makes is measured only in the real Claude run.
+- Left: the real Claude run of configs 1 to 3 on all 25 packets, with the owner's budget approval.
+- Next: M3-6, the cluster singleton (D8).
+
 ### 2026-12-02 — M3-4 outbox executor and approval audit (sub-slice 4 of 6)
 - Done:
   - Core `action/ActionExecutor` and `OutboxExecutor` (FR-18): one text file per approved action, headers plus the draft, `CREATE_NEW` so nothing is overwritten; nothing is sent.

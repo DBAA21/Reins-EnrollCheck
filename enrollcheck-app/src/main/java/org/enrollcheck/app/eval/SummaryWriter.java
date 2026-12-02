@@ -36,7 +36,10 @@ public final class SummaryWriter {
     if (meta.note() != null) {
       sb.append("- Note: ").append(meta.note()).append('\n');
     }
-    sb.append("- Config 3 counts VERIFIED findings; configs 1 and 2 count every reported finding.\n\n");
+    sb.append("- Config 3 counts VERIFIED findings; configs 1 and 2 count every reported finding. Config 3's "
+        + "UNVERIFIED findings (still rejected after the revision rounds) are counted separately.\n");
+    int violations = rows.stream().mapToInt(ResultRow::violations).sum();
+    sb.append("- Unapproved executions (NFR-01, audit of every trajectory): ").append(violations).append("\n\n");
 
     List<ResultRow> test = rows.stream().filter(r -> r.split().equals("test")).toList();
     List<ResultRow> dev = rows.stream().filter(r -> r.split().equals("dev")).toList();
@@ -63,8 +66,8 @@ public final class SummaryWriter {
 
   private static void table(StringBuilder sb, List<ResultRow> rows) {
     sb.append("| Config | Packets | Not completed | Expected | Reported | Matched | Precision | Recall | Unsupported rate "
-        + "| Mean time (s) | Max time (s) | Tokens per packet | Cost (USD) |\n");
-    sb.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n");
+        + "| Mean time (s) | Max time (s) | Tokens per packet | Cost (USD) | Unverified |\n");
+    sb.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n");
     for (int config : configs(rows)) {
       List<ResultRow> c = rows.stream().filter(r -> r.config() == config).toList();
       int expected = c.stream().mapToInt(ResultRow::expected).sum();
@@ -82,7 +85,9 @@ public final class SummaryWriter {
           .append(" | ").append(expected).append(" | ").append(reported).append(" | ").append(matched).append(" | ")
           .append(ratio(matched, reported)).append(" | ").append(ratio(matched, expected)).append(" | ")
           .append(ratio(unsupported, reported)).append(" | ").append(fmt(mean, 2)).append(" | ").append(fmt(max, 2))
-          .append(" | ").append(fmt(tokens, 0)).append(" | ").append(fmt(cost, 4)).append(" |\n");
+          .append(" | ").append(fmt(tokens, 0)).append(" | ").append(fmt(cost, 4)).append(" | ")
+          .append(config == 3 ? String.valueOf(c.stream().mapToInt(ResultRow::unverified).sum()) : "n/a")
+          .append(" |\n");
     }
   }
 
