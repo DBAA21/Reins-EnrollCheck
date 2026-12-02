@@ -84,6 +84,15 @@ class EvalCommandTest {
   }
 
   @Test
+  void splitDevRunsOnlyTheDevPackets() throws Exception {
+    Path out = tmp.resolve("dev");
+    var r = run(null, set.toString(), "--configs", "2", "--llm", "truth", "--split", "dev", "--out", out.toString());
+    assertThat(r.exit()).as(r.err()).isZero();
+    assertThat(Files.readAllLines(out.resolve("results.csv"))).hasSize(2)
+        .anySatisfy(l -> assertThat(l).startsWith("2,dc-g01,dev,"));
+  }
+
+  @Test
   void claudeNeedsAllowSpend() {
     var r = run(null, set.toString(), "--llm", "claude", "--out", tmp.resolve("x").toString());
     assertThat(r.exit()).isEqualTo(2);
@@ -133,5 +142,18 @@ class EvalCommandTest {
     var csv = Files.readAllLines(out.resolve("results.csv"));
     assertThat(csv.stream().filter(l -> l.contains(",SKIPPED,"))).hasSize(2);
     assertThat(SpendLedger.load(ledger).totalUsd()).isEqualTo(1.8, org.assertj.core.data.Offset.offset(1e-9));
+  }
+
+  @Test
+  void withSeveralInFlightTheGuardWaitsForRealCostsInsteadOfStoppingForGood() throws Exception {
+    Path ledger = tmp.resolve("spend.json");
+    Path out = tmp.resolve("paid4");
+    var llm = new PricedLlm();
+    // Cap $2.50, $1 reserved per session in flight: 2 start at once; after they report $1.20, a 3rd still fits.
+    var r = run(llm, set.toString(), "--configs", "1", "--llm", "claude", "--allow-spend", "--max-run-cost", "2.5",
+        "--concurrency", "4", "--spend-file", ledger.toString(), "--out", out.toString());
+    assertThat(r.exit()).as(r.err()).isZero();
+    assertThat(llm.calls.get()).isEqualTo(3);
+    assertThat(Files.readAllLines(out.resolve("results.csv")).stream().filter(l -> l.contains(",SKIPPED,"))).hasSize(2);
   }
 }

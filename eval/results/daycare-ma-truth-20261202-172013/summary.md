@@ -1,6 +1,6 @@
 # Evaluation: daycare-ma
 
-- Run: `daycare-ma-truth-20261202-135946`, started 2026-12-02T13:59:46.533956Z
+- Run: `daycare-ma-truth-20261202-172013`, started 2026-12-02T17:20:13.579257Z
 - LLM client: `truth`, model `offline-truth`, effort `medium`
 - Knowledge store: `memory`; config hash: `5d2f8131303d`
 - Test set: `plugin-daycare-ma/testset`, 25 packets
@@ -12,7 +12,7 @@
 | Config | Packets | Not completed | Expected | Reported | Matched | Precision | Recall | Unsupported rate | Mean time (s) | Max time (s) | Tokens per packet | Cost (USD) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 1 · LLM only | 20 | 0 | 18 | 0 | 0 | n/a | 0.00 | n/a | 0.01 | 0.05 | 0 | 0.0000 |
-| 2 · LLM + RAG + graph | 20 | 0 | 18 | 17 | 16 | 0.94 | 0.89 | 0.00 | 0.01 | 0.04 | 0 | 0.0000 |
+| 2 · LLM + RAG + graph | 20 | 0 | 18 | 17 | 16 | 0.94 | 0.89 | 0.00 | 0.01 | 0.02 | 0 | 0.0000 |
 
 ## Per finding type: test split
 
@@ -32,4 +32,4 @@
 | Config | Packets | Not completed | Expected | Reported | Matched | Precision | Recall | Unsupported rate | Mean time (s) | Max time (s) | Tokens per packet | Cost (USD) |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | 1 · LLM only | 5 | 0 | 3 | 0 | 0 | n/a | 0.00 | n/a | 0.02 | 0.05 | 0 | 0.0000 |
-| 2 · LLM + RAG + graph | 5 | 0 | 3 | 3 | 3 | 1.00 | 1.00 | 0.00 | 0.02 | 0.04 | 0 | 0.0000 |
+| 2 · LLM + RAG + graph | 5 | 0 | 3 | 3 | 3 | 1.00 | 1.00 | 0.00 | 0.01 | 0.02 | 0 | 0.0000 |

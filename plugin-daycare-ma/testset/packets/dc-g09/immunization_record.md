@@ -3,9 +3,9 @@
 Synthetic test document. Every name and date is made up.
 
 Child's name: Reese Sky Testwood
-Date of birth: 2024-09-01
+Date of birth: 2023-04-05
 
-Immunizations given: DTaP 2024-11-01, 2025-01-07; MMR 2025-09-09; Varicella 2025-09-09
+Immunizations given: DTaP 2023-06-05, 2023-08-11; MMR 2024-04-12; Varicella 2024-04-12
 
 I certify that this child has been immunized in accordance with the current Department of Public Health recommended schedules.
 

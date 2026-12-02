@@ -18,6 +18,15 @@ Milestones are defined in docs/SPEC.md section 11.
 - Next:
 -->
 
+### 2026-12-02 — First real Claude runs (dev split) and what they found
+- Owner asked for a real run. I ran `eval plugin-daycare-ma/testset --configs 1,2 --split dev --llm claude --allow-spend --max-run-cost 3` with the key loaded from `.env` into the process environment (never printed). Ledger total after all runs: $0.96 (git-ignored `eval/spend.json`).
+- Run 1: 5 of 10 sessions SKIPPED by the spend guard although only about $0.22 had been spent. The guard stopped for good the first time "one more could pass the cap" held. Fixed: it now waits for in-flight sessions to report their real cost and stops only when nothing is in flight and one more session could pass the cap (`EvalCommandTest.withSeveralInFlightTheGuardWaitsForRealCostsInsteadOfStoppingForGood`).
+- Run 2 (all 10 completed, $0.52): config 1 precision 0.67, recall 0.67; config 2 precision 0.75, recall 1.00. The two mismatches were real problems on our side:
+  - Config 1 found "no immunization dates" on d2 (dc-g11), but the Reviewer replaced every LLM MISSING evidence with the packet's document list, so the label pinned to d2 could not match. Fixed: a MISSING finding keeps its quotes, and gets the document list only when it has none.
+  - Config 2 found that dc-g07's immunization certificate was dated before the doses it lists. That was true: the generator could place the MMR dose (birth + 1 year) after the certification date for young children. Fixed: children are 3 to 4.6 years old, so every dose precedes any certification date. `TestSetTest.immunizationDatesAreInOrder` guards it. The test set was regenerated (same defect assignment and labels). `make_hand_cases.py` now reads names and dates from dc-g01's truth.json instead of hard-coded strings. The offline results were rerun with the same metrics (truth: config 2 precision 0.94, recall 0.89).
+- Run 3, on the fixed data ($0.22): config 1 matched 3 of 3 expected issues with no extra findings (precision 1.00, recall 1.00). Config 2 stopped after 1 packet: from then on every call returned HTTP 400 "Your credit balance is too low to access the Anthropic API". The sessions ended FAILED with that cause; nothing hung or retried (400 is not retried). The partial run is kept locally only.
+- Next: once the API account has credit, rerun the dev split, then the full eval.
+
 ### 2026-12-02 — M2 spec review and fixes
 - Spec review (spec-reviewer subagent, `git diff main...m2-daycare`): no CLAUDE.md architecture violations; 14 findings. Fixed:
   - Spend accounting (paid path): a row's cost and tokens are now the larger of the report's usage and the trajectory's LLM_RESPONSE events, so calls of a step that later timed out still count. The ledger is written in a `finally`, so a run that throws or stops early still records its spend.

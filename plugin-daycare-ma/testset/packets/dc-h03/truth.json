@@ -3,7 +3,7 @@
     "documentType": "emergency-contacts",
     "fields": {
       "childName": "Parker Kai Sample",
-      "childDateOfBirth": "November 30, 2022",
+      "childDateOfBirth": "June 8, 2022",
       "contact1Name": "Lou Moe",
       "contact1Phone": "(555) 014-6440",
       "contact1Address": "48 Sample Road, Springfield, MA",
@@ -16,18 +16,18 @@
     "documentType": "immunization-record",
     "fields": {
       "childName": "Parker Kai Sample",
-      "childDateOfBirth": "2022-11-30",
+      "childDateOfBirth": "2022-06-08",
       "providerName": "Lee Demoson, PA-C",
       "providerSignature": "Lee Demoson",
       "certificationDate": "2025-11-09",
-      "doseDates": "DTaP 2023-02-03, 2023-04-13; MMR 2024-01-04; Varicella 2024-01-04"
+      "doseDates": "DTaP 2022-08-12, 2022-10-20; MMR 2023-07-13; Varicella 2023-07-13"
     }
   },
   "d3": {
     "documentType": "physical-exam",
     "fields": {
       "childName": "Parker Kai Sample",
-      "childDateOfBirth": "11/30/2022",
+      "childDateOfBirth": "6/8/2022",
       "examDate": "June 11, 2026",
       "practitionerName": "Lee Demoson, PA-C",
       "practitionerSignature": "Lee Demoson",

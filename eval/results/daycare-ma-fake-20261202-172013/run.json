@@ -1,8 +1,8 @@
 {
   "meta" : {
     "pluginId" : "daycare-ma",
-    "runId" : "daycare-ma-fake-20261202-135946",
-    "startedAt" : "2026-12-02T13:59:47.155058Z",
+    "runId" : "daycare-ma-fake-20261202-172013",
+    "startedAt" : "2026-12-02T17:20:14.231060Z",
     "llm" : "fake",
     "model" : "offline-fake",
     "effort" : "medium",
@@ -14,5 +14,6 @@
   },
   "configs" : [ 1, 2 ],
   "store" : "memory",
+  "split" : "all",
   "costUsd" : 0.0
 }

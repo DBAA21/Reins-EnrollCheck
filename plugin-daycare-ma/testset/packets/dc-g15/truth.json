@@ -3,7 +3,7 @@
     "documentType" : "emergency-contacts",
     "fields" : {
       "childName" : "Jordan Marie Sample",
-      "childDateOfBirth" : "July 23, 2023",
+      "childDateOfBirth" : "September 26, 2022",
       "contact1Name" : "Chris Roe",
       "contact1Phone" : null,
       "contact1Address" : "48 Sample Road, Springfield, MA",
@@ -16,18 +16,18 @@
     "documentType" : "immunization-record",
     "fields" : {
       "childName" : "Jordan Marie Sample",
-      "childDateOfBirth" : "2023-07-23",
+      "childDateOfBirth" : "2022-09-26",
       "providerName" : "Pat Example, NP",
       "providerSignature" : "Pat Example",
       "certificationDate" : "2026-06-15",
-      "doseDates" : "DTaP 2023-09-18, 2023-11-25; MMR 2024-08-04; Varicella 2024-08-04"
+      "doseDates" : "DTaP 2022-11-22, 2023-01-29; MMR 2023-10-09; Varicella 2023-10-09"
     }
   },
   "d3" : {
     "documentType" : "physical-exam",
     "fields" : {
       "childName" : "Jordan Marie Sample",
-      "childDateOfBirth" : "7/23/2023",
+      "childDateOfBirth" : "9/26/2022",
       "examDate" : "October 6, 2025",
       "practitionerName" : "Pat Example, NP",
       "practitionerSignature" : "Pat Example",
@@ -38,7 +38,7 @@
     "documentType" : "enrollment-agreement",
     "fields" : {
       "childName" : "Jordan Marie Sample",
-      "childDateOfBirth" : "July 23, 2023",
+      "childDateOfBirth" : "September 26, 2022",
       "parentName" : "Alex Sample",
       "parentSignature" : "Alex Sample",
       "signatureDate" : "2026-08-04"

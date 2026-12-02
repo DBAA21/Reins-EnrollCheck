@@ -3,7 +3,7 @@
     "documentType" : "emergency-contacts",
     "fields" : {
       "childName" : "Rowan Kai Sample",
-      "childDateOfBirth" : "October 18, 2022",
+      "childDateOfBirth" : "May 19, 2022",
       "contact1Name" : "Morgan Lee",
       "contact1Phone" : "(555) 010-4260",
       "contact1Address" : "12 Example Street, Springfield, MA",
@@ -16,18 +16,18 @@
     "documentType" : "immunization-record",
     "fields" : {
       "childName" : "Rowan Kai Sample",
-      "childDateOfBirth" : "2022-10-18",
+      "childDateOfBirth" : "2022-05-19",
       "providerName" : "Kim Fictiva, NP",
       "providerSignature" : "Kim Fictiva",
       "certificationDate" : "2026-04-13",
-      "doseDates" : "DTaP 2022-12-13, 2023-02-19; MMR 2023-11-13; Varicella 2023-11-13"
+      "doseDates" : "DTaP 2022-07-14, 2022-09-20; MMR 2023-06-14; Varicella 2023-06-14"
     }
   },
   "d3" : {
     "documentType" : "physical-exam",
     "fields" : {
       "childName" : "Rowan Kai Sample",
-      "childDateOfBirth" : "10/18/2022",
+      "childDateOfBirth" : "5/19/2022",
       "examDate" : "May 14, 2026",
       "practitionerName" : "Kim Fictiva, NP",
       "practitionerSignature" : "Kim Fictiva",
@@ -38,7 +38,7 @@
     "documentType" : "enrollment-agreement",
     "fields" : {
       "childName" : "Rowan Kai Sample",
-      "childDateOfBirth" : "October 18, 2022",
+      "childDateOfBirth" : "May 19, 2022",
       "parentName" : "Sam Sample",
       "parentSignature" : "Sam Sample",
       "signatureDate" : "2026-07-30"

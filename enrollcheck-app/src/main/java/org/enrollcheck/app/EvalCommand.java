@@ -75,6 +75,10 @@ public final class EvalCommand implements Callable<Integer> {
           + "costs money, needs --allow-spend). Default: ${DEFAULT-VALUE}.")
   LlmChoice llm;
 
+  @Option(names = "--split", defaultValue = "all",
+      description = "all, dev or test: which packets of split.json to run. Default: ${DEFAULT-VALUE}.")
+  String split;
+
   @Option(names = "--allow-spend", description = "Required with --llm claude.")
   boolean allowSpend;
 
@@ -110,7 +114,13 @@ public final class EvalCommand implements Callable<Integer> {
         return 2;
       }
     }
-    TestSet set = TestSet.load(testSet);
+    if (!List.of("all", "dev", "test").contains(split)) {
+      stderr.println("--split must be all, dev or test.");
+      return 2;
+    }
+    TestSet loaded = TestSet.load(testSet);
+    TestSet set = split.equals("all") ? loaded
+        : new TestSet(loaded.root(), loaded.items().stream().filter(i -> i.split().equals(split)).toList());
     if (set.items().isEmpty()) {
       stderr.println("No packets in " + testSet.resolve("packets"));
       return 2;
@@ -191,15 +201,17 @@ public final class EvalCommand implements Callable<Integer> {
       for (int c : configs) {
         ReviewConfig rc = CONFIGS.get(c);
         Map<TestSet.Item, CompletableFuture<ReviewSupervisor.SubmitResult>> inFlight = new LinkedHashMap<>();
-        boolean stopped = false;
+        double perSession = settings.caps().maxCostUsd();
         for (TestSet.Item item : set.items()) {
           while (inFlight.size() >= window) {
             spent += collect(c, inFlight, rows, support, true);
           }
-          if (paid && spent + (inFlight.size() + 1) * settings.caps().maxCostUsd() > runCap) {
-            stopped = true;
+          // Worst case, each session in flight spends its per-session cap. When starting one more could pass
+          // the run cap, wait for running sessions to report their real cost before deciding.
+          while (paid && !inFlight.isEmpty() && spent + (inFlight.size() + 1) * perSession > runCap) {
+            spent += collect(c, inFlight, rows, support, true);
           }
-          if (stopped) {
+          if (paid && spent + perSession > runCap) {
             rows.add(skipped(c, item, "not started: the run cost cap $" + runCap + " could be passed"));
             continue;
           }
@@ -240,6 +252,7 @@ public final class EvalCommand implements Callable<Integer> {
     run.put("meta", meta);
     run.put("configs", configs);
     run.put("store", store.name());
+    run.put("split", split);
     run.put("costUsd", spent);
     Files.writeString(runDir.resolve("run.json"),
         Json.mapper().writerWithDefaultPrettyPrinter().writeValueAsString(run) + "\n", StandardCharsets.UTF_8);

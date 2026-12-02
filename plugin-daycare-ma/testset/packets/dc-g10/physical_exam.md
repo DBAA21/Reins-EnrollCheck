@@ -3,7 +3,7 @@
 Synthetic test document. Every name and date is made up.
 
 Child's name: Casey Sky Specimen
-Date of birth: 3/22/2025
+Date of birth: 7/9/2023
 
 This child had a complete physical examination on March 7, 2026.
 

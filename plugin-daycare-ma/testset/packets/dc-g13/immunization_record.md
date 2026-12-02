@@ -3,9 +3,9 @@
 Synthetic test document. Every name and date is made up.
 
 Child's name: Parker Ann Testwood
-Date of birth: 2024-12-29
+Date of birth: 2023-05-31
 
-Immunizations given: DTaP 2025-02-25, 2025-04-27; MMR 2026-01-21; Varicella 2026-01-21
+Immunizations given: DTaP 2023-07-28, 2023-09-27; MMR 2024-06-22; Varicella 2024-06-22
 
 I certify that this child has been immunized in accordance with the current Department of Public Health recommended schedules.
 

@@ -3,7 +3,7 @@
     "documentType" : "emergency-contacts",
     "fields" : {
       "childName" : "Reese Sky Testwood",
-      "childDateOfBirth" : "September 1, 2024",
+      "childDateOfBirth" : "April 5, 2023",
       "contact1Name" : "Kit Noe",
       "contact1Phone" : "(555) 019-7582",
       "contact1Address" : "48 Sample Road, Springfield, MA",
@@ -16,18 +16,18 @@
     "documentType" : "immunization-record",
     "fields" : {
       "childName" : "Reese Sky Testwood",
-      "childDateOfBirth" : "2024-09-01",
+      "childDateOfBirth" : "2023-04-05",
       "providerName" : "Lee Demoson, NP",
       "providerSignature" : "Lee Demoson",
       "certificationDate" : "2025-12-03",
-      "doseDates" : "DTaP 2024-11-01, 2025-01-07; MMR 2025-09-09; Varicella 2025-09-09"
+      "doseDates" : "DTaP 2023-06-05, 2023-08-11; MMR 2024-04-12; Varicella 2024-04-12"
     }
   },
   "d3" : {
     "documentType" : "physical-exam",
     "fields" : {
       "childName" : "Reese Sky Testwood",
-      "childDateOfBirth" : "9/1/2024",
+      "childDateOfBirth" : "4/5/2023",
       "examDate" : "July 20, 2026",
       "practitionerName" : "Lee Demoson, NP",
       "practitionerSignature" : "Lee Demoson",
@@ -38,7 +38,7 @@
     "documentType" : "enrollment-agreement",
     "fields" : {
       "childName" : "Reese Sky Testwood",
-      "childDateOfBirth" : "September 1, 2024",
+      "childDateOfBirth" : "April 5, 2023",
       "parentName" : "Sam Testwood",
       "parentSignature" : "Sam Testwood",
       "signatureDate" : "2026-08-07"

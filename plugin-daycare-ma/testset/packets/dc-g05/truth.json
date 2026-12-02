@@ -3,7 +3,7 @@
     "documentType" : "emergency-contacts",
     "fields" : {
       "childName" : "Rowan Lee Sample",
-      "childDateOfBirth" : "March 15, 2022",
+      "childDateOfBirth" : "February 6, 2022",
       "contact1Name" : "Morgan Lee",
       "contact1Phone" : "(555) 018-0290",
       "contact1Address" : "77 Mock Lane, Springfield, MA",
@@ -16,18 +16,18 @@
     "documentType" : "immunization-record",
     "fields" : {
       "childName" : "Rowan Lee Sample",
-      "childDateOfBirth" : "2022-03-15",
+      "childDateOfBirth" : "2022-02-06",
       "providerName" : "Lee Demoson, NP",
       "providerSignature" : "Lee Demoson",
       "certificationDate" : "2025-11-30",
-      "doseDates" : "DTaP 2022-05-12, 2022-07-07; MMR 2023-03-19; Varicella 2023-03-19"
+      "doseDates" : "DTaP 2022-04-05, 2022-05-31; MMR 2023-02-10; Varicella 2023-02-10"
     }
   },
   "d3" : {
     "documentType" : "physical-exam",
     "fields" : {
       "childName" : "Rowan Lee Sample",
-      "childDateOfBirth" : "3/15/2022",
+      "childDateOfBirth" : "2/6/2022",
       "examDate" : "December 5, 2025",
       "practitionerName" : "Lee Demoson, NP",
       "practitionerSignature" : "Lee Demoson",
@@ -38,7 +38,7 @@
     "documentType" : "enrollment-agreement",
     "fields" : {
       "childName" : "Rowan Lee Sample",
-      "childDateOfBirth" : "March 15, 2022",
+      "childDateOfBirth" : "February 6, 2022",
       "parentName" : "Taylor Sample",
       "parentSignature" : "Taylor Sample",
       "signatureDate" : "2026-08-08"

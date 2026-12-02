@@ -3,9 +3,9 @@
 Synthetic test document. Every name and date is made up.
 
 Child's name: Emerson Jo Demoson
-Date of birth: 2024-03-09
+Date of birth: 2023-01-12
 
-Immunizations given: DTaP 2024-05-08, 2024-07-15; MMR 2025-04-08; Varicella 2025-04-08
+Immunizations given: DTaP 2023-03-13, 2023-05-20; MMR 2024-02-11; Varicella 2024-02-11
 
 I certify that this child has been immunized in accordance with the current Department of Public Health recommended schedules.
 

@@ -3,7 +3,7 @@
 Synthetic test document. Every name, address and number is made up.
 
 Child's name: Rowan Lee Sample
-Date of birth: March 15, 2022
+Date of birth: February 6, 2022
 Primary language: English
 
 Parent/guardian: Taylor Sample, 12 Example Street, Springfield, MA
