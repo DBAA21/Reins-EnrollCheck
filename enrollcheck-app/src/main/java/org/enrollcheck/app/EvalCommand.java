@@ -187,7 +187,14 @@ public final class EvalCommand implements Callable<Integer> {
       return 2;
     }
 
-    var deps = new SessionDeps(client, stores.factory, settings, clock, Duration.ofMillis(200));
+    // FR-13: the Judge gets its own client when enrollcheck.judge.model differs from llm.model.
+    LlmClient judgeClient = client;
+    if (llmOverride == null && llm == LlmChoice.claude && !settings.judgeModel().equals(settings.model())) {
+      judgeClient = new RetryingLlmClient(
+          AnthropicLlmClient.fromEnv(settings.judgeModel(), settings.effort(), settings.requestTimeout()),
+          settings.maxAttempts(), settings.retryBaseDelay());
+    }
+    var deps = new SessionDeps(client, judgeClient, stores.factory, settings, clock, Duration.ofMillis(200));
     var system = ActorSystem.create(
         ReviewSupervisor.create(PluginRegistry.fromClasspath(), deps, new AutoRejectApprover()), "enrollcheck-eval",
         config);

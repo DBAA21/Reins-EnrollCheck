@@ -117,7 +117,7 @@ final class ReviewerPrompts {
     return sb.toString();
   }
 
-  private static void appendDocuments(StringBuilder sb, Packet packet) {
+  static void appendDocuments(StringBuilder sb, Packet packet) {
     sb.append("Packet ").append(packet.packetId()).append(", as of ").append(packet.asOfDate()).append(".\n");
     if (!packet.attributes().isEmpty()) {
       sb.append("Applicant attributes: ").append(packet.attributes()).append('\n');

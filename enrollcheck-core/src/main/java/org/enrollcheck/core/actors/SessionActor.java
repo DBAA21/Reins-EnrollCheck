@@ -142,7 +142,7 @@ public final class SessionActor {
         RetrieverActor.create(plugin.id(), deps.knowledge().apply(plugin), trajectory.as("retriever")), "retriever");
     this.reviewer = ctx.spawn(ReviewerActor.supervised(
         plugin, deps.llm(), retriever, settings, trajectory.as("reviewer"), deps.workerMinBackoff()), "reviewer");
-    this.judge = ctx.spawn(deps.judge().apply(trajectory.as("judge")), "judge");
+    this.judge = ctx.spawn(deps.judge().create(plugin, trajectory.as("judge")), "judge");
     this.applicable = plugin.requirements().requirements().stream()
         .filter(r -> r.appliesWhen().test(packet.attributes()))
         .map(Requirement::id)
@@ -307,7 +307,7 @@ public final class SessionActor {
             trajectory.log(EventType.FINDING_PROPOSED, Map.of("finding", f));
           }
           ctx.askWithStatus(JudgeActor.Verdicts.class, judge, settings.judgeTimeout(),
-              r -> new JudgeActor.Verify(all, r),
+              r -> new JudgeActor.Verify(packet, all, 0, true, settings.caps(), next.usage(), r),
               (res, err) -> err != null ? new StepFailed("judge", err) : new Judged(res));
           return judging(next);
         })
@@ -318,7 +318,7 @@ public final class SessionActor {
   private Behavior<Command> judging(State s) {
     return Behaviors.receive(Command.class)
         .onMessage(Judged.class, m -> {
-          State next = s.withFindings(m.verdicts().findings());
+          State next = s.plusUsage(m.verdicts().usage()).withFindings(m.verdicts().findings());
           List<Action> actions = proposeActions(next.findings());
           return approving(next.withActions(actions), 0);
         })

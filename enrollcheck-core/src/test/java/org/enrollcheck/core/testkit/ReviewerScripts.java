@@ -45,9 +45,19 @@ public final class ReviewerScripts {
    * one inconsistency on the first document.
    */
   public static FakeLlmClient happyPath(Packet packet) {
+    return happyPath(packet, req -> {
+      throw new IllegalStateException("no Judge scripted");
+    });
+  }
+
+  /** {@link #happyPath(Packet)}, with {@code judge} answering every JUDGE request. */
+  public static FakeLlmClient happyPath(Packet packet, java.util.function.Function<LlmRequest, LlmResponse> judge) {
     String firstDoc = packet.documents().get(0).documentId();
     String quote = packet.documents().get(0).pages().get(0).text().lines().findFirst().orElse("x");
     return new FakeLlmClient().otherwise(req -> {
+      if (req.purpose() == Purpose.JUDGE) {
+        return judge.apply(req);
+      }
       if (req.purpose() == Purpose.REVIEWER_EXTRACT) {
         return recordAll(packet);
       }

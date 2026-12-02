@@ -18,6 +18,20 @@ Milestones are defined in docs/SPEC.md section 11.
 - Next:
 -->
 
+### 2026-12-02 — M3-1 code pre-check and the real Judge (sub-slice 1 of 6)
+- Done:
+  - Branch `m3-judge-approval`. Plan approved by the owner (six sub-slices; choices in DECISIONS "M3 choices").
+  - Core `verify/CitationCheck` (FR-12, NFR-02): citations resolve (rule checks the requirement, chunk in the corpus); quotes on their cited page; blank-field pointers only for UNSIGNED. The app's `SupportChecker` now delegates to it, so the pre-check and the eval metric are one rule.
+  - `JudgeActor` (real): pre-check first (a failing finding is REJECTED `by: code` with no LLM call), then one `submit_verdicts` call per round for the rest, one corrective retry, caps checked before each call, restart-with-backoff supervision. Status policy: VERIFIED; REJECTED becomes UNVERIFIED for rule findings or in the last round; one VERDICT event per finding per round with `round`, `by` and `final`. The M1 stub stays for tests.
+  - `SessionDeps`: a separate `judgeLlm`; the judge is a `JudgeActor.Factory`; the 5-arg constructor now gives the real supervised Judge (used by the CLI and eval). Tests that pass `JudgeActor::stub` are unchanged.
+  - Config: `judge.model`, `judge.max-revise-rounds = 2`, `timeouts.judge` 600s.
+  - The offline `fake` and `truth` clients answer `submit_verdicts` by verifying every finding that passed the pre-check.
+  - M3-1 runs one round with `lastRound = true`; the revision loop is M3-2.
+- Evidence:
+  - `mvn -q test`, exit 0: 232 tests (core 157, plugin-stub 5, plugin-daycare-ma 30, app 40), 0 failures. New: `CitationCheckTest` (7), `JudgeActorTest` (6), `JudgeSupervisionTest` (1), `SessionJudgeTest` (3: verdicts reach the report and usage; a Judge that never answers gives FAILED with ERROR and no actions; a Judge LLM failure gives FAILED).
+  - `echo approve | java -jar enrollcheck-app/target/enrollcheck.jar review samples/daycare/missing-exam --llm fake --out <tmp>`: COMPLETED, 3 LLM calls (extract, propose, judge); MISSING DC-02 VERIFIED with VERDICT `{by: judge, round: 0, final: true}`.
+- Next: M3-2, the revision loop.
+
 ### 2026-12-02 — First real Claude runs (dev split) and what they found
 - Owner asked for a real run. I ran `eval plugin-daycare-ma/testset --configs 1,2 --split dev --llm claude --allow-spend --max-run-cost 3` with the key loaded from `.env` into the process environment (never printed). Ledger total after all runs: $0.96 (git-ignored `eval/spend.json`).
 - Run 1: 5 of 10 sessions SKIPPED by the spend guard although only about $0.22 had been spent. The guard stopped for good the first time "one more could pass the cap" held. Fixed: it now waits for in-flight sessions to report their real cost and stops only when nothing is in flight and one more session could pass the cap (`EvalCommandTest.withSeveralInFlightTheGuardWaitsForRealCostsInsteadOfStoppingForGood`).

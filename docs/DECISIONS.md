@@ -42,6 +42,17 @@ Status values:
 | Eval spending in M2 | settled (owner, 2026-12-01) | No real Claude call in M2 until the owner approves a budget: no smoke run and no real eval. Configs 1 and 2 are run with the offline `fake` and `truth` clients. The $15 per run / $60 total caps from the interview stay unconfirmed. They are implemented as `enrollcheck.eval.max-run-cost-usd` / `max-total-cost-usd`: `eval --llm claude` needs `--allow-spend`, refuses to start at the total cap (git-ignored `eval/spend.json`), and stops submitting packets before the run could pass its cap, counting each session in flight at its $1 per-session cap | The owner said "don't spend money yet" |
 | Real Claude call in M1 | settled | The one real call in M1's done-criterion is a manual smoke run plus a `@Tag("integration")` test, recorded in PROGRESS.md; CI runs only the fake | M1 asks for one real call and a green CI, and NFR-09 forbids secrets in CI |
 
+## M3 choices (owner, 2026-12-02)
+
+| Topic | Status | Choice | Reason |
+|---|---|---|---|
+| Judge call granularity (FR-13) | settled | One Claude call per round covers every finding that passed the code pre-check; "separate" means separate from the Reviewer. The tool submit_verdicts must give exactly one verdict per finding id; invalid output gets one corrective retry | Fits the 20-call and $1 session caps; per-finding calls would use 15 calls for 5 findings over 3 rounds |
+| Rule-origin findings in the Judge | settled | Rule findings get the pre-check and the Claude Judge like LLM findings. A rejected rule finding becomes UNVERIFIED at once (to the human), with no revision round | Catches extraction errors behind a rule finding; the Reviewer can't revise a code result |
+| Withdrawal in a revision round (FR-14) | settled | The Reviewer may withdraw a rejected LLM finding. It ends REJECTED with a final VERDICT event, stays in report.json and the trajectory, and is not counted. Only findings still rejected after the last round become UNVERIFIED | A finding the Reviewer agrees was wrong is not a question for the human; it is still never dropped silently |
+| Judge model and timeout | default for now | `enrollcheck.judge.model` (defaults to `llm.model`; the app builds a second client when they differ), `judge.max-revise-rounds = 2`, `timeouts.judge` raised from 120s to 600s | One Judge round is up to 2 calls x 3 attempts x 90s, the same reasoning as `timeouts.reviewer` |
+| Pre-check and the eval metric | settled | The code pre-check is `core.verify.CitationCheck`; the eval's `SupportChecker` delegates to it | Config 3's pre-check and the "supported" metric are the same rule by construction |
+| D8 in M3 | settled | The cluster-singleton wrap is the last sub-slice of M3, before `m3-done` | Keeps the core change before M4's portability baseline |
+
 ## Interview choices that differ from the current spec (owner to confirm)
 
 Resolved on 2026-12-01: D3 keeps the SPEC (PDFBox text PDFs in M1, plus TXT/MD with form-feed pages); D9 keeps SPEC's five types with LATE; FR-11 follows the interview (SPEC FR-11 updated), and in M1 the Reviewer reports only INCONSISTENT. The other rows are still open.

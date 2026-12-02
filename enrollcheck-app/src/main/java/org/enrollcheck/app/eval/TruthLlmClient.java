@@ -28,7 +28,8 @@ import org.enrollcheck.core.util.Json;
  * An offline stand-in for Claude, for eval only: it extracts every field exactly as the packet's
  * truth.json says (value, page, verbatim quote) and submits no findings of its own. Running config 2
  * with it measures the rules and the labels with perfect extraction, for free. It never reads
- * expected.json. Config 1 with it reports nothing, since it proposes no findings.
+ * expected.json. Config 1 with it reports nothing, since it proposes no findings. As the Judge it
+ * verifies every finding it is shown, so config 3 with it measures the rules plus the code pre-check.
  */
 public final class TruthLlmClient implements LlmClient {
 
@@ -65,6 +66,9 @@ public final class TruthLlmClient implements LlmClient {
       } else if (tool.name().equals("submit_findings")) {
         calls.add(use(tool.name(), Json.mapper().createObjectNode().put("summary", "offline truth client: no findings")
             .set("findings", Json.mapper().createArrayNode())));
+      } else if (tool.name().equals("submit_verdicts")) {
+        calls.add(use(tool.name(),
+            org.enrollcheck.app.OfflineLlmClient.verifyAll(tool, "offline truth judge: passed the code pre-check")));
       }
     }
     if (calls.isEmpty()) {

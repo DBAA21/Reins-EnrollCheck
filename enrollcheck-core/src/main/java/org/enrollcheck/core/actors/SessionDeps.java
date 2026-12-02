@@ -11,19 +11,22 @@ import org.enrollcheck.core.llm.LlmClient;
 import org.enrollcheck.core.spi.EnrollCheckPlugin;
 
 /**
- * What every session needs from outside: the LLM client, the knowledge store, settings, a clock, and
- * the Judge behaviour (the M1 stub by default; the real Judge arrives in M3).
+ * What every session needs from outside: the Reviewer's and the Judge's LLM clients, the knowledge
+ * store, settings, a clock, and how to build the Judge. {@code judgeLlm} is a separate client so the
+ * Judge's model can be configured on its own (FR-13, {@code enrollcheck.judge.model}).
  */
 public record SessionDeps(
     LlmClient llm,
+    LlmClient judgeLlm,
     Function<EnrollCheckPlugin, KnowledgeStore> knowledge,
     EnrollCheckSettings settings,
     Clock clock,
     Duration workerMinBackoff,
-    Function<Trajectory, Behavior<JudgeActor.Command>> judge) {
+    JudgeActor.Factory judge) {
 
   public SessionDeps {
     Objects.requireNonNull(llm, "llm");
+    Objects.requireNonNull(judgeLlm, "judgeLlm");
     Objects.requireNonNull(knowledge, "knowledge");
     Objects.requireNonNull(settings, "settings");
     Objects.requireNonNull(clock, "clock");
@@ -31,10 +34,29 @@ public record SessionDeps(
     Objects.requireNonNull(judge, "judge");
   }
 
-  /** With the M1 stub Judge. */
+  /** With the real, supervised Judge on {@code judgeLlm}. */
+  public SessionDeps(
+      LlmClient llm, LlmClient judgeLlm, Function<EnrollCheckPlugin, KnowledgeStore> knowledge,
+      EnrollCheckSettings settings, Clock clock, Duration workerMinBackoff) {
+    this(llm, judgeLlm, knowledge, settings, clock, workerMinBackoff,
+        realJudge(judgeLlm, settings, workerMinBackoff));
+  }
+
+  /** With the real, supervised Judge on the same client as the Reviewer. */
   public SessionDeps(
       LlmClient llm, Function<EnrollCheckPlugin, KnowledgeStore> knowledge, EnrollCheckSettings settings,
       Clock clock, Duration workerMinBackoff) {
-    this(llm, knowledge, settings, clock, workerMinBackoff, JudgeActor::stub);
+    this(llm, llm, knowledge, settings, clock, workerMinBackoff);
+  }
+
+  /** With a Judge that needs only the trajectory, such as {@link JudgeActor#stub}. */
+  public SessionDeps(
+      LlmClient llm, Function<EnrollCheckPlugin, KnowledgeStore> knowledge, EnrollCheckSettings settings,
+      Clock clock, Duration workerMinBackoff, Function<Trajectory, Behavior<JudgeActor.Command>> judge) {
+    this(llm, llm, knowledge, settings, clock, workerMinBackoff, (plugin, trajectory) -> judge.apply(trajectory));
+  }
+
+  public static JudgeActor.Factory realJudge(LlmClient judgeLlm, EnrollCheckSettings settings, Duration minBackoff) {
+    return (plugin, trajectory) -> JudgeActor.supervised(plugin, judgeLlm, settings, trajectory, minBackoff);
   }
 }

@@ -138,7 +138,8 @@ public final class ReviewCommand implements Callable<Integer> {
       return 2;
     }
     var knowledge = stores.factory;
-    var deps = new SessionDeps(client, knowledge, settings, Clock.systemUTC(), Duration.ofMillis(200));
+    var deps = new SessionDeps(client, judgeClient(client, settings), knowledge, settings, Clock.systemUTC(),
+        Duration.ofMillis(200));
     // One approval wait per action type the plugin can propose (the session asks for them in turn).
     int approvals = registry.find(packet.pluginId()).map(p -> p.actionsRequiringApproval().size()).orElse(0);
     var system = ActorSystem.create(ReviewSupervisor.create(registry, deps, chosen), "enrollcheck", config);
@@ -165,6 +166,16 @@ public final class ReviewCommand implements Callable<Integer> {
       system.getWhenTerminated().toCompletableFuture().get(10, TimeUnit.SECONDS);
       stores.close();
     }
+  }
+
+  /** FR-13: the Judge gets its own client when enrollcheck.judge.model differs from llm.model. */
+  private LlmClient judgeClient(LlmClient reviewer, EnrollCheckSettings settings) {
+    if (llmOverride != null || llm != LlmChoice.claude || settings.judgeModel().equals(settings.model())) {
+      return reviewer;
+    }
+    return new RetryingLlmClient(
+        AnthropicLlmClient.fromEnv(settings.judgeModel(), settings.effort(), settings.requestTimeout()),
+        settings.maxAttempts(), settings.retryBaseDelay());
   }
 
   private org.enrollcheck.core.model.Packet loadPacket() {
