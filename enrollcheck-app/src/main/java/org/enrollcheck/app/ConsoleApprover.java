@@ -28,6 +28,16 @@ public final class ConsoleApprover implements Approver, AutoCloseable {
     return t;
   });
 
+  /** packetId/actionId of escalated actions: their pending question stops at the next line of input. */
+  private final java.util.Set<String> escalated = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+  /** Reminder and escalation notices: printed here, because the console thread is waiting for input. */
+  private final ExecutorService notices = Executors.newSingleThreadExecutor(r -> {
+    Thread t = new Thread(r, "console-approver-notices");
+    t.setDaemon(true);
+    return t;
+  });
+
   public ConsoleApprover(BufferedReader in, PrintStream out, String person) {
     this.in = in;
     this.out = out;
@@ -37,6 +47,27 @@ public final class ConsoleApprover implements Approver, AutoCloseable {
   @Override
   public CompletionStage<Decision> decide(String packetId, Action action) {
     return CompletableFuture.supplyAsync(() -> ask(packetId, action), console);
+  }
+
+  @Override
+  public void remind(String packetId, Action action, int n) {
+    notices.execute(() -> {
+      out.println();
+      out.println("== Reminder " + n + ": " + action.actionType() + " for packet " + packetId + " (action "
+          + action.actionId() + ") is still waiting for 'approve' or 'reject'.");
+      out.flush();
+    });
+  }
+
+  @Override
+  public void escalated(String packetId, Action action) {
+    escalated.add(packetId + "/" + action.actionId());
+    notices.execute(() -> {
+      out.println();
+      out.println("== Escalated: nobody decided on " + action.actionType() + " for packet " + packetId + " (action "
+          + action.actionId() + "). It will not be sent. Press Enter to continue.");
+      out.flush();
+    });
   }
 
   private Decision ask(String packetId, Action action) {
@@ -53,6 +84,10 @@ public final class ConsoleApprover implements Approver, AutoCloseable {
         String line = in.readLine();
         if (line == null) {
           throw new IllegalStateException("input ended before a decision was made");
+        }
+        if (escalated.contains(packetId + "/" + action.actionId())) {
+          // Too late: ApprovalActor already escalated it, so any answer would be ignored anyway.
+          throw new IllegalStateException("escalated before a decision was made");
         }
         switch (line.trim().toLowerCase(Locale.ROOT)) {
           case "approve" -> {
@@ -83,5 +118,6 @@ public final class ConsoleApprover implements Approver, AutoCloseable {
   @Override
   public void close() {
     console.shutdownNow();
+    notices.shutdown();
   }
 }

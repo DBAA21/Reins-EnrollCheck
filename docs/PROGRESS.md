@@ -18,6 +18,20 @@ Milestones are defined in docs/SPEC.md section 11.
 - Next:
 -->
 
+### 2026-12-02 — M3-3 approval reminders and escalation (sub-slice 3 of 6)
+- Done:
+  - ApprovalActor (FR-17): a pending request gets a REMINDER at a fixed delay; after `approval.max-reminders` a single timer escalates it: ESCALATED event, reply outcome ESCALATED (`timer:escalation`), never approved. A decision cancels both timers; a decision after escalation or cancel is logged as ignored.
+  - Bug fixed on the way: ApprovalActor serves every session but keyed pending requests by actionId alone, and every session's first action is `a1`. With concurrent sessions (eval config 3 runs 4 at once) one request could overwrite another, and its session would wait for the 30m backstop. Requests are now keyed by requester and actionId; `Cancel` names its requester.
+  - `ApprovalTiming` (`approval.remind-every`, `max-reminders`, `escalate-after`; defaults 5m, 2, 5m); `Approver.remind` / `escalated` default no-op notices; `ConsoleApprover` prints them on its own thread, and a question whose action escalated stops at the next line of input.
+  - SessionActor maps ESCALATED to `ActionStatus.ESCALATED`; its `timeouts.approval` timer stays as the backstop.
+  - EventType: REMINDER, ESCALATED.
+- Evidence:
+  - `mvn -q test`, exit 0: 243 tests (core 168, plugin-stub 5, plugin-daycare-ma 30, app 40), 0 failures. `ApprovalTimersTest` and `SessionApprovalTest` ran 3 more times in a row, all green.
+  - `ApprovalTimersTest` (ManualTime): silent approver gives REMINDER 1, REMINDER 2, ESCALATED and nothing after; a decision after one reminder stops the timers; a late approval after escalation is ignored; two requesters with the same actionId get their own decisions.
+  - `SessionApprovalTest.escalatedActionIsNeverExecuted`: action ESCALATED, trajectory APPROVAL_REQUESTED, REMINDER x2, ESCALATED, no APPROVAL_DECIDED or ACTION_EXECUTED.
+  - `sleep 6 | java -Denrollcheck.approval.remind-every=1s -Denrollcheck.approval.escalate-after=1s -jar enrollcheck-app/target/enrollcheck.jar review samples/daycare/missing-exam --llm fake --out <tmp>`: two reminder notices, the escalation notice, `reminder_email to parent: ESCALATED by timer:escalation`; trajectory APPROVAL_REQUESTED, REMINDER, REMINDER, ESCALATED.
+- Next: M3-4, the outbox executor and the approval audit.
+
 ### 2026-12-02 — M3-2 revision loop (sub-slice 2 of 6)
 - Done:
   - Reviewer `Revise` request (`Purpose.REVIEWER_REVISE`): the rejected findings with the Judge's reasons, regulation search and graph tools, and `submit_revisions` (one entry per rejected id: `revise` with the corrected finding, or `withdraw`). Same id and requirement after a revision; one corrective retry, caps and supervision as for the other Reviewer requests.

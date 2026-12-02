@@ -47,7 +47,8 @@ public final class ReviewSupervisor {
 
   public static Behavior<Command> create(PluginRegistry registry, SessionDeps deps, Approver approver) {
     return Behaviors.setup(ctx -> {
-      var approvals = ctx.spawn(ApprovalActor.create(approver, deps.clock()), "approvals");
+      var approvals = ctx.spawn(ApprovalActor.create(approver, deps.clock(), deps.settings().approvalTiming()),
+          "approvals");
       var finishedAdapter = ctx.messageAdapter(SessionActor.Finished.class, SessionFinished::new);
       return running(ctx, registry, deps, approvals, finishedAdapter, new HashMap<>());
     });

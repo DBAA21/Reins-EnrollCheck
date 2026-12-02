@@ -54,8 +54,8 @@ import org.enrollcheck.core.config.EnrollCheckSettings;
  *
  * <p>Every ask has a timeout. A failed or timed-out step logs ERROR and ends the session with a
  * FAILED partial report, never a hang (FR-23); a cap hit ends it with BUDGET_EXCEEDED (NFR-06).
- * Approval decisions arrive through a message adapter, with a timer as the deadline; a missing
- * decision never approves (NFR-01).
+ * Approval decisions arrive through a message adapter. ApprovalActor reminds and then escalates
+ * (FR-17); the session's own timer is only a backstop. A missing decision never approves (NFR-01).
  */
 public final class SessionActor {
 
@@ -426,11 +426,13 @@ public final class SessionActor {
             case APPROVED -> ActionStatus.APPROVED;
             case REJECTED -> ActionStatus.REJECTED;
             case NO_DECISION -> ActionStatus.PENDING_APPROVAL;
+            case ESCALATED -> ActionStatus.ESCALATED;
           };
           return approving(replaceAction(withPending, index, pending.withStatus(status, d.decidedBy())), index + 1);
         })
         .onMessage(ApprovalTimedOut.class, m -> m.actionId().equals(pending.actionId()), m -> {
-          approvals.tell(new ApprovalActor.Cancel(pending.actionId(), "no decision within " + settings.approvalTimeout()));
+          approvals.tell(new ApprovalActor.Cancel(pending.actionId(), "no decision within " + settings.approvalTimeout(),
+              decisionAdapter));
           trajectory.log(EventType.ERROR, Map.of(
               "step", "approval", "actionId", pending.actionId(),
               "cause", "no decision within " + settings.approvalTimeout() + "; the action is not approved"));
