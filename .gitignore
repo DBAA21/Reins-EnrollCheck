@@ -1,0 +1,54 @@
+# Secrets (NFR-08)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Claude Code local files
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Run output (NFR-08): trajectories, reports, outbox, eval scratch
+trajectories/
+trajectory/
+reports/
+outbox/
+audit/
+eval/spend.json
+eval/results/*/predictions/
+
+# Maven / Java
+target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+*.war
+*.log
+hs_err_pid*
+dependency-reduced-pom.xml
+pom.xml.tag
+pom.xml.releaseBackup
+pom.xml.versionsBackup
+pom.xml.next
+release.properties
+buildNumber.properties
+.mvn/timing.properties
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.classpath
+.project
+.settings/
+.factorypath
+
+# Local Docker volumes
+neo4j/data/
+neo4j/logs/
+.testcontainers*
+
+# OS
+.DS_Store
+Thumbs.db

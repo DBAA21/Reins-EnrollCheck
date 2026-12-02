@@ -1,0 +1,98 @@
+# EnrollCheck — Decisions
+
+This file records the choices behind docs/SPEC.md. It tracks the open decisions D1–D12 from SPEC section 13, plus the build settings fixed during setup. When a decision is settled, it is folded into the relevant SPEC section and marked settled here.
+
+Status values:
+- **settled**: decided; build on it.
+- **default for now**: the working choice; it can still change, and a change is logged in docs/PROGRESS.md.
+- **open**: not decided. The recommended default from the spec is shown, and the build may use it until the decision is made.
+
+## D1–D12 (SPEC section 13)
+
+| # | Decision | Status | Choice | Reason |
+|---|---|---|---|---|
+| D1 | Final deadline and milestone dates | settled (not yet folded into SPEC) | Deadline 2026-12-15, confirmed by the owner in the setup interview on 2026-12-01. Milestone dates in SPEC section 11 still need to be filled in | About two weeks; scope is sized to it |
+| D2 | Evaluation format and test-set size | settled (not yet folded into SPEC) | The course sets no extra requirements. 25 packets per plugin: 20 from the seeded generator and 5 hand-written hard cases (inconsistent date formats, nickname vs legal name, declared type ≠ real type, a semantic inconsistency only an LLM can catch, a near-deadline edge case). Each plugin's set is split 5 dev / 20 test, and only test-set numbers are headline results. At least 20% of packets are clean. Each configuration also gets a hand-check of 30 findings | Confirmed in the setup interview. The dev/test split keeps prompt iteration off the reported numbers |
+| D3 | Packet input format | default for now | (a) manifest + text-based PDF/TXT/MD, local extraction with Apache PDFBox | Quotes can be checked in code (FR-12, NFR-02) |
+| D4 | LLM client library | settled | (a) Anthropic Java SDK (`com.anthropic:anthropic-java`); exact version pinned in the milestone that adds it | There is no midterm repo using Spring AI; the SDK's async client returns CompletableFuture for pipeToSelf |
+| D5 | Embedding model | settled (not yet folded into SPEC) | (a) local in-process all-MiniLM-L6-v2 (langchain4j, as in HW3), stored in the Neo4j vector index. Qdrant is not used | Chosen in the setup interview: free, offline, and works in CI (NFR-09) |
+| D6 | Human interface | default for now | CLI with interactive approval, plus a static report.html rendered from report.json and the trajectory using DESIGN.md tokens. Approvals stay in the CLI. A browser-based approval app is a stretch after M4. report.html is added as a small slice after M3 | Keeps the approval path in the CLI while giving the demo a readable report |
+| D7 | Repository and starting point | default for now | (a) new multi-module repo, written from scratch. No midterm code exists; HW3 (MiniLM embeddings) and HW4 (Neo4j KG) are references only, nothing copied without review | Clean module graph for the core/plugin boundary |
+| D8 | Cluster setup | default for now | (b) single node, Supervisor as cluster singleton, no sharding | Shows the cluster concept (SPEC section 7) without multi-node work |
+| D9 | Finding type for missed deadlines | default for now | Add LATE | A late record and an expired one need different fixes, and the I-9 and PFML rules are deadline rules |
+| D10 | What config 1 includes | settled (not yet folded into SPEC) | Pure LLM baseline: no tools and no rules. All three configs (LLM only; LLM + RAG + graph; full system) run on both plugins | Confirmed in the setup interview; this gives the clearest measure of what grounding adds |
+| D11 | daycare-ma values | open | Recommended default: presence + signature + dates; exam validity window and minimum emergency contacts to be supplied by the owner and confirmed from the corpus | Values come from the regulation text, not memory |
+| D12 | Nonresident-alien withholding form | open | Recommended default: verify the current form name (proposal says M-4A) against DOR's forms before writing OB-04 | Verify before coding |
+
+## Build settings fixed at setup (2026-12-01)
+
+| Topic | Status | Choice | Reason |
+|---|---|---|---|
+| Java version | settled | Java 21 (records, sealed interfaces). If Akka 2.6.21 misbehaves on 21, compile with `--release 17` and log it | SPEC section 10; no midterm constraint |
+| Akka version | settled | Akka 2.6.21 (`akka-actor-typed_2.13`, `akka-cluster-typed_2.13` for D8, `akka-actor-testkit-typed_2.13`), from Maven Central | Last Apache-2.0 Akka line; later versions are BSL and need a token from Akka's own repository |
+| Akka in CI (NFR-09) | settled | No repository token or secret needed: every dependency resolves from Maven Central | NFR-09 requires CI to pass with no secrets set |
+| Claude model | settled | `claude-opus-5-5` for Reviewer and Judge (and config 1), set in application.conf, effort fixed at `medium` | Current default model; one model and one effort keep the three configs comparable |
+| Model pricing (for the cost cap) | settled | $4 per 1M input tokens, $20 per 1M output tokens, $0.20 per 1M cache-read tokens; kept in config next to the model ID | Needed to turn logged tokens into a dollar cap |
+| Per-session caps (NFR-06) | settled | 20 LLM calls, 40 tool steps, $1.00 per session, all configurable. Hitting any cap ends the session with BUDGET_EXCEEDED | Enough for a Reviewer tool loop, 2 revise rounds and the Judge; $1 bounds a runaway session |
+| Reproducibility (NFR-07) | settled | Pinned model ID and fixed effort instead of temperature 0; SPEC NFR-07 updated on 2026-12-01 | `claude-opus-5-5` rejects `temperature`/`top_p`/`top_k` with a 400 error, so "Temperature 0" could not be met |
+| Real Claude call in M1 | settled | The one real call in M1's done-criterion is a manual smoke run plus a `@Tag("integration")` test, recorded in PROGRESS.md; CI runs only the fake | M1 asks for one real call and a green CI, and NFR-09 forbids secrets in CI |
+
+## Interview choices that differ from the current spec (owner to confirm)
+
+The setup interview on 2026-12-01 produced these choices. They conflict with the current SPEC or with the defaults above, and nothing has been changed for them yet. Each one needs the owner's confirmation before it is folded into SPEC, or before it is dropped.
+
+| Topic | Interview choice | Current SPEC / default | Impact if adopted |
+|---|---|---|---|
+| D3 input format | TXT/MD only. Pages are split on form feed (`\f`), so evidence still carries page numbers. A `DocumentTextExtractor` interface keeps PDFBox text PDFs as a stretch goal | Text PDFs via PDFBox (default for now) | The generator does not need to produce PDFs; saves about 0.5–1 day |
+| D9 finding types | Six types: MISSING, EXPIRED, UNSIGNED, INCOMPLETE (a blank required field, or too few list items), INCONSISTENT, OVERDUE. OVERDUE replaces LATE and also covers "missing after the deadline" | LATE added to v0.1's four types | DESIGN.md enum mapping (pattern i) needs labels for INCOMPLETE and OVERDUE |
+| FR-11 rule execution | The SessionActor always runs every applicable rule after extraction and gives the results to the Reviewer. The Reviewer keeps regulation search and named graph queries as tools, but rules are not tools | Rules are Reviewer tools | Coverage is deterministic: recall no longer depends on whether the LLM calls the rule runner |
+| LLM findings | The Reviewer reports only what rules cannot express (INCONSISTENT, INCOMPLETE). Rules decide the other types from the extracted fields | Not specified | Clear division of labor in the report |
+| Eval spend caps | $15 per eval run (`--max-cost` overrides) and $60 project total, tracked in `eval/spend.json`. A run refuses to start once the total is reached. Run eval once per plugin to stay under the per-run cap | Only the per-session caps above | About one full eval per plugin plus dev iterations; little room for re-runs |
+| Cut order if late | FR-19 draft editing → `--repeat` runs → KR-04 sentence window → shrink the Neo4j graph to static + packet nodes (no Finding nodes, no cross-packet queries) → D11 depth. Checkpoint for the Neo4j decision: end of the daycare milestone | SPEC section 11 cut order (no Neo4j step) | One more fallback step before scope is lost |
+| Milestones | Six milestones, M1–M6 (core, real API, daycare, eval, onboarding, ship) | Four milestones, M1–M4 | WORKFLOW, skills and PROGRESS were changed to M1–M4; keep M1–M4 unless the owner says otherwise |
+
+## DESIGN.md ↔ SPEC alignment
+
+The DESIGN.md status vocabulary was written before the v0.1 enums. Mismatches:
+
+1. SPEC has finding type **LATE**, and DESIGN.md has no label for it.
+2. DESIGN.md has approval state **"Timed out"**, but SPEC has no TIMED_OUT. A pending approval sends reminders and then ESCALATES (FR-17), and a timeout never approves.
+3. SPEC has **EXECUTED**, and DESIGN.md has no separate state for it. DESIGN.md's "Approved and sent" also says "sent", but v1 only writes the email to a local outbox (FR-18).
+4. SPEC finding status PROPOSED → VERIFIED / REJECTED / UNVERIFIED maps onto DESIGN.md's "second check" line, and that mapping is not written down.
+5. SPEC action states PROPOSED and APPROVED are short-lived internal states with no DESIGN.md label.
+
+The mapping below uses only existing DESIGN.md tokens and Lucide icons. **Status: settled (confirmed 2026-12-01).** It was copied into DESIGN.md as "EnrollCheck patterns → i. SPEC enum mapping". DESIGN.md tokens were not changed.
+
+### Finding type → status tag
+
+| SPEC enum | Label | Color pair | Icon (Lucide) |
+|---|---|---|---|
+| MISSING | Missing | `danger-fg` / `danger-bg` | `file-x` |
+| EXPIRED | Expired | `caution-fg` / `caution-bg` | `calendar-x` |
+| LATE | Late | `caution-fg` / `caution-bg` | `calendar-clock` |
+| UNSIGNED | Needs signature | `warning-fg` / `warning-bg` | `pen-line` |
+| INCONSISTENT | Doesn't match | `attention-fg` / `attention-bg` | `equal-not` |
+
+LATE shares the caution pair with EXPIRED: both are date problems. The icon and label tell them apart. Overall packet order becomes: Missing > Expired > Late > Needs signature > Doesn't match > Needs review > Complete.
+
+### Finding status → second-check line / tag
+
+| SPEC enum | Shown as |
+|---|---|
+| PROPOSED | Second-check line "Not double-checked yet" (`shield`, `neutral-fg`) |
+| VERIFIED | Second-check line "Double-checked" (`shield-check`, `success-fg`) |
+| REJECTED (during revise rounds) | Not shown to staff; only in the audit trail |
+| UNVERIFIED (still rejected after the cap) | Status tag "Needs review" (`info-fg` / `info-bg`, `eye`) plus second-check line "Second check disagreed" (`shield-alert`, `warning-fg`) |
+
+### Action status → approval state
+
+| SPEC enum | Label | Color pair | Icon (Lucide) |
+|---|---|---|---|
+| PROPOSED, PENDING_APPROVAL | Waiting for approval | `info-fg` / `info-bg` | `clock` |
+| APPROVED (before the executor finishes) | Approved | `success-fg` / `success-bg` | `circle-check` |
+| EXECUTED | Approved, saved to outbox | `success-fg` / `success-bg` | `circle-check` |
+| REJECTED | Rejected | `danger-fg` / `danger-bg` | `circle-x` |
+| ESCALATED | Escalated, not sent | `attention-fg` / `attention-bg` | `circle-arrow-up` |
+
+- DESIGN.md's "Timed out" state is not used. A timeout always ends in ESCALATED, never in a separate state. The Approvals tabs become Pending · Approved · Rejected · Escalated.
+- "Approved, saved to outbox" replaces "Approved and sent" while v1 writes to an outbox and sends nothing (FR-18, section 12).
