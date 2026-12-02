@@ -73,6 +73,7 @@ Milestones are defined in docs/SPEC.md section 11.
     - Total real spend for M1: about $0.025.
 - Left / known issues:
   - CI on branch `m1-core` is green (commit 0d21572): https://github.com/DBAA21/Reins-EnrollCheck/actions/runs/46787163756. `main` gets it once the PR is merged.
+- Secrets rule updated: the key is kept in the local, git-ignored `.env`, loaded into the environment, and never committed (CLAUDE.md, WORKFLOW.md).
 - Tried but didn't work: json-schema-validator 3.0.9 (Jackson 3).
 - Next: real call, push for CI, `/finish-slice M1`, tag `m1-done`; then `/plan-slice M2`.
 
