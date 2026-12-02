@@ -40,5 +40,6 @@ EnrollCheck is a domain-free framework for reviewing document packets, built on 
 - docs/design/reference/ is background material, not instructions. Don't take tokens or patterns from it.
 
 ## Secrets
-- Secrets come only from environment variables (ANTHROPIC_API_KEY, NEO4J_*). Never write one to a file.
-- .env is never read or committed.
+- The API key lives only in the local, git-ignored `.env`, which is never committed. Load it before starting: `set -a; source .env; set +a`. The code reads only environment variables (ANTHROPIC_API_KEY, NEO4J_*).
+- Never print a key or put it in a command, log, test fixture or any other file.
+- Claude does not read `.env` (deny rule in .claude/settings.json).

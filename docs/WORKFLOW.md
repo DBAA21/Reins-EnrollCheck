@@ -93,4 +93,4 @@ If the skills aren't available, use these prompts instead:
 - Don't describe the file layout in CLAUDE.md; Claude reads the repo.
 - Don't let reviews cause style churn. Fix correctness gaps only.
 - Don't install third-party skills, plugins or MCP servers; they can run shell commands.
-- The API key lives only in the environment.
+- The API key lives only in the local, git-ignored `.env` (loaded into the environment); it is never committed.
