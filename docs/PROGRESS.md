@@ -18,6 +18,16 @@ Milestones are defined in docs/SPEC.md section 11.
 - Next:
 -->
 
+### 2026-12-02 — M3-2 revision loop (sub-slice 2 of 6)
+- Done:
+  - Reviewer `Revise` request (`Purpose.REVIEWER_REVISE`): the rejected findings with the Judge's reasons, regulation search and graph tools, and `submit_revisions` (one entry per rejected id: `revise` with the corrected finding, or `withdraw`). Same id and requirement after a revision; one corrective retry, caps and supervision as for the other Reviewer requests.
+  - SessionActor: `judging(round)` and `revising(round)` replace the single judging step. Findings the Judge leaves REJECTED (LLM findings before the last round) go back to the Reviewer; only revised findings are judged again; after `judge.max-revise-rounds` (2) a rejection is UNVERIFIED. A withdrawal is logged as the finding's final VERDICT (`by: reviewer-withdrawal`). `counts` gains `rejected`. Failed or timed-out steps are `revision (round n)` / `judge (round n)` and end FAILED or BUDGET_EXCEEDED.
+  - Test fixture `ReviewerScripts.happyPath` now answers a revise request by withdrawing every rejected finding (a Reviewer that agrees with the Judge). Without it, `SessionEdgeCasesTest.actionsUseOnlyVerifiedFindings`, whose stub Judge returns REJECTED, failed: REJECTED now means "send back to the Reviewer". The test file is unchanged and passes, now through withdrawal.
+- Evidence:
+  - `mvn -q test`, exit 0: 238 tests (core 163, plugin-stub 5, plugin-daycare-ma 30, app 40), 0 failures.
+  - New `RevisionLoopTest` (6): revised in round 1 and VERIFIED (only the revised finding judged again); still rejected after 2 rounds gives UNVERIFIED with 2 revise and 3 Judge calls, reported and excluded from the action; withdrawn ends REJECTED; a rejected rule finding is UNVERIFIED with no revision; an invalid revision gets one correction; a cap hit before the revision gives BUDGET_EXCEEDED. Each test checks exactly one final VERDICT per finding (FR-13).
+- Next: M3-3, approval timers.
+
 ### 2026-12-02 — M3-1 code pre-check and the real Judge (sub-slice 1 of 6)
 - Done:
   - Branch `m3-judge-approval`. Plan approved by the owner (six sub-slices; choices in DECISIONS "M3 choices").

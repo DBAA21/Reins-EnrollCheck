@@ -101,6 +101,22 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
     }
   }
 
+  /**
+   * FR-14: findings the Judge rejected, each with its {@code verdictReason}, go back for one revision
+   * round. The reply's findings are the same ids: PROPOSED when revised, REJECTED when withdrawn.
+   */
+  public record Revise(Packet packet, Set<String> requirementIds, List<Finding> rejected, List<ScoredPassage> passages,
+      Budget budget, Usage usedSoFar, ActorRef<StatusReply<Proposals>> replyTo) implements Command {
+    public Revise {
+      if (rejected.isEmpty()) {
+        throw new IllegalArgumentException("nothing to revise");
+      }
+      requirementIds = Set.copyOf(requirementIds);
+      rejected = List.copyOf(rejected);
+      passages = List.copyOf(passages);
+    }
+  }
+
   private record LlmAnswered(LlmResponse response, Throwable error, long latencyMs) implements Command {}
 
   /** A search or graph tool call answered by the Retriever: {@code content} is the tool result text. */
@@ -158,6 +174,7 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
         .onMessage(ExtractFields.class, this::onExtract)
         .onMessage(ProposeFindings.class, this::onPropose)
         .onMessage(Baseline.class, this::onBaseline)
+        .onMessage(Revise.class, this::onRevise)
         .onMessage(LlmAnswered.class, this::onLlmAnswered)
         .onMessage(AskAnswered.class, this::onAskAnswered)
         .build();
@@ -212,6 +229,26 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
         result -> m.replyTo().tell(StatusReply.success(new Proposals(result.findings, result.usage))),
         err -> m.replyTo().tell(StatusReply.error(err)));
     loop.messages.add(LlmMessage.User.text(ReviewerPrompts.baselineUser(plugin, m.packet(), m.requirementIds())));
+    callModel();
+    return this;
+  }
+
+  private Behavior<Command> onRevise(Revise m) {
+    if (busy(m.replyTo())) {
+      return this;
+    }
+    var docIds = m.packet().documentIds();
+    List<ToolDef> tools = new ArrayList<>();
+    tools.add(ReviewerTools.search());
+    tools.addAll(ReviewerTools.graphTools(plugin, m.requirementIds()));
+    tools.add(ReviewerTools.submitRevisions(plugin, docIds, m.requirementIds(),
+        m.rejected().stream().map(Finding::findingId).toList()));
+    loop = new Loop(Purpose.REVIEWER_REVISE, ReviewerPrompts.REVISE_SYSTEM + "\n" + ReviewerPrompts.GRAPH_TOOLS_NOTE,
+        tools, m.budget(), m.usedSoFar(), m.packet(),
+        result -> m.replyTo().tell(StatusReply.success(new Proposals(result.findings, result.usage))),
+        err -> m.replyTo().tell(StatusReply.error(err)));
+    m.rejected().forEach(f -> loop.rejected.put(f.findingId(), f));
+    loop.messages.add(LlmMessage.User.text(ReviewerPrompts.reviseUser(plugin, m.packet(), m.rejected(), m.passages())));
     callModel();
     return this;
   }
@@ -323,6 +360,11 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
         loop.submitted = true;
         toolOk(use, "submitted " + use.input().get("findings").size() + " finding(s)");
       }
+      case ReviewerTools.SUBMIT_REVISIONS -> {
+        loop.findings.addAll(toRevisions(use.input()));
+        loop.submitted = true;
+        toolOk(use, "submitted " + use.input().get("revisions").size() + " revision(s)");
+      }
       case ReviewerTools.SEARCH -> {
         String query = use.input().get("query").asText();
         int k = use.input().get("k").asInt();
@@ -376,6 +418,34 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
         }
         i++;
       }
+      return problems;
+    }
+    if (use.name().equals(ReviewerTools.SUBMIT_REVISIONS)) {
+      if (loop.submitted) {
+        return List.of("revisions were already submitted");
+      }
+      List<String> problems = new ArrayList<>();
+      Set<String> seen = new java.util.HashSet<>();
+      for (JsonNode r : use.input().get("revisions")) {
+        String id = r.get("findingId").asText();
+        if (!seen.add(id)) {
+          problems.add("more than one entry for " + id);
+        }
+        if (r.get("decision").asText().equals("revise")) {
+          JsonNode f = r.get("finding");
+          if (f == null || f.isNull()) {
+            problems.add(id + ": a revision needs the corrected finding");
+            continue;
+          }
+          for (JsonNode c : f.get("citations")) {
+            if (plugin.corpus().passage(c.asText()).isEmpty()) {
+              problems.add(id + ": citation " + c.asText() + " is not a chunkId of this corpus");
+            }
+          }
+        }
+      }
+      loop.rejected.keySet().stream().filter(id -> !seen.contains(id))
+          .forEach(id -> problems.add("no entry for " + id));
       return problems;
     }
     return List.of();
@@ -499,6 +569,32 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
     return out;
   }
 
+  /** FR-14: revised findings keep their id and requirement and are PROPOSED again; withdrawn ones end REJECTED. */
+  private List<Finding> toRevisions(JsonNode in) {
+    List<Finding> out = new ArrayList<>();
+    for (JsonNode r : in.get("revisions")) {
+      Finding original = loop.rejected.get(r.get("findingId").asText());
+      if (r.get("decision").asText().equals("withdraw")) {
+        out.add(original.withVerdict(FindingStatus.REJECTED,
+            "withdrawn by the reviewer; second check: " + original.verdictReason()));
+        continue;
+      }
+      JsonNode f = r.get("finding");
+      List<Evidence> evidence = new ArrayList<>();
+      for (JsonNode e : f.get("evidence")) {
+        evidence.add(Evidence.quote(e.get("documentId").asText(), e.get("page").asInt(), e.get("quote").asText()));
+      }
+      List<Citation> citations = new ArrayList<>();
+      for (JsonNode c : f.get("citations")) {
+        var p = plugin.corpus().passage(c.asText()).orElseThrow();
+        citations.add(new Citation("llm:" + original.requirementId(), p.chunkId(), p.section()));
+      }
+      out.add(new Finding(original.findingId(), original.requirementId(), null, FindingType.valueOf(f.get("type").asText()),
+          Origin.LLM, f.get("description").asText(), evidence, citations, FindingStatus.PROPOSED, null));
+    }
+    return out;
+  }
+
   private static String textOrNull(JsonNode n) {
     return n == null || n.isNull() ? null : n.asText();
   }
@@ -525,6 +621,8 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
     final List<ToolResult> pendingResults = new ArrayList<>();
     final Map<String, ExtractedDocument> extracted = new LinkedHashMap<>();
     final List<Finding> findings = new ArrayList<>();
+    /** Revise only: the rejected findings, by id. */
+    final Map<String, Finding> rejected = new LinkedHashMap<>();
     Usage usage = Usage.NONE;
     /** Search and graph asks still out for the current turn. */
     int pendingAsks;
@@ -547,7 +645,7 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
     boolean isComplete() {
       return switch (purpose) {
         case REVIEWER_EXTRACT -> extracted.keySet().containsAll(packet.documentIds());
-        case REVIEWER_PROPOSE, BASELINE -> submitted;
+        case REVIEWER_PROPOSE, REVIEWER_REVISE, BASELINE -> submitted;
         default -> false;
       };
     }
@@ -556,6 +654,10 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
       if (purpose == Purpose.REVIEWER_EXTRACT) {
         var missing = packet.documentIds().stream().filter(id -> !extracted.containsKey(id)).toList();
         return "You have not recorded these documents yet: " + missing + ". Call record_document_fields for each. "
+            + "This is the only retry.";
+      }
+      if (purpose == Purpose.REVIEWER_REVISE) {
+        return "You have not called submit_revisions yet. Call it once now, with one entry per rejected finding id. "
             + "This is the only retry.";
       }
       return "You have not called submit_findings yet. Call it once now. This is the only retry.";

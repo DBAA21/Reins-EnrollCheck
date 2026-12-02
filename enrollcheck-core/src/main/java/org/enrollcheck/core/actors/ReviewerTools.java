@@ -28,6 +28,7 @@ final class ReviewerTools {
   static final String RECORD_FIELDS = "record_document_fields";
   static final String SEARCH = "search_regulations";
   static final String SUBMIT = "submit_findings";
+  static final String SUBMIT_REVISIONS = "submit_revisions";
   static final String MISSING_DOCUMENTS = "missing_documents";
   static final String REQUIREMENTS_FOR = "requirements_for";
   static final String CITATIONS_FOR = "citations_for";
@@ -111,6 +112,24 @@ final class ReviewerTools {
    */
   static ToolDef submit(EnrollCheckPlugin plugin, Collection<String> documentIds, Collection<String> requirementIds,
       List<FindingType> types) {
+    ObjectNode finding = findingSchema(plugin, documentIds, requirementIds, types);
+    ObjectNode s = object();
+    ObjectNode props = s.putObject("properties");
+    ObjectNode list = props.putObject("findings");
+    list.put("type", "array");
+    list.set("items", finding);
+    props.putObject("summary").put("type", "string");
+    required(s, "findings", "summary");
+    return new ToolDef(SUBMIT,
+        "Submit your findings once, when you are done. Use an empty list if you found nothing. Every finding needs "
+            + "a requirementId and at least one citation chunkId from the passages you were given. Every finding "
+            + "except MISSING needs at least one verbatim evidence quote with its page.",
+        s);
+  }
+
+  /** One finding: type, requirementId, description, evidence quotes and citation chunkIds. */
+  private static ObjectNode findingSchema(EnrollCheckPlugin plugin, Collection<String> documentIds,
+      Collection<String> requirementIds, List<FindingType> types) {
     ObjectNode evidence = object();
     ObjectNode ep = evidence.putObject("properties");
     ep.set("documentId", enumOf(documentIds));
@@ -133,18 +152,35 @@ final class ReviewerTools {
     chunkId.put("type", "string").put("minLength", 1);
     cit.set("items", chunkId);
     required(finding, "type", "requirementId", "description", "evidence", "citations");
+    return finding;
+  }
+
+  /**
+   * FR-14: one entry per rejected finding id, either a corrected finding ({@code revise}) or {@code
+   * withdraw}. The requirement of a finding does not change in a revision.
+   */
+  static ToolDef submitRevisions(EnrollCheckPlugin plugin, Collection<String> documentIds,
+      Collection<String> requirementIds, Collection<String> rejectedIds) {
+    ObjectNode finding = findingSchema(plugin, documentIds, requirementIds, LLM_TYPES);
+    ((ObjectNode) finding.get("properties")).remove("requirementId");
+    required(finding, "type", "description", "evidence", "citations");
+
+    ObjectNode entry = object();
+    ObjectNode p = entry.putObject("properties");
+    p.set("findingId", enumOf(rejectedIds));
+    p.set("decision", enumOf(List.of("revise", "withdraw")));
+    p.set("finding", finding);
+    required(entry, "findingId", "decision");
 
     ObjectNode s = object();
     ObjectNode props = s.putObject("properties");
-    ObjectNode list = props.putObject("findings");
-    list.put("type", "array");
-    list.set("items", finding);
-    props.putObject("summary").put("type", "string");
-    required(s, "findings", "summary");
-    return new ToolDef(SUBMIT,
-        "Submit your findings once, when you are done. Use an empty list if you found nothing. Every finding needs "
-            + "a requirementId and at least one citation chunkId from the passages you were given. Every finding "
-            + "except MISSING needs at least one verbatim evidence quote with its page.",
+    ObjectNode list = props.putObject("revisions");
+    list.put("type", "array").put("minItems", 1);
+    list.set("items", entry);
+    required(s, "revisions");
+    return new ToolDef(SUBMIT_REVISIONS,
+        "Submit, once, one entry per rejected finding id: decision 'revise' with the corrected finding (verbatim "
+            + "quotes with pages, citation chunkIds), or 'withdraw' if the second check was right.",
         s);
   }
 
