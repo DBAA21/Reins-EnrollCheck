@@ -23,7 +23,7 @@ import org.enrollcheck.core.spi.RequirementSet;
  */
 public final class RequirementsLoader {
 
-  /** Standard check kinds (FR-11). Only presence is evaluated in M1; the rest arrive in M2. */
+  /** Standard check kinds (FR-11). Their parameters are checked by {@link #checkParams}. */
   public static final Set<String> CHECK_KINDS = Set.of("presence", "signature", "expiry", "deadline", "consistency");
 
   private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
@@ -43,6 +43,7 @@ public final class RequirementsLoader {
 
     List<DocumentTypeDef> types = new ArrayList<>();
     Set<String> typeIds = new HashSet<>();
+    Map<String, List<String>> typeFields = new LinkedHashMap<>();
     JsonNode typesNode = root.get("documentTypes");
     if (typesNode == null || !typesNode.isArray()) {
       problems.add(fileName + ": documentTypes: must be a list");
@@ -58,6 +59,7 @@ public final class RequirementsLoader {
         }
         if (id != null && label != null) {
           types.add(new DocumentTypeDef(id, label, fields));
+          typeFields.put(id, fields);
         }
       }
     }
@@ -69,7 +71,7 @@ public final class RequirementsLoader {
       problems.add(fileName + ": requirements: must be a list");
     } else {
       for (int i = 0; i < reqsNode.size(); i++) {
-        Requirement r = requirement(reqsNode.get(i), "requirements[" + i + "]", fileName, typeIds, problems);
+        Requirement r = requirement(reqsNode.get(i), "requirements[" + i + "]", fileName, typeFields, problems);
         if (r != null) {
           if (!reqIds.add(r.id())) {
             problems.add(fileName + ": requirements[" + i + "].id: duplicate requirement '" + r.id() + "'");
@@ -85,7 +87,8 @@ public final class RequirementsLoader {
     return new RequirementSet(pluginId, types, requirements);
   }
 
-  private static Requirement requirement(JsonNode n, String p, String file, Set<String> typeIds, List<String> problems) {
+  private static Requirement requirement(
+      JsonNode n, String p, String file, Map<String, List<String>> typeFields, List<String> problems) {
     if (n == null || !n.isObject()) {
       problems.add(file + ": " + p + ": must be a mapping");
       return null;
@@ -94,11 +97,14 @@ public final class RequirementsLoader {
     String id = text(n, "id", p + ".id", file, problems);
     String description = text(n, "description", p + ".description", file, problems);
     String docType = text(n, "documentType", p + ".documentType", file, problems);
-    if (docType != null && !typeIds.contains(docType)) {
+    if (docType != null && !typeFields.containsKey(docType)) {
       problems.add(file + ": " + p + ".documentType: unknown document type '" + docType + "'");
     }
     AppliesWhen applies = appliesWhen(n.get("appliesWhen"), p + ".appliesWhen", file, problems);
     List<CheckSpec> checks = checks(n.get("checks"), p + ".checks", file, problems);
+    for (int i = 0; i < checks.size(); i++) {
+      checkParams(checks.get(i), docType, typeFields, p + ".checks[" + i + "]." + checks.get(i).kind(), file, problems);
+    }
     List<String> citations = stringList(n.get("citations"), p + ".citations", file, problems, true);
     if (problems.size() > before) {
       return null;
@@ -138,7 +144,7 @@ public final class RequirementsLoader {
           problems.add(file + ": " + cp + "." + kind + ": parameters must be a mapping");
           continue;
         }
-        entry.getValue().fields().forEachRemaining(e -> params.put(e.getKey(), scalar(e.getValue())));
+        entry.getValue().fields().forEachRemaining(e -> params.put(e.getKey(), value(e.getValue())));
       } else {
         problems.add(file + ": " + cp + ": must be a check name or { <check>: { ... } }");
         continue;
@@ -152,7 +158,107 @@ public final class RequirementsLoader {
     return out;
   }
 
-  private static Object scalar(JsonNode v) {
+  /**
+   * Each check kind's parameters (SPEC section 4). A field a check reads must be one of the document
+   * type's fields; consistency fields must belong to at least one type.
+   */
+  private static void checkParams(
+      CheckSpec c, String docType, Map<String, List<String>> typeFields, String p, String file, List<String> problems) {
+    Map<String, Object> params = c.params();
+    List<String> own = docType == null ? List.of() : typeFields.getOrDefault(docType, List.of());
+    switch (c.kind()) {
+      case "presence" -> {
+        allowOnly(params, Set.of("anyOf"), p, file, problems);
+        if (params.containsKey("anyOf")) {
+          List<String> types = stringList(params.get("anyOf"), p + ".anyOf", file, problems);
+          if (types != null) {
+            types.stream().filter(t -> !typeFields.containsKey(t))
+                .forEach(t -> problems.add(file + ": " + p + ".anyOf: unknown document type '" + t + "'"));
+            if (docType != null && !types.contains(docType)) {
+              problems.add(file + ": " + p + ".anyOf: must include the requirement's document type '" + docType + "'");
+            }
+          }
+        }
+      }
+      case "signature" -> {
+        allowOnly(params, Set.of("field"), p, file, problems);
+        fieldOf(params, "field", own, docType, p, file, problems);
+      }
+      case "expiry" -> {
+        allowOnly(params, Set.of("field", "validFor", "unit"), p, file, problems);
+        fieldOf(params, "field", own, docType, p, file, problems);
+        number(params, "validFor", 1, p, file, problems);
+        oneOf(params, "unit", Set.of("days", "months", "years"), p, file, problems);
+      }
+      case "deadline" -> {
+        allowOnly(params, Set.of("field", "within", "unit", "after"), p, file, problems);
+        fieldOf(params, "field", own, docType, p, file, problems);
+        number(params, "within", 0, p, file, problems);
+        oneOf(params, "unit", Set.of("days", "businessDays"), p, file, problems);
+        if (!(params.get("after") instanceof String s) || s.isBlank()) {
+          problems.add(file + ": " + p + ".after: required, an applicant attribute or a field of " + docType);
+        }
+      }
+      case "consistency" -> {
+        allowOnly(params, Set.of("fields"), p, file, problems);
+        List<String> fields = params.containsKey("fields")
+            ? stringList(params.get("fields"), p + ".fields", file, problems) : null;
+        if (fields == null || fields.isEmpty()) {
+          problems.add(file + ": " + p + ".fields: required, a non-empty list of field names");
+        } else {
+          fields.stream().filter(f -> typeFields.values().stream().noneMatch(l -> l.contains(f)))
+              .forEach(f -> problems.add(file + ": " + p + ".fields: no document type has a field '" + f + "'"));
+        }
+      }
+      default -> { }
+    }
+  }
+
+  private static void allowOnly(Map<String, Object> params, Set<String> allowed, String p, String file, List<String> problems) {
+    params.keySet().stream().filter(k -> !allowed.contains(k)).sorted()
+        .forEach(k -> problems.add(file + ": " + p + "." + k + ": unknown parameter (allowed: "
+            + String.join(", ", new java.util.TreeSet<>(allowed)) + ")"));
+  }
+
+  private static void fieldOf(
+      Map<String, Object> params, String key, List<String> own, String docType, String p, String file, List<String> problems) {
+    Object v = params.get(key);
+    if (!(v instanceof String s) || s.isBlank()) {
+      problems.add(file + ": " + p + "." + key + ": required, a field name");
+    } else if (docType != null && !own.contains(s)) {
+      problems.add(file + ": " + p + "." + key + ": '" + s + "' is not a field of document type '" + docType + "'");
+    }
+  }
+
+  private static void number(Map<String, Object> params, String key, long min, String p, String file, List<String> problems) {
+    if (!(params.get(key) instanceof Long n) || n < min) {
+      problems.add(file + ": " + p + "." + key + ": required, a whole number >= " + min);
+    }
+  }
+
+  private static void oneOf(
+      Map<String, Object> params, String key, Set<String> allowed, String p, String file, List<String> problems) {
+    if (!(params.get(key) instanceof String s) || !allowed.contains(s)) {
+      problems.add(file + ": " + p + "." + key + ": must be one of " + new java.util.TreeSet<>(allowed));
+    }
+  }
+
+  @SuppressWarnings("unchecked")
+  private static List<String> stringList(Object v, String p, String file, List<String> problems) {
+    if (v instanceof List<?> list) {
+      return (List<String>) list;
+    }
+    problems.add(file + ": " + p + ": must be a list of strings");
+    return null;
+  }
+
+  /** A scalar, or a list of strings (for anyOf and fields). */
+  private static Object value(JsonNode v) {
+    if (v.isArray()) {
+      List<String> out = new ArrayList<>();
+      v.forEach(x -> out.add(x.isTextual() ? x.asText() : null));
+      return out.contains(null) ? v.toString() : out;
+    }
     if (v.isInt() || v.isLong()) {
       return v.asLong();
     }

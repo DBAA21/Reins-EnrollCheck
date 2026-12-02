@@ -75,6 +75,57 @@ class RequirementsLoaderTest {
   }
 
   @Test
+  void checkParametersAreValidatedPerKind() {
+    assertThatThrownBy(() -> load("""
+        plugin: p
+        documentTypes:
+          - { id: t, label: T, fields: [d, sig] }
+          - { id: u, label: U, fields: [name] }
+        requirements:
+          - id: R-1
+            description: d
+            documentType: t
+            checks:
+              - presence: { anyOf: [u, nope] }
+              - signature: { field: other }
+              - expiry: { field: d, validFor: 0, unit: weeks }
+              - deadline: { field: d, within: 3, unit: hours }
+              - consistency: { fields: [missingField] }
+              - signature: { field: sig, extra: 1 }
+            citations: [ c#1 ]
+        """))
+        .isInstanceOfSatisfying(RequirementsException.class, e -> assertThat(e.problems()).containsExactlyInAnyOrder(
+            "requirements.yaml: requirements[0].checks[0].presence.anyOf: unknown document type 'nope'",
+            "requirements.yaml: requirements[0].checks[0].presence.anyOf: must include the requirement's document type 't'",
+            "requirements.yaml: requirements[0].checks[1].signature.field: 'other' is not a field of document type 't'",
+            "requirements.yaml: requirements[0].checks[2].expiry.validFor: required, a whole number >= 1",
+            "requirements.yaml: requirements[0].checks[2].expiry.unit: must be one of [days, months, years]",
+            "requirements.yaml: requirements[0].checks[3].deadline.unit: must be one of [businessDays, days]",
+            "requirements.yaml: requirements[0].checks[3].deadline.after: required, an applicant attribute or a field of t",
+            "requirements.yaml: requirements[0].checks[4].consistency.fields: no document type has a field 'missingField'",
+            "requirements.yaml: requirements[0].checks[5].signature.extra: unknown parameter (allowed: field)"));
+  }
+
+  @Test
+  void listParametersAreParsed() {
+    var set = load("""
+        plugin: p
+        documentTypes: [ { id: t, label: T, fields: [a, b] }, { id: u, label: U, fields: [a] } ]
+        requirements:
+          - id: R-1
+            description: d
+            documentType: t
+            checks:
+              - presence: { anyOf: [t, u] }
+              - consistency: { fields: [a, b] }
+            citations: [ c#1 ]
+        """);
+    var checks = set.requirements().get(0).checks();
+    assertThat(checks.get(0).params()).containsEntry("anyOf", java.util.List.of("t", "u"));
+    assertThat(checks.get(1).params()).containsEntry("fields", java.util.List.of("a", "b"));
+  }
+
+  @Test
   void invalidYamlIsReported() {
     assertThatThrownBy(() -> load("plugin: [unclosed"))
         .isInstanceOf(RequirementsException.class)

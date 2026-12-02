@@ -20,6 +20,16 @@ public record Corpus(List<Passage> passages) {
     }
   }
 
+  /**
+   * One corpus from several sources, such as one regulation per file. Passages keep their order;
+   * a chunkId that appears in two sources is rejected.
+   */
+  public static Corpus merge(List<Corpus> sources) {
+    List<Passage> all = new ArrayList<>();
+    sources.forEach(c -> all.addAll(c.passages()));
+    return new Corpus(all);
+  }
+
   public Optional<Passage> passage(String chunkId) {
     return passages.stream().filter(p -> p.chunkId().equals(chunkId)).findFirst();
   }

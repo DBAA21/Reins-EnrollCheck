@@ -54,10 +54,22 @@ class PresenceCheckTest {
             org.assertj.core.groups.Tuple.tuple("FP-03:signature", RuleOutcome.SKIPPED));
   }
 
+  // M1 asserted NOT_IMPLEMENTED here; since M2 the signature check runs (owner-approved replacement).
   @Test
-  void signatureIsNotImplementedYetAndProducesNoFinding() {
+  void signatureIsIndeterminateWithoutExtraction() {
     var r = result(PacketFacts.withoutExtraction(TestPackets.complete()), "FP-03:signature");
-    assertThat(r.outcome()).isEqualTo(RuleOutcome.NOT_IMPLEMENTED);
+    assertThat(r.outcome()).isEqualTo(RuleOutcome.INDETERMINATE);
     assertThat(r.findings()).isEmpty();
+  }
+
+  @Test
+  void signatureFailsWithUnsignedWhenBlank() {
+    var facts = new PacketFacts(TestPackets.complete(), java.util.Map.of("d1",
+        new org.enrollcheck.core.spi.ExtractedDocument("d1", "request_form", java.util.Map.of(
+            "holderSignature", new org.enrollcheck.core.spi.ExtractedField(null, null, null)))));
+    var r = result(facts, "FP-03:signature");
+    assertThat(r.outcome()).isEqualTo(RuleOutcome.FAIL);
+    assertThat(r.findings()).singleElement()
+        .satisfies(f -> assertThat(f.type()).isEqualTo(FindingType.UNSIGNED));
   }
 }

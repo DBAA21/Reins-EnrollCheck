@@ -1,0 +1,12 @@
+Hello,
+
+While reviewing the enrollment records for packet {{packetId}}, we found the following items that still need attention:
+
+{{findings}}
+
+Please bring or send the missing or updated documents to the program office. If you have questions, reply to this message or call the program office.
+
+Thank you,
+Program enrollment staff
+
+(This is a draft prepared for staff review. It is not sent until a staff member approves it.)

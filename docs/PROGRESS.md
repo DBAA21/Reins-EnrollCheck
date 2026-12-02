@@ -18,6 +18,31 @@ Milestones are defined in docs/SPEC.md section 11.
 - Next:
 -->
 
+### 2026-12-01 — M2-1 corpus, standard checks, daycare-ma plugin (sub-slice 1 of 5)
+- Done:
+  - Housekeeping: `m1-done` pushed; branch `m2-daycare`; each sub-slice is committed and pushed right away.
+  - Corpus: seven EEC regulations as verbatim Markdown in `plugin-daycare-ma/src/main/resources/daycare-ma/corpus/` (494 passages). Tools in `tools/corpus/` (PDFBox extraction, converter, word-level audit, rebuild script). mass.gov blocked automated fetches, so the owner downloaded the PDFs.
+  - Core (domain-free):
+    - standard checks `signature`, `expiry`, `deadline` (days or business days, after an applicant attribute or a field) and `consistency`, plus `presence: { anyOf: [...] }`;
+    - per-kind parameter validation in `RequirementsLoader`, with YAML paths;
+    - `RuleOutcome.INDETERMINATE` with notes when a field was not extracted or a date is unreadable (logged in RULE_RESULT);
+    - `Evidence.field` for a blank field (report schema now has three evidence forms);
+    - `spi/DateValues`; `Corpus.merge`.
+  - `plugin-daycare-ma`: DC-01..05 per SPEC section 5 with D11 values from 606 CMR 7.04; rules `DC-01:immunization-content` (dose dates; exemption signer and signature) and `DC-03:contact-count`; reminder template; samples in `samples/daycare/`.
+  - `PresenceCheckTest.signatureIsNotImplementedYetAndProducesNoFinding` (M1 placeholder) replaced by `signatureIsIndeterminateWithoutExtraction` and `signatureFailsWithUnsignedWhenBlank`, with the owner's approval.
+- Evidence:
+  - `mvn -q test`, exit 0: 149 tests (core 110, plugin-stub 5, plugin-daycare-ma 24, app 10), 0 failures.
+  - Domain deny-list grep on `enrollcheck-core/src/main`: no matches (also `CoreBoundaryTest`).
+  - `tools/corpus/build-daycare.sh ~/Downloads <work>`: every file `added 0`, `unexplained 0`; the rebuilt corpus is byte-identical to the committed one.
+  - `java -jar enrollcheck-app/target/enrollcheck.jar review samples/daycare/missing-exam --llm fake --approver auto_reject`, exit 0: one MISSING DC-02 finding cited to "606 CMR 7.04(7) Children's Records"; checks needing fields the offline fake does not extract are INDETERMINATE with notes; the reminder is rejected by policy.
+- Left / known issues:
+  - Checks find documents by declared type; a type the Reviewer corrects is not used yet.
+  - Business days skip weekends only; holidays come with M4 (I-9 corpus).
+  - Owner questions: DC-03 address, DC-04 one-year consent validity (DECISIONS D11).
+- Tried but didn't work: a first converter pass dropped two lone "9" cells of the 7.10 ratio table as page numbers; numeric lines are now dropped only at page edges.
+- Found and fixed: `DC-03:contact-count` reported MISSING when the extraction recorded no contact fields at all (seen with the offline fake). It now reports only on contact fields it can see.
+- Next: M2-2, the Neo4j knowledge layer and `ingest`.
+
 ### 2026-12-01 — M1 core skeleton (done)
 - Done:
   - Maven multi-module build:

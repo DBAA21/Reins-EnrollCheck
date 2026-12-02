@@ -13,6 +13,7 @@
   <modules>
     <module>enrollcheck-core</module>
     <module>plugin-stub</module>
+    <module>plugin-daycare-ma</module>
     <module>enrollcheck-app</module>
   </modules>
 
@@ -122,6 +123,11 @@
       <dependency>
         <groupId>org.enrollcheck</groupId>
         <artifactId>plugin-stub</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.enrollcheck</groupId>
+        <artifactId>plugin-daycare-ma</artifactId>
         <version>${project.version}</version>
       </dependency>
     </dependencies>

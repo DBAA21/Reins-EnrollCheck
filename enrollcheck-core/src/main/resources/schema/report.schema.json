@@ -55,13 +55,15 @@
           "items": {
             "type": "object",
             "oneOf": [
-              { "required": ["documentId", "page", "quote"] },
-              { "required": ["packetDocuments"] }
+              { "required": ["documentId", "page", "quote"], "not": { "required": ["field"] } },
+              { "required": ["documentId", "field"], "not": { "required": ["quote"] } },
+              { "required": ["packetDocuments"], "not": { "required": ["documentId"] } }
             ],
             "properties": {
               "documentId": { "type": "string" },
               "page": { "type": "integer", "minimum": 1 },
               "quote": { "type": "string" },
+              "field": { "type": "string" },
               "packetDocuments": { "type": "array", "items": { "type": "string" } }
             }
           }

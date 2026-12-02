@@ -1,0 +1,50 @@
+# Neutral test domain for the standard checks. No real-world regulation.
+plugin: fake-checks
+documentTypes:
+  - id: form
+    label: Request form
+    fields: [holderName, birthDate, holderSignature, issueDate, filedDate]
+  - id: card
+    label: Member card
+    fields: [holderName, birthDate]
+  - id: waiver
+    label: Card waiver
+    fields: [holderName]
+requirements:
+  - id: FC-SIG
+    description: Request form signed
+    documentType: form
+    checks:
+      - presence
+      - signature: { field: holderSignature }
+    citations: [check-rules#rule-1]
+  - id: FC-EXP
+    description: Request form issued within the last 12 months
+    documentType: form
+    checks:
+      - expiry: { field: issueDate, validFor: 12, unit: months }
+    citations: [check-rules#rule-2]
+  - id: FC-DL
+    description: Request form filed within 3 business days after the start date
+    documentType: form
+    checks:
+      - deadline: { field: filedDate, within: 3, unit: businessDays, after: startDate }
+    citations: [check-rules#rule-3]
+  - id: FC-DLF
+    description: Request form filed within 10 days of issue
+    documentType: form
+    checks:
+      - deadline: { field: filedDate, within: 10, unit: days, after: issueDate }
+    citations: [check-rules#rule-3]
+  - id: FC-CON
+    description: Holder name and birth date agree across documents
+    documentType: card
+    checks:
+      - consistency: { fields: [holderName, birthDate] }
+    citations: [check-rules#rule-4]
+  - id: FC-ANY
+    description: Member card or a card waiver on file
+    documentType: card
+    checks:
+      - presence: { anyOf: [card, waiver] }
+    citations: [check-rules#rule-5]

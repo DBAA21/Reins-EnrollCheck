@@ -50,6 +50,9 @@ public final class MarkdownSummary {
     if (e.isAbsence()) {
       return "not in packet (documents: " + String.join(", ", e.packetDocuments()) + ")";
     }
+    if (e.isBlankField()) {
+      return e.documentId() + (e.page() != null ? " p." + e.page() : "") + ": field " + e.field() + " is blank";
+    }
     return e.documentId() + " p." + e.page() + ": \"" + e.quote() + "\"";
   }
 }

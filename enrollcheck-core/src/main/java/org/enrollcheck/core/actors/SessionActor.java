@@ -222,9 +222,15 @@ public final class SessionActor {
   private List<Finding> runRules(State s) {
     List<Finding> out = new ArrayList<>();
     for (RuleResult r : new RuleEngine(plugin).run(new PacketFacts(packet, s.extracted()))) {
-      trajectory.as("rules").log(EventType.RULE_RESULT, Map.of(
-          "ruleId", r.ruleId(), "requirementId", r.requirementId(), "outcome", r.outcome().name(),
-          "findingIds", r.findings().stream().map(Finding::findingId).toList()));
+      Map<String, Object> payload = new LinkedHashMap<>();
+      payload.put("ruleId", r.ruleId());
+      payload.put("requirementId", r.requirementId());
+      payload.put("outcome", r.outcome().name());
+      payload.put("findingIds", r.findings().stream().map(Finding::findingId).toList());
+      if (!r.notes().isEmpty()) {
+        payload.put("notes", r.notes());
+      }
+      trajectory.as("rules").log(EventType.RULE_RESULT, payload);
       out.addAll(r.findings());
     }
     return out;

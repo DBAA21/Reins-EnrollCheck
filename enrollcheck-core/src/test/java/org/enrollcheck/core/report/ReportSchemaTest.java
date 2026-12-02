@@ -53,6 +53,25 @@ class ReportSchemaTest {
   }
 
   @Test
+  void blankFieldEvidenceValidatesAndRoundTrips() throws Exception {
+    var unsigned = new Finding("FP-03:signature#1", "FP-03", "FP-03:signature", FindingType.UNSIGNED, Origin.RULE,
+        "not signed", List.of(Evidence.field("d1", "holderSignature", 1), Evidence.field("d2", "holderSignature", null)),
+        List.of(new Citation("FP-03:signature", "c#3", "Section 3")), FindingStatus.PROPOSED, null);
+    Path file = ReportWriter.write(out, report(SessionStatus.COMPLETED, null, List.of(unsigned)));
+    assertThat(SchemaValidator.validate(schema(), Json.mapper().readTree(file.toFile()))).isEmpty();
+    assertThat(Json.mapper().readValue(file.toFile(), ReviewReport.class).findings()).containsExactly(unsigned);
+  }
+
+  @Test
+  void evidenceWithBothQuoteAndFieldFailsTheSchema() throws Exception {
+    var both = new Finding("x", "FP-03", null, FindingType.UNSIGNED, Origin.RULE, "d",
+        List.of(new Evidence("d1", 1, "q", "holderSignature", null)),
+        List.of(new Citation("r", "c#3", "Section 3")), FindingStatus.PROPOSED, null);
+    JsonNode json = Json.mapper().valueToTree(report(SessionStatus.COMPLETED, null, List.of(both)));
+    assertThat(SchemaValidator.validate(schema(), json)).isNotEmpty();
+  }
+
+  @Test
   void aFindingWithoutCitationFailsTheSchema() throws Exception {
     var uncited = new Finding("x", "FP-01", null, FindingType.MISSING, Origin.RULE, "d",
         List.of(Evidence.absence(List.of())), List.of(), FindingStatus.VERIFIED, null);
