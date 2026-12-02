@@ -47,6 +47,20 @@ public final class ReviewCommand implements Callable<Integer> {
 
   enum ApproverChoice { console, auto_reject }
 
+  /** SPEC section 9: config 1, 2 or 3. */
+  enum ConfigChoice {
+    llm_only(org.enrollcheck.core.model.ReviewConfig.LLM_ONLY),
+    grounded(org.enrollcheck.core.model.ReviewConfig.GROUNDED),
+    full(org.enrollcheck.core.model.ReviewConfig.FULL);
+
+    final org.enrollcheck.core.model.ReviewConfig value;
+
+    ConfigChoice(org.enrollcheck.core.model.ReviewConfig value) {
+      this.value = value;
+    }
+  }
+
+
   @Parameters(index = "0", paramLabel = "<packet-dir>", description = "Folder with manifest.json and the documents.")
   Path packetDir;
 
@@ -60,6 +74,16 @@ public final class ReviewCommand implements Callable<Integer> {
 
   @Option(names = "--out", description = "Where reports/ and trajectories/ go. Default: enrollcheck.output-dir.")
   Path out;
+
+  @Option(names = "--config", defaultValue = "full",
+      description = "llm_only (config 1), grounded (config 2) or full (config 3). Default: ${DEFAULT-VALUE}.")
+  ConfigChoice reviewConfig;
+
+  @Option(names = "--store", defaultValue = "memory",
+      description = "memory (no database) or neo4j (needs NEO4J_* and a prior `ingest`). Default: ${DEFAULT-VALUE}.")
+  KnowledgeStores.Choice store;
+
+  java.util.Map<String, String> env = System.getenv();
 
   PrintStream stdout = System.out;
   PrintStream stderr = System.err;
@@ -105,8 +129,16 @@ public final class ReviewCommand implements Callable<Integer> {
       chosen = new AutoRejectApprover();
     }
 
-    var deps = new SessionDeps(client, InMemoryKnowledgeStore::new, settings, Clock.systemUTC(), Duration.ofMillis(200));
     var registry = PluginRegistry.fromClasspath();
+    KnowledgeStores stores;
+    try {
+      stores = KnowledgeStores.open(store, env, packet.pluginId());
+    } catch (KnowledgeStores.Unavailable e) {
+      stderr.println(e.getMessage());
+      return 2;
+    }
+    var knowledge = stores.factory;
+    var deps = new SessionDeps(client, knowledge, settings, Clock.systemUTC(), Duration.ofMillis(200));
     // One approval wait per action type the plugin can propose (the session asks for them in turn).
     int approvals = registry.find(packet.pluginId()).map(p -> p.actionsRequiringApproval().size()).orElse(0);
     var system = ActorSystem.create(ReviewSupervisor.create(registry, deps, chosen), "enrollcheck", config);
@@ -115,7 +147,8 @@ public final class ReviewCommand implements Callable<Integer> {
           .plus(settings.judgeTimeout()).plus(settings.approvalTimeout().multipliedBy(Math.max(1, approvals)))
           .plusSeconds(30);
       ReviewSupervisor.SubmitResult result = AskPattern.<ReviewSupervisor.Command, ReviewSupervisor.SubmitResult>ask(
-              system, replyTo -> new ReviewSupervisor.SubmitPacket(packet, replyTo), wait, system.scheduler())
+              system, replyTo -> new ReviewSupervisor.SubmitPacket(packet, reviewConfig.value, replyTo), wait,
+              system.scheduler())
           .toCompletableFuture().get(wait.toMillis() + 5_000, TimeUnit.MILLISECONDS);
       return switch (result) {
         case ReviewSupervisor.Rejected r -> {
@@ -130,6 +163,7 @@ public final class ReviewCommand implements Callable<Integer> {
       }
       system.terminate();
       system.getWhenTerminated().toCompletableFuture().get(10, TimeUnit.SECONDS);
+      stores.close();
     }
   }
 

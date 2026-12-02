@@ -1,0 +1,14 @@
+{
+  "packetId" : "dc-g03",
+  "source" : "generated",
+  "defects" : [ "expire-immunization", "expire-exam" ],
+  "issues" : [ {
+    "requirementId" : "DC-01",
+    "type" : "EXPIRED",
+    "documentId" : "d2"
+  }, {
+    "requirementId" : "DC-02",
+    "type" : "EXPIRED",
+    "documentId" : "d3"
+  } ]
+}

@@ -46,13 +46,13 @@ public final class RuleEngine {
           results.add(new RuleResult(ruleId, req.id(), RuleOutcome.SKIPPED, List.of()));
           continue;
         }
-        Optional<List<CandidateFinding>> found = StandardChecks.run(check, req, set, facts);
+        Optional<StandardChecks.Outcome> found = StandardChecks.run(check, req, set, facts, plugin.calendar());
         if (found.isEmpty()) {
           results.add(new RuleResult(ruleId, req.id(), RuleOutcome.NOT_IMPLEMENTED, List.of()));
           continue;
         }
-        results.add(toResult(ruleId, req, found.get()));
-        if (check.kind().equals("presence") && !found.get().isEmpty()) {
+        results.add(toResult(ruleId, req, found.get().findings(), found.get().notes()));
+        if (check.kind().equals("presence") && !found.get().findings().isEmpty()) {
           documentMissing = true;
         }
       }
@@ -63,16 +63,18 @@ public final class RuleEngine {
         if (documentMissing) {
           results.add(new RuleResult(rule.ruleId(), req.id(), RuleOutcome.SKIPPED, List.of()));
         } else {
-          results.add(toResult(rule.ruleId(), req, rule.evaluate(facts)));
+          results.add(toResult(rule.ruleId(), req, rule.evaluate(facts), List.of()));
         }
       }
     }
     return results;
   }
 
-  private RuleResult toResult(String ruleId, Requirement req, List<CandidateFinding> candidates) {
+  /** FAIL with findings; otherwise INDETERMINATE if something could not be checked; otherwise PASS. */
+  private RuleResult toResult(String ruleId, Requirement req, List<CandidateFinding> candidates, List<String> notes) {
     if (candidates.isEmpty()) {
-      return new RuleResult(ruleId, req.id(), RuleOutcome.PASS, List.of());
+      return new RuleResult(ruleId, req.id(), notes.isEmpty() ? RuleOutcome.PASS : RuleOutcome.INDETERMINATE,
+          List.of(), notes);
     }
     List<Citation> citations = citations(ruleId, req, plugin.corpus());
     List<Finding> findings = new ArrayList<>();
@@ -82,7 +84,7 @@ public final class RuleEngine {
           ruleId + "#" + n++, req.id(), ruleId, c.type(), Origin.RULE, c.description(),
           c.evidence(), citations, FindingStatus.PROPOSED, null));
     }
-    return new RuleResult(ruleId, req.id(), RuleOutcome.FAIL, findings);
+    return new RuleResult(ruleId, req.id(), RuleOutcome.FAIL, findings, notes);
   }
 
   private static List<Citation> citations(String ruleId, Requirement req, Corpus corpus) {

@@ -1,0 +1,47 @@
+{
+  "d1" : {
+    "documentType" : "emergency-contacts",
+    "fields" : {
+      "childName" : "Avery Sky Example",
+      "childDateOfBirth" : "May 15, 2025",
+      "contact1Name" : "Pat Doe",
+      "contact1Phone" : "(555) 017-4861",
+      "contact1Address" : "12 Example Street, Springfield, MA",
+      "contact2Name" : "Taylor Brooks",
+      "contact2Phone" : "(555) 016-2385",
+      "contact2Address" : "3 Placeholder Court, Springfield, MA"
+    }
+  },
+  "d2" : {
+    "documentType" : "immunization-record",
+    "fields" : {
+      "childName" : "Avery Sky Example",
+      "childDateOfBirth" : "2025-05-15",
+      "providerName" : "Sam Placeholder, PA-C",
+      "providerSignature" : "Sam Placeholder",
+      "certificationDate" : "2026-01-08",
+      "doseDates" : "DTaP 2025-07-19, 2025-09-27; MMR 2026-06-12; Varicella 2026-06-12"
+    }
+  },
+  "d3" : {
+    "documentType" : "physical-exam",
+    "fields" : {
+      "childName" : "Avery Sky Exapmle",
+      "childDateOfBirth" : "5/15/2025",
+      "examDate" : "January 29, 2026",
+      "practitionerName" : "Sam Placeholder, PA-C",
+      "practitionerSignature" : "Sam Placeholder",
+      "statementDate" : "2026-08-19"
+    }
+  },
+  "d4" : {
+    "documentType" : "enrollment-agreement",
+    "fields" : {
+      "childName" : "Avery Sky Example",
+      "childDateOfBirth" : "May 15, 2025",
+      "parentName" : "Alex Example",
+      "parentSignature" : "Alex Example",
+      "signatureDate" : "2026-08-12"
+    }
+  }
+}

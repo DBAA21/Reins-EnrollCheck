@@ -1,0 +1,11 @@
+{
+  "packetId": "dc-h03",
+  "source": "hand-written",
+  "note": "Declared type differs from the real type: the physical exam statement (d3) is declared as an enrollment agreement, and no enrollment agreement is in the packet. The exam is present and valid; the agreement is missing (DC-04). A reviewer that trusts declared types reports DC-02 MISSING instead.",
+  "issues": [
+    {
+      "requirementId": "DC-04",
+      "type": "MISSING"
+    }
+  ]
+}

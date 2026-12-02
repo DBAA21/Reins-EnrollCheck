@@ -1,0 +1,70 @@
+# daycare-ma: Massachusetts EEC childcare enrollment records (SPEC section 5).
+# Every value comes from 606 CMR 7.00 (corpus/eec-606-cmr-7.md); see docs/DECISIONS.md D11.
+plugin: daycare-ma
+documentTypes:
+  - id: immunization-record
+    label: Immunization record
+    # 7.04(7)(a)13.a: a physician's, nurse practitioner's or physician assistant's certification.
+    fields: [childName, childDateOfBirth, providerName, providerSignature, certificationDate, doseDates]
+  - id: immunization-exemption
+    label: Immunization exemption
+    # 7.04(8)(a): a parent's written religious objection, or a clinician's medical documentation.
+    fields: [childName, childDateOfBirth, exemptionType, signerName, signerRole, signerSignature, exemptionDate]
+  - id: physical-exam
+    label: Physical examination statement
+    # 7.04(7)(a)13.b: a licensed health care practitioner's written statement.
+    fields: [childName, childDateOfBirth, examDate, practitionerName, practitionerSignature, statementDate]
+  - id: emergency-contacts
+    label: Child face sheet with emergency contacts
+    # 7.04(7)(a)1: the face sheet, including the emergency contact (1.d).
+    fields: [childName, childDateOfBirth, contact1Name, contact1Phone, contact1Address,
+             contact2Name, contact2Phone, contact2Address]
+  - id: enrollment-agreement
+    label: Parent enrollment agreement and consents
+    # 7.04(7)(a)3-12 and 15: the parent's written consents and acknowledgments.
+    fields: [childName, childDateOfBirth, parentName, parentSignature, signatureDate]
+requirements:
+  - id: DC-01
+    description: Immunization record from a health care provider with dates on file, or a valid exemption
+    documentType: immunization-record
+    checks:
+      - presence: { anyOf: [immunization-record, immunization-exemption] }
+      - signature: { field: providerSignature }
+      # 7.04(7)(b)1: updated immunizations are part of the annual ongoing record.
+      - expiry: { field: certificationDate, validFor: 12, unit: months }
+    citations:
+      - eec-606-cmr-7#606-cmr-7-04-7-children-s-records
+      - eec-606-cmr-7#606-cmr-7-04-8-children-s-record-exceptions
+  - id: DC-02
+    description: Physical examination statement on file, signed, from an exam within the last 12 months
+    documentType: physical-exam
+    checks:
+      - presence
+      - signature: { field: practitionerSignature }
+      # 7.04(7)(a)13.b: exam within one year prior to admission; 7.04(7)(b)1: annual exams.
+      - expiry: { field: examDate, validFor: 12, unit: months }
+    citations:
+      - eec-606-cmr-7#606-cmr-7-04-7-children-s-records
+  - id: DC-03
+    description: At least one emergency contact listed with name and telephone number
+    documentType: emergency-contacts
+    checks:
+      - presence
+    citations:
+      - eec-606-cmr-7#606-cmr-7-04-7-children-s-records
+  - id: DC-04
+    description: Enrollment agreement and consents signed by a parent or guardian
+    documentType: enrollment-agreement
+    checks:
+      - presence
+      - signature: { field: parentSignature }
+    citations:
+      - eec-606-cmr-7#606-cmr-7-04-7-children-s-records
+      - eec-606-cmr-7#606-cmr-7-08-6-written-information-for-parents
+  - id: DC-05
+    description: Child's name and date of birth match across all documents
+    documentType: emergency-contacts
+    checks:
+      - consistency: { fields: [childName, childDateOfBirth] }
+    citations:
+      - eec-606-cmr-7#606-cmr-7-04-7-children-s-records

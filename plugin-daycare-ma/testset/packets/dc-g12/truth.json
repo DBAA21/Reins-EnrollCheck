@@ -1,0 +1,37 @@
+{
+  "d1" : {
+    "documentType" : "emergency-contacts",
+    "fields" : {
+      "childName" : "Riley Ann Mockley",
+      "childDateOfBirth" : "February 26, 2025",
+      "contact1Name" : "Kit Noe",
+      "contact1Phone" : "(555) 016-3480",
+      "contact1Address" : "12 Example Street, Springfield, MA",
+      "contact2Name" : "Ari Stone",
+      "contact2Phone" : "(555) 016-9776",
+      "contact2Address" : "3 Placeholder Court, Springfield, MA"
+    }
+  },
+  "d2" : {
+    "documentType" : "immunization-record",
+    "fields" : {
+      "childName" : "Riley Ann Mockley",
+      "childDateOfBirth" : "2025-02-26",
+      "providerName" : "Pat Example, NP",
+      "providerSignature" : "Pat Example",
+      "certificationDate" : "2026-01-30",
+      "doseDates" : "DTaP 2025-05-06, 2025-07-06; MMR 2026-04-01; Varicella 2026-04-01"
+    }
+  },
+  "d3" : {
+    "documentType" : "physical-exam",
+    "fields" : {
+      "childName" : "Riley Ann Mockley",
+      "childDateOfBirth" : "2/26/2025",
+      "examDate" : "February 8, 2026",
+      "practitionerName" : "Pat Example, NP",
+      "practitionerSignature" : "Pat Example",
+      "statementDate" : "2026-08-20"
+    }
+  }
+}

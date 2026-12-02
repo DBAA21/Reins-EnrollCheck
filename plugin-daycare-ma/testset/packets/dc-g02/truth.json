@@ -1,0 +1,47 @@
+{
+  "d1" : {
+    "documentType" : "emergency-contacts",
+    "fields" : {
+      "childName" : "Avery Kai Sample",
+      "childDateOfBirth" : "March 26, 2023",
+      "contact1Name" : "Chris Roe",
+      "contact1Phone" : "(555) 012-9556",
+      "contact1Address" : "48 Sample Road, Springfield, MA",
+      "contact2Name" : "Bo Wells",
+      "contact2Phone" : "(555) 011-3341",
+      "contact2Address" : "150 Fictional Way, Springfield, MA"
+    }
+  },
+  "d2" : {
+    "documentType" : "immunization-record",
+    "fields" : {
+      "childName" : "Avery Kai Sample",
+      "childDateOfBirth" : "2023-03-26",
+      "providerName" : "Sam Placeholder, PA-C",
+      "providerSignature" : "Sam Placeholder",
+      "certificationDate" : "2026-07-05",
+      "doseDates" : "DTaP 2023-05-29, 2023-07-26; MMR 2024-04-13; Varicella 2024-04-13"
+    }
+  },
+  "d3" : {
+    "documentType" : "physical-exam",
+    "fields" : {
+      "childName" : "Avery Kai Sample",
+      "childDateOfBirth" : "3/26/2023",
+      "examDate" : "February 21, 2025",
+      "practitionerName" : "Sam Placeholder, PA-C",
+      "practitionerSignature" : "Sam Placeholder",
+      "statementDate" : "2026-08-21"
+    }
+  },
+  "d4" : {
+    "documentType" : "enrollment-agreement",
+    "fields" : {
+      "childName" : "Avery Kai Sample",
+      "childDateOfBirth" : "March 26, 2023",
+      "parentName" : "Jordan Sample",
+      "parentSignature" : "Jordan Sample",
+      "signatureDate" : "2026-07-29"
+    }
+  }
+}

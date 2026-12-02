@@ -39,8 +39,20 @@ public final class ReviewHarness {
 
   public ReviewHarness(ActorTestKit testKit, EnrollCheckPlugin plugin, LlmClient llm, Approver approver,
       EnrollCheckSettings settings, Clock clock, Function<Trajectory, Behavior<JudgeActor.Command>> judge) {
+    this(testKit, plugin, llm, approver, settings, clock, judge, InMemoryKnowledgeStore::new);
+  }
+
+  /** With a custom knowledge store, e.g. one that fails or hangs. */
+  public ReviewHarness(ActorTestKit testKit, EnrollCheckPlugin plugin, LlmClient llm, Approver approver,
+      EnrollCheckSettings settings, Function<EnrollCheckPlugin, org.enrollcheck.core.knowledge.KnowledgeStore> store) {
+    this(testKit, plugin, llm, approver, settings, Clock.systemUTC(), JudgeActor::stub, store);
+  }
+
+  public ReviewHarness(ActorTestKit testKit, EnrollCheckPlugin plugin, LlmClient llm, Approver approver,
+      EnrollCheckSettings settings, Clock clock, Function<Trajectory, Behavior<JudgeActor.Command>> judge,
+      Function<EnrollCheckPlugin, org.enrollcheck.core.knowledge.KnowledgeStore> store) {
     this.testKit = testKit;
-    var deps = new SessionDeps(llm, InMemoryKnowledgeStore::new, settings, clock, Duration.ofMillis(10), judge);
+    var deps = new SessionDeps(llm, store, settings, clock, Duration.ofMillis(10), judge);
     this.supervisor = testKit.spawn(ReviewSupervisor.create(new PluginRegistry(List.of(plugin)), deps, approver));
   }
 
@@ -49,13 +61,22 @@ public final class ReviewHarness {
   }
 
   public ReviewSupervisor.SubmitResult submit(Packet packet, Duration wait) {
+    return submit(packet, org.enrollcheck.core.model.ReviewConfig.FULL, wait);
+  }
+
+  public ReviewSupervisor.SubmitResult submit(Packet packet, org.enrollcheck.core.model.ReviewConfig config,
+      Duration wait) {
     var probe = testKit.<ReviewSupervisor.SubmitResult>createTestProbe();
-    supervisor.tell(new ReviewSupervisor.SubmitPacket(packet, probe.getRef()));
+    supervisor.tell(new ReviewSupervisor.SubmitPacket(packet, config, probe.getRef()));
     return probe.expectMessageClass(ReviewSupervisor.SubmitResult.class, wait);
   }
 
   public ReviewReport review(Packet packet) {
-    var result = submit(packet, Duration.ofSeconds(10));
+    return review(packet, org.enrollcheck.core.model.ReviewConfig.FULL);
+  }
+
+  public ReviewReport review(Packet packet, org.enrollcheck.core.model.ReviewConfig config) {
+    var result = submit(packet, config, Duration.ofSeconds(10));
     if (result instanceof ReviewSupervisor.ReviewDone done) {
       return done.report();
     }

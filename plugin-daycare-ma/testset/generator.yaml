@@ -1,0 +1,117 @@
+# Seeded synthetic test set for daycare-ma (SPEC section 9, D2). Every person, address and phone number
+# is made up. Regenerate with: java -jar enrollcheck-app/target/enrollcheck.jar generate \
+#   plugin-daycare-ma/testset/generator.yaml --out plugin-daycare-ma/testset/packets
+plugin: daycare-ma
+asOfDate: "2026-09-01"
+seed: 7374
+packets: 20
+packetPrefix: dc-g
+cleanShare: 0.25          # at least 20% clean (D2)
+secondDefectChance: 0.35
+applicant: { programType: large-group }
+
+values:
+  childFirst: { pick: [Jordan, Riley, Avery, Morgan, Casey, Quinn, Rowan, Emerson, Parker, Skyler, Reese, Hayden] }
+  childMiddle: { pick: [Lee, Ann, James, Marie, Ray, Jo, Kai, Sky] }
+  childLast: { pick: [Sample, Example, Testwood, Placeholder, Demoson, Fictiva, Mockley, Specimen] }
+  childName: { template: "{{childFirst}} {{childMiddle}} {{childLast}}" }
+  childDateOfBirth: { date: { daysBefore: [420, 1700] } }
+  parentFirst: { pick: [Alex, Sam, Jamie, Drew, Robin, Taylor, Jordan, Cameron] }
+  parentName: { template: "{{parentFirst}} {{childLast}}" }
+  contact1Name: { pick: [Morgan Lee, Pat Doe, Chris Roe, Dana Poe, Lou Moe, Kit Noe] }
+  contact1Phone: { phone: true }
+  contact1Address: { pick: ["48 Sample Road, Springfield, MA", "9 Demo Avenue, Springfield, MA", "12 Example Street, Springfield, MA", "77 Mock Lane, Springfield, MA"] }
+  contact2Name: { pick: [Taylor Brooks, Jesse Fields, Sidney Banks, Ari Stone, Bo Wells] }
+  contact2Phone: { phone: true }
+  contact2Address: { pick: ["3 Placeholder Court, Springfield, MA", "150 Fictional Way, Springfield, MA", "21 Specimen Drive, Springfield, MA"] }
+  providerName: { pick: [Pat Example, Sam Placeholder, Lee Demoson, Kim Fictiva] }
+  providerCredential: { pick: [MD, NP, PA-C] }
+  providerSignature: { template: "{{providerName}}" }
+  practitionerSignature: { template: "{{providerName}}" }
+  parentSignature: { template: "{{parentName}}" }
+  certificationDate: { date: { daysBefore: [20, 300] } }
+  dose1: { date: { after: childDateOfBirth, days: [55, 75] } }
+  dose2: { date: { after: dose1, days: [55, 70] } }
+  dose3: { date: { after: childDateOfBirth, days: [365, 400] } }
+  doseDates: { template: "DTaP {{dose1}}, {{dose2}}; MMR {{dose3}}; Varicella {{dose3}}" }
+  examDate: { date: { daysBefore: [15, 330] } }
+  statementDate: { date: { daysBefore: [5, 14] } }
+  signatureDate: { date: { daysBefore: [3, 40] } }
+
+# One entry per document: its template, and the fields a perfect extraction would record (truth.json),
+# written exactly as they appear on the page (same date format as the template), so each is also a
+# verbatim quote.
+documents:
+  - documentId: d1
+    type: emergency-contacts
+    file: face_sheet.md
+    template: templates/face_sheet.md
+    fields:
+      childName: "{{childName}}"
+      childDateOfBirth: "{{childDateOfBirth|long}}"
+      contact1Name: "{{contact1Name}}"
+      contact1Phone: "{{contact1Phone}}"
+      contact1Address: "{{contact1Address}}"
+      contact2Name: "{{contact2Name}}"
+      contact2Phone: "{{contact2Phone}}"
+      contact2Address: "{{contact2Address}}"
+  - documentId: d2
+    type: immunization-record
+    file: immunization_record.md
+    template: templates/immunization_record.md
+    fields:
+      childName: "{{childName}}"
+      childDateOfBirth: "{{childDateOfBirth}}"
+      providerName: "{{providerName}}, {{providerCredential}}"
+      providerSignature: "{{providerSignature}}"
+      certificationDate: "{{certificationDate}}"
+      doseDates: "{{doseDates}}"
+  - documentId: d3
+    type: physical-exam
+    file: physical_exam.md
+    template: templates/physical_exam.md
+    fields:
+      childName: "{{childName}}"
+      childDateOfBirth: "{{childDateOfBirth|us}}"
+      examDate: "{{examDate|long}}"
+      practitionerName: "{{providerName}}, {{providerCredential}}"
+      practitionerSignature: "{{practitionerSignature}}"
+      statementDate: "{{statementDate}}"
+  - documentId: d4
+    type: enrollment-agreement
+    file: enrollment_agreement.md
+    template: templates/enrollment_agreement.md
+    fields:
+      childName: "{{childName}}"
+      childDateOfBirth: "{{childDateOfBirth|long}}"
+      parentName: "{{parentName}}"
+      parentSignature: "{{parentSignature}}"
+      signatureDate: "{{signatureDate}}"
+
+# Defects, assigned in this order to the non-clean packets (the first ones twice), plus a random
+# compatible second defect. Each declares the findings it causes, by construction.
+defects:
+  - { id: expire-exam, op: setDate, value: examDate, document: d3, date: { daysBefore: [400, 700] },
+      expect: [ { requirementId: DC-02, type: EXPIRED, documentId: d3 } ] }
+  - { id: expire-immunization, op: setDate, value: certificationDate, document: d2, date: { daysBefore: [380, 700] },
+      expect: [ { requirementId: DC-01, type: EXPIRED, documentId: d2 } ] }
+  - { id: drop-exam, op: dropDocument, document: d3, expect: [ { requirementId: DC-02, type: MISSING } ] }
+  - { id: unsign-exam, op: blank, value: practitionerSignature, document: d3,
+      expect: [ { requirementId: DC-02, type: UNSIGNED, documentId: d3 } ] }
+  - { id: misspell-name-exam, op: misspell, value: childName, document: d3,
+      expect: [ { requirementId: DC-05, type: INCONSISTENT } ] }
+  - { id: drop-immunization, op: dropDocument, document: d2, expect: [ { requirementId: DC-01, type: MISSING } ] }
+  - { id: unsign-immunization, op: blank, value: providerSignature, document: d2,
+      expect: [ { requirementId: DC-01, type: UNSIGNED, documentId: d2 } ] }
+  - { id: no-dose-dates, op: blank, value: doseDates, document: d2,
+      expect: [ { requirementId: DC-01, type: MISSING, documentId: d2 } ] }
+  - { id: drop-agreement, op: dropDocument, document: d4, expect: [ { requirementId: DC-04, type: MISSING } ] }
+  - { id: unsign-agreement, op: blank, value: parentSignature, document: d4,
+      expect: [ { requirementId: DC-04, type: UNSIGNED, documentId: d4 } ] }
+  - { id: no-contact-phone, op: blank, values: [contact1Phone, contact2Phone], document: d1,
+      expect: [ { requirementId: DC-03, type: MISSING, documentId: d1 } ] }
+  - { id: misspell-name-agreement, op: misspell, value: childName, document: d4,
+      expect: [ { requirementId: DC-05, type: INCONSISTENT } ] }
+  - { id: wrong-dob-immunization, op: setDate, value: childDateOfBirth, document: d2,
+      date: { after: childDateOfBirth, days: [2, 40] },
+      expect: [ { requirementId: DC-05, type: INCONSISTENT } ] }

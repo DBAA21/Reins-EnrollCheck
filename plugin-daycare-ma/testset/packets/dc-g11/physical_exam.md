@@ -1,0 +1,12 @@
+# Physical examination statement
+
+Synthetic test document. Every name and date is made up.
+
+Child's name: Jordan Ray Specimen
+Date of birth: 1/18/2023
+
+This child had a complete physical examination on June 11, 2026.
+
+Licensed health care practitioner: Pat Example, MD
+Signature: Pat Example
+Date of statement: 2026-08-20

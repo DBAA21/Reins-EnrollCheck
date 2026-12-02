@@ -20,7 +20,8 @@ public record EnrollCheckSettings(
     Duration reviewerTimeout,
     Duration judgeTimeout,
     Duration approvalTimeout,
-    Path outputDir) {
+    Path outputDir,
+    int maxConcurrentSessions) {
 
   public static final String BLOCKING_DISPATCHER = "enrollcheck.blocking-io-dispatcher";
 
@@ -41,6 +42,7 @@ public record EnrollCheckSettings(
         c.getDuration("timeouts.reviewer"),
         c.getDuration("timeouts.judge"),
         c.getDuration("timeouts.approval"),
-        Path.of(c.getString("output-dir")));
+        Path.of(c.getString("output-dir")),
+        c.getInt("sessions.max-concurrent"));
   }
 }

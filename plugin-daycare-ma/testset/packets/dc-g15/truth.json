@@ -1,0 +1,47 @@
+{
+  "d1" : {
+    "documentType" : "emergency-contacts",
+    "fields" : {
+      "childName" : "Jordan Marie Sample",
+      "childDateOfBirth" : "July 23, 2023",
+      "contact1Name" : "Chris Roe",
+      "contact1Phone" : null,
+      "contact1Address" : "48 Sample Road, Springfield, MA",
+      "contact2Name" : "Jesse Fields",
+      "contact2Phone" : null,
+      "contact2Address" : "3 Placeholder Court, Springfield, MA"
+    }
+  },
+  "d2" : {
+    "documentType" : "immunization-record",
+    "fields" : {
+      "childName" : "Jordan Marie Sample",
+      "childDateOfBirth" : "2023-07-23",
+      "providerName" : "Pat Example, NP",
+      "providerSignature" : "Pat Example",
+      "certificationDate" : "2026-06-15",
+      "doseDates" : "DTaP 2023-09-18, 2023-11-25; MMR 2024-08-04; Varicella 2024-08-04"
+    }
+  },
+  "d3" : {
+    "documentType" : "physical-exam",
+    "fields" : {
+      "childName" : "Jordan Marie Sample",
+      "childDateOfBirth" : "7/23/2023",
+      "examDate" : "October 6, 2025",
+      "practitionerName" : "Pat Example, NP",
+      "practitionerSignature" : "Pat Example",
+      "statementDate" : "2026-08-22"
+    }
+  },
+  "d4" : {
+    "documentType" : "enrollment-agreement",
+    "fields" : {
+      "childName" : "Jordan Marie Sample",
+      "childDateOfBirth" : "July 23, 2023",
+      "parentName" : "Alex Sample",
+      "parentSignature" : "Alex Sample",
+      "signatureDate" : "2026-08-04"
+    }
+  }
+}

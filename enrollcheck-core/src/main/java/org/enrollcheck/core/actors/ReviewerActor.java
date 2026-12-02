@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.enrollcheck.core.config.EnrollCheckSettings;
+import org.enrollcheck.core.knowledge.NamedQuery;
 import org.enrollcheck.core.knowledge.ScoredPassage;
 import org.enrollcheck.core.llm.ContentBlock;
 import org.enrollcheck.core.llm.LlmCallException;
@@ -59,11 +60,22 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
   public record ExtractFields(Packet packet, Budget budget, Usage usedSoFar, ActorRef<StatusReply<Extraction>> replyTo)
       implements Command {}
 
-  /** {@code requirementIds} are the applicable requirements; the Reviewer may report only on these (FR-05). */
+  /**
+   * {@code requirementIds} are the applicable requirements; the Reviewer may report only on these
+   * (FR-05). {@code graphTools} adds the named graph queries as tools (configs 2 and 3).
+   */
   public record ProposeFindings(
       Packet packet, Set<String> requirementIds, Map<String, ExtractedDocument> extracted, List<Finding> ruleFindings,
-      List<ScoredPassage> passages, Budget budget, Usage usedSoFar, ActorRef<StatusReply<Proposals>> replyTo)
+      List<ScoredPassage> passages, boolean graphTools, Budget budget, Usage usedSoFar,
+      ActorRef<StatusReply<Proposals>> replyTo)
       implements Command {
+    /** Without graph tools. */
+    public ProposeFindings(
+        Packet packet, Set<String> requirementIds, Map<String, ExtractedDocument> extracted, List<Finding> ruleFindings,
+        List<ScoredPassage> passages, Budget budget, Usage usedSoFar, ActorRef<StatusReply<Proposals>> replyTo) {
+      this(packet, requirementIds, extracted, ruleFindings, passages, false, budget, usedSoFar, replyTo);
+    }
+
     public ProposeFindings {
       if (requirementIds.isEmpty()) {
         throw new IllegalArgumentException("no applicable requirements: skip the proposal step instead");
@@ -75,9 +87,24 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
     }
   }
 
+  /**
+   * Config 1 (SPEC section 9): one tool loop over the packet text and the requirement list, with
+   * submit_findings as the only tool and every finding type allowed. No rules, retrieval or graph.
+   */
+  public record Baseline(Packet packet, Set<String> requirementIds, Budget budget, Usage usedSoFar,
+      ActorRef<StatusReply<Proposals>> replyTo) implements Command {
+    public Baseline {
+      if (requirementIds.isEmpty()) {
+        throw new IllegalArgumentException("no applicable requirements: skip the baseline step instead");
+      }
+      requirementIds = Set.copyOf(requirementIds);
+    }
+  }
+
   private record LlmAnswered(LlmResponse response, Throwable error, long latencyMs) implements Command {}
 
-  private record SearchAnswered(String toolUseId, String query, RetrieverActor.Passages result, Throwable error)
+  /** A search or graph tool call answered by the Retriever: {@code content} is the tool result text. */
+  private record AskAnswered(String toolUseId, String tool, Map<String, Object> logged, String content, Throwable error)
       implements Command {}
 
   public record Extraction(Map<String, ExtractedDocument> documents, Usage usage) {
@@ -130,8 +157,9 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
     return newReceiveBuilder()
         .onMessage(ExtractFields.class, this::onExtract)
         .onMessage(ProposeFindings.class, this::onPropose)
+        .onMessage(Baseline.class, this::onBaseline)
         .onMessage(LlmAnswered.class, this::onLlmAnswered)
-        .onMessage(SearchAnswered.class, this::onSearchAnswered)
+        .onMessage(AskAnswered.class, this::onAskAnswered)
         .build();
   }
 
@@ -156,14 +184,34 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
       return this;
     }
     var docIds = m.packet().documentIds();
-    loop = new Loop(Purpose.REVIEWER_PROPOSE, ReviewerPrompts.PROPOSE_SYSTEM,
-        List.of(ReviewerTools.search(), ReviewerTools.submit(plugin, docIds, m.requirementIds())), m.budget(),
-        m.usedSoFar(), m.packet(),
+    List<ToolDef> tools = new ArrayList<>();
+    tools.add(ReviewerTools.search());
+    if (m.graphTools()) {
+      tools.addAll(ReviewerTools.graphTools(plugin, m.requirementIds()));
+    }
+    tools.add(ReviewerTools.submit(plugin, docIds, m.requirementIds()));
+    String system = m.graphTools() ? ReviewerPrompts.PROPOSE_SYSTEM + "\n" + ReviewerPrompts.GRAPH_TOOLS_NOTE
+        : ReviewerPrompts.PROPOSE_SYSTEM;
+    loop = new Loop(Purpose.REVIEWER_PROPOSE, system, tools, m.budget(), m.usedSoFar(), m.packet(),
         result -> m.replyTo().tell(StatusReply.success(new Proposals(result.findings, result.usage))),
         err -> m.replyTo().tell(StatusReply.error(err)));
     loop.messages.add(LlmMessage.User.text(
         ReviewerPrompts.proposeUser(plugin, m.packet(), m.requirementIds(), m.extracted(), m.ruleFindings(),
             m.passages())));
+    callModel();
+    return this;
+  }
+
+  private Behavior<Command> onBaseline(Baseline m) {
+    if (busy(m.replyTo())) {
+      return this;
+    }
+    loop = new Loop(Purpose.BASELINE, ReviewerPrompts.BASELINE_SYSTEM,
+        List.of(ReviewerTools.submit(plugin, m.packet().documentIds(), m.requirementIds(), ReviewerTools.BASELINE_TYPES)),
+        m.budget(), m.usedSoFar(), m.packet(),
+        result -> m.replyTo().tell(StatusReply.success(new Proposals(result.findings, result.usage))),
+        err -> m.replyTo().tell(StatusReply.error(err)));
+    loop.messages.add(LlmMessage.User.text(ReviewerPrompts.baselineUser(plugin, m.packet(), m.requirementIds())));
     callModel();
     return this;
   }
@@ -232,7 +280,7 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
     for (ContentBlock.ToolUse use : uses) {
       handleTool(use);
     }
-    if (loop.pendingSearches == 0) {
+    if (loop.pendingAsks == 0) {
       continueLoop(uses.isEmpty());
     }
     return this;
@@ -278,10 +326,27 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
       case ReviewerTools.SEARCH -> {
         String query = use.input().get("query").asText();
         int k = use.input().get("k").asInt();
-        loop.pendingSearches++;
+        loop.pendingAsks++;
         getContext().askWithStatus(RetrieverActor.Passages.class, retriever, settings.retrieverTimeout(),
             replyTo -> new RetrieverActor.Search(query, k, replyTo),
-            (res, err) -> new SearchAnswered(use.id(), query, res, err));
+            (res, err) -> new AskAnswered(use.id(), ReviewerTools.SEARCH, Map.of("query", query),
+                res == null ? null : searchResult(res), err));
+      }
+      case ReviewerTools.MISSING_DOCUMENTS, ReviewerTools.REQUIREMENTS_FOR, ReviewerTools.CITATIONS_FOR -> {
+        NamedQuery q = ReviewerTools.GRAPH_TOOLS.get(use.name());
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("pluginId", plugin.id());
+        if (q.params().contains("packetId")) {
+          params.put("packetId", loop.packet.packetId());
+        }
+        if (q.params().contains("requirementId")) {
+          params.put("requirementId", use.input().get("requirementId").asText());
+        }
+        loop.pendingAsks++;
+        getContext().askWithStatus(RetrieverActor.GraphRows.class, retriever, settings.retrieverTimeout(),
+            replyTo -> new RetrieverActor.GraphQuery(q, params, replyTo),
+            (res, err) -> new AskAnswered(use.id(), use.name(), Map.of("query", q.name()),
+                res == null ? null : toJson(res.rows().stream().map(r -> r.values()).toList()), err));
       }
       default -> toolError(use, "unknown tool " + use.name());
     }
@@ -294,32 +359,58 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
         return List.of("document " + docId + " was already recorded");
       }
     }
-    if (use.name().equals(ReviewerTools.SUBMIT) && loop.submitted) {
-      return List.of("findings were already submitted");
+    if (use.name().equals(ReviewerTools.SUBMIT)) {
+      if (loop.submitted) {
+        return List.of("findings were already submitted");
+      }
+      List<String> problems = new ArrayList<>();
+      int i = 0;
+      for (JsonNode f : use.input().get("findings")) {
+        for (JsonNode c : f.get("citations")) {
+          if (plugin.corpus().passage(c.asText()).isEmpty()) {
+            problems.add("findings[" + i + "]: citation " + c.asText() + " is not a chunkId of this corpus");
+          }
+        }
+        if (!f.get("type").asText().equals(FindingType.MISSING.name()) && f.get("evidence").isEmpty()) {
+          problems.add("findings[" + i + "]: a " + f.get("type").asText() + " finding needs at least one evidence quote");
+        }
+        i++;
+      }
+      return problems;
     }
     return List.of();
   }
 
-  private Behavior<Command> onSearchAnswered(SearchAnswered m) {
+  /**
+   * A search or graph answer. A failed or timed-out ask becomes an error tool result, so the model can
+   * go on without it; it does not fail the step.
+   */
+  private Behavior<Command> onAskAnswered(AskAnswered m) {
     if (loop == null) {
       return this;
     }
-    loop.pendingSearches--;
+    loop.pendingAsks--;
+    Map<String, Object> logged = new LinkedHashMap<>(m.logged());
+    logged.put("tool", m.tool());
     if (m.error() != null) {
-      loop.pendingResults.add(new ToolResult(m.toolUseId(), "search failed: " + m.error().getMessage(), true));
-      trajectory.log(EventType.TOOL_CALL, Map.of("tool", ReviewerTools.SEARCH, "query", m.query(), "isError", true));
+      loop.pendingResults.add(new ToolResult(m.toolUseId(), m.tool() + " failed: " + m.error().getMessage(), true));
+      logged.put("isError", true);
+      logged.put("cause", String.valueOf(m.error()));
     } else {
-      var hits = m.result().hits().stream().map(h -> Map.of(
-          "chunkId", h.passage().chunkId(), "section", h.passage().section(), "text", h.passage().text())).toList();
-      loop.pendingResults.add(new ToolResult(m.toolUseId(), toJson(hits), false));
-      trajectory.log(EventType.TOOL_CALL, Map.of(
-          "tool", ReviewerTools.SEARCH, "query", m.query(), "isError", false,
-          "chunkIds", hits.stream().map(h -> h.get("chunkId")).toList()));
+      loop.pendingResults.add(new ToolResult(m.toolUseId(), m.content(), false));
+      logged.put("isError", false);
+      logged.put("result", m.content());
     }
-    if (loop.pendingSearches == 0) {
+    trajectory.log(EventType.TOOL_CALL, logged);
+    if (loop.pendingAsks == 0) {
       continueLoop(false);
     }
     return this;
+  }
+
+  private static String searchResult(RetrieverActor.Passages res) {
+    return toJson(res.hits().stream().map(h -> Map.of(
+        "chunkId", h.passage().chunkId(), "section", h.passage().section(), "text", h.passage().text())).toList());
   }
 
   /** After a turn: finish, retry once with a correction, fail, or call the model again. */
@@ -387,16 +478,22 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
     List<Finding> out = new ArrayList<>();
     for (JsonNode f : in.get("findings")) {
       String reqId = f.get("requirementId").asText();
+      FindingType type = FindingType.valueOf(f.get("type").asText());
       List<Evidence> evidence = new ArrayList<>();
-      for (JsonNode e : f.get("evidence")) {
-        evidence.add(Evidence.quote(e.get("documentId").asText(), e.get("page").asInt(), e.get("quote").asText()));
+      if (type == FindingType.MISSING) {
+        // SPEC section 2: a MISSING finding's evidence is the packet's document list.
+        evidence.add(Evidence.absence(loop.packet.documentIds()));
+      } else {
+        for (JsonNode e : f.get("evidence")) {
+          evidence.add(Evidence.quote(e.get("documentId").asText(), e.get("page").asInt(), e.get("quote").asText()));
+        }
       }
       List<Citation> citations = new ArrayList<>();
       for (JsonNode c : f.get("citations")) {
         var p = plugin.corpus().passage(c.asText()).orElseThrow();
         citations.add(new Citation("llm:" + reqId, p.chunkId(), p.section()));
       }
-      out.add(new Finding("llm#" + (out.size() + 1), reqId, null, FindingType.valueOf(f.get("type").asText()),
+      out.add(new Finding("llm#" + (out.size() + 1), reqId, null, type,
           Origin.LLM, f.get("description").asText(), evidence, citations, FindingStatus.PROPOSED, null));
     }
     return out;
@@ -429,7 +526,8 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
     final Map<String, ExtractedDocument> extracted = new LinkedHashMap<>();
     final List<Finding> findings = new ArrayList<>();
     Usage usage = Usage.NONE;
-    int pendingSearches;
+    /** Search and graph asks still out for the current turn. */
+    int pendingAsks;
     boolean submitted;
     boolean correctionUsed;
     boolean invalidThisTurn;
@@ -449,7 +547,7 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
     boolean isComplete() {
       return switch (purpose) {
         case REVIEWER_EXTRACT -> extracted.keySet().containsAll(packet.documentIds());
-        case REVIEWER_PROPOSE -> submitted;
+        case REVIEWER_PROPOSE, BASELINE -> submitted;
         default -> false;
       };
     }

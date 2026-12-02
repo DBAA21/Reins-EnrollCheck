@@ -1,0 +1,20 @@
+# Local Neo4j for EnrollCheck (SPEC section 10). Start with: set -a; source .env; set +a; docker compose up -d
+# The image matches the Testcontainers integration tests (parent POM property neo4j.image).
+# NEO4J_PASSWORD comes from the git-ignored .env; it is never written here.
+services:
+  neo4j:
+    image: neo4j:5.26.32-community
+    ports:
+      - "7474:7474"   # browser
+      - "7687:7687"   # bolt
+    environment:
+      NEO4J_AUTH: "${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:?set NEO4J_PASSWORD in .env}"
+    volumes:
+      - neo4j-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:7474 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+volumes:
+  neo4j-data:

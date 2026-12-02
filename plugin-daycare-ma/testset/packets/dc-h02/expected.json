@@ -1,0 +1,11 @@
+{
+  "packetId": "dc-h02",
+  "source": "hand-written",
+  "note": "The physical exam statement names the child by a nickname ('Parks Sample') instead of the legal name on the other records. The records disagree on the child's name (DC-05).",
+  "issues": [
+    {
+      "requirementId": "DC-05",
+      "type": "INCONSISTENT"
+    }
+  ]
+}

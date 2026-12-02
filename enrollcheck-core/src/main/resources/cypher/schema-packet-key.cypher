@@ -1,0 +1,2 @@
+CREATE CONSTRAINT packet_key IF NOT EXISTS
+FOR (p:Packet) REQUIRE p.key IS UNIQUE

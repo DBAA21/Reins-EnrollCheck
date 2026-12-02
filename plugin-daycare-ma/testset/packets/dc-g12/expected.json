@@ -1,0 +1,9 @@
+{
+  "packetId" : "dc-g12",
+  "source" : "generated",
+  "defects" : [ "drop-agreement" ],
+  "issues" : [ {
+    "requirementId" : "DC-04",
+    "type" : "MISSING"
+  } ]
+}

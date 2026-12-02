@@ -27,6 +27,7 @@ import org.enrollcheck.core.model.Finding;
 import org.enrollcheck.core.model.FindingStatus;
 import org.enrollcheck.core.model.FindingType;
 import org.enrollcheck.core.model.Packet;
+import org.enrollcheck.core.model.ReviewConfig;
 import org.enrollcheck.core.model.ReviewReport;
 import org.enrollcheck.core.model.SessionStatus;
 import org.enrollcheck.core.model.Usage;
@@ -41,8 +42,14 @@ import org.enrollcheck.core.spi.Requirement;
 import org.enrollcheck.core.config.EnrollCheckSettings;
 
 /**
- * Reviews one packet, then stops itself (FR-06). Each phase is its own Behavior:
- * retrieving, extracting, (rules run in code), proposing, judging, approving, reporting.
+ * Reviews one packet, then stops itself (FR-06). Each phase is its own Behavior, and the
+ * {@link ReviewConfig} picks the path (SPEC section 9):
+ *
+ * <ul>
+ *   <li>LLM_ONLY: baseline, reporting.
+ *   <li>GROUNDED: loading graph, retrieving, extracting, (rules run in code), proposing, reporting.
+ *   <li>FULL: as GROUNDED, then judging and approving before reporting.
+ * </ul>
  *
  * <p>Every ask has a timeout. A failed or timed-out step logs ERROR and ends the session with a
  * FAILED partial report, never a hang (FR-23); a cap hit ends it with BUDGET_EXCEEDED (NFR-06).
@@ -52,6 +59,8 @@ import org.enrollcheck.core.config.EnrollCheckSettings;
 public final class SessionActor {
 
   public sealed interface Command {}
+
+  private record GraphLoaded() implements Command {}
 
   private record Retrieved(RetrieverActor.Passages passages) implements Command {}
 
@@ -77,14 +86,21 @@ public final class SessionActor {
   public static Behavior<Command> create(
       String sessionId, Packet packet, EnrollCheckPlugin plugin, SessionDeps deps,
       ActorRef<ApprovalActor.Command> approvals, ActorRef<Finished> replyTo) {
+    return create(sessionId, packet, ReviewConfig.FULL, plugin, deps, approvals, replyTo);
+  }
+
+  public static Behavior<Command> create(
+      String sessionId, Packet packet, ReviewConfig config, EnrollCheckPlugin plugin, SessionDeps deps,
+      ActorRef<ApprovalActor.Command> approvals, ActorRef<Finished> replyTo) {
     return Behaviors.setup(ctx -> Behaviors.withTimers(timers ->
-        new SessionActor(ctx, timers, sessionId, packet, plugin, deps, approvals, replyTo).start()));
+        new SessionActor(ctx, timers, sessionId, packet, config, plugin, deps, approvals, replyTo).start()));
   }
 
   private final ActorContext<Command> ctx;
   private final TimerScheduler<Command> timers;
   private final String sessionId;
   private final Packet packet;
+  private final ReviewConfig config;
   private final EnrollCheckPlugin plugin;
   private final SessionDeps deps;
   private final EnrollCheckSettings settings;
@@ -103,13 +119,14 @@ public final class SessionActor {
   private final Set<String> applicable;
 
   private SessionActor(
-      ActorContext<Command> ctx, TimerScheduler<Command> timers, String sessionId, Packet packet,
+      ActorContext<Command> ctx, TimerScheduler<Command> timers, String sessionId, Packet packet, ReviewConfig config,
       EnrollCheckPlugin plugin, SessionDeps deps, ActorRef<ApprovalActor.Command> approvals,
       ActorRef<Finished> replyTo) {
     this.ctx = ctx;
     this.timers = timers;
     this.sessionId = sessionId;
     this.packet = packet;
+    this.config = config;
     this.plugin = plugin;
     this.deps = deps;
     this.settings = deps.settings();
@@ -171,13 +188,56 @@ public final class SessionActor {
   private Behavior<Command> start() {
     trajectory.log(EventType.SESSION_STARTED, Map.of(
         "packetId", packet.packetId(), "pluginId", plugin.id(), "asOfDate", packet.asOfDate().toString(),
-        "model", deps.llm().model(), "effort", settings.effort(), "caps", settings.caps(),
+        "config", config.name(), "model", deps.llm().model(), "effort", settings.effort(), "caps", settings.caps(),
         "applicableRequirements", List.copyOf(applicable)));
     trajectory.log(EventType.PACKET_LOADED, Map.of("documents", packet.documents()));
-    ctx.askWithStatus(RetrieverActor.Passages.class, retriever, settings.retrieverTimeout(),
-        r -> new RetrieverActor.Retrieve(applicable, r),
-        (res, err) -> err != null ? new StepFailed("retrieval", err) : new Retrieved(res));
-    return retrieving(State.initial());
+    if (config == ReviewConfig.LLM_ONLY) {
+      return startBaseline(State.initial());
+    }
+    ctx.askWithStatus(akka.Done.class, retriever, settings.retrieverTimeout(),
+        r -> new RetrieverActor.LoadPacket(packet, applicable, r),
+        (res, err) -> err != null ? new StepFailed("graph load", err) : new GraphLoaded());
+    return loadingGraph(State.initial());
+  }
+
+  // ---- config 1: the model alone ------------------------------------------------------------
+
+  private Behavior<Command> startBaseline(State s) {
+    if (applicable.isEmpty()) {
+      ctx.getSelf().tell(new Proposed(new ReviewerActor.Proposals(List.of(), Usage.NONE)));
+    } else {
+      ctx.askWithStatus(ReviewerActor.Proposals.class, reviewer, settings.reviewerTimeout(),
+          r -> new ReviewerActor.Baseline(packet, applicable, settings.caps(), s.usage(), r),
+          (res, err) -> err != null ? new StepFailed("baseline", err) : new Proposed(res));
+    }
+    return Behaviors.receive(Command.class)
+        .onMessage(Proposed.class, m -> unverified(s, m))
+        .onMessage(StepFailed.class, m -> failed(s, m))
+        .build();
+  }
+
+  /** Configs 1 and 2 end here: findings stay PROPOSED, and with nothing VERIFIED no action is built. */
+  private Behavior<Command> unverified(State s, Proposed m) {
+    List<Finding> all = new ArrayList<>(s.findings());
+    all.addAll(m.proposals().findings());
+    for (Finding f : all) {
+      trajectory.log(EventType.FINDING_PROPOSED, Map.of("finding", f));
+    }
+    return reporting(s.plusUsage(m.proposals().usage()).withFindings(all), SessionStatus.COMPLETED, null);
+  }
+
+  // ---- configs 2 and 3 ------------------------------------------------------------------------
+
+  private Behavior<Command> loadingGraph(State s) {
+    return Behaviors.receive(Command.class)
+        .onMessage(GraphLoaded.class, m -> {
+          ctx.askWithStatus(RetrieverActor.Passages.class, retriever, settings.retrieverTimeout(),
+              r -> new RetrieverActor.Retrieve(applicable, r),
+              (res, err) -> err != null ? new StepFailed("retrieval", err) : new Retrieved(res));
+          return retrieving(s);
+        })
+        .onMessage(StepFailed.class, m -> failed(s, m))
+        .build();
   }
 
   private Behavior<Command> retrieving(State s) {
@@ -210,7 +270,7 @@ public final class SessionActor {
           } else {
             ctx.askWithStatus(ReviewerActor.Proposals.class, reviewer, settings.reviewerTimeout(),
                 r -> new ReviewerActor.ProposeFindings(packet, applicable, withRules.extracted(), ruleFindings,
-                    withRules.passages(), settings.caps(), withRules.usage(), r),
+                    withRules.passages(), true, settings.caps(), withRules.usage(), r),
                 (res, err) -> err != null ? new StepFailed("proposal", err) : new Proposed(res));
           }
           return proposing(withRules);
@@ -222,9 +282,15 @@ public final class SessionActor {
   private List<Finding> runRules(State s) {
     List<Finding> out = new ArrayList<>();
     for (RuleResult r : new RuleEngine(plugin).run(new PacketFacts(packet, s.extracted()))) {
-      trajectory.as("rules").log(EventType.RULE_RESULT, Map.of(
-          "ruleId", r.ruleId(), "requirementId", r.requirementId(), "outcome", r.outcome().name(),
-          "findingIds", r.findings().stream().map(Finding::findingId).toList()));
+      Map<String, Object> payload = new LinkedHashMap<>();
+      payload.put("ruleId", r.ruleId());
+      payload.put("requirementId", r.requirementId());
+      payload.put("outcome", r.outcome().name());
+      payload.put("findingIds", r.findings().stream().map(Finding::findingId).toList());
+      if (!r.notes().isEmpty()) {
+        payload.put("notes", r.notes());
+      }
+      trajectory.as("rules").log(EventType.RULE_RESULT, payload);
       out.addAll(r.findings());
     }
     return out;
@@ -232,6 +298,7 @@ public final class SessionActor {
 
   private Behavior<Command> proposing(State s) {
     return Behaviors.receive(Command.class)
+        .onMessage(Proposed.class, m -> !config.verifies(), m -> unverified(s, m))
         .onMessage(Proposed.class, m -> {
           List<Finding> all = new ArrayList<>(s.findings());
           all.addAll(m.proposals().findings());

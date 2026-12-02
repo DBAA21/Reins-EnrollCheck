@@ -14,14 +14,18 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 import org.enrollcheck.core.config.EnrollCheckSettings;
+import org.enrollcheck.core.knowledge.GraphRow;
 import org.enrollcheck.core.knowledge.KnowledgeStore;
+import org.enrollcheck.core.knowledge.NamedQuery;
+import org.enrollcheck.core.model.Packet;
 import org.enrollcheck.core.knowledge.ScoredPassage;
 import org.enrollcheck.core.model.EventType;
 
 /**
- * Retrieves regulation passages for one session (FR-08). Store calls run on the blocking dispatcher
- * and come back through pipeToSelf, so this actor never blocks (NFR-05). Every retrieval logs its
- * query, chunk IDs and scores.
+ * Retrieves regulation passages and graph facts for one session (FR-08). Store calls run on the
+ * blocking dispatcher and come back through pipeToSelf, so this actor never blocks (NFR-05). Every
+ * retrieval logs its query, chunk IDs and scores; every graph call logs its query name, parameters
+ * and row count.
  */
 public final class RetrieverActor {
 
@@ -36,6 +40,33 @@ public final class RetrieverActor {
 
   /** Top-k passages for free text. */
   public record Search(String query, int k, ActorRef<StatusReply<Passages>> replyTo) implements Command {}
+
+  /** Writes the packet and its SUBJECT_TO edges to the graph (KR-06). */
+  public record LoadPacket(Packet packet, Set<String> applicable, ActorRef<StatusReply<akka.Done>> replyTo)
+      implements Command {
+    public LoadPacket {
+      applicable = Set.copyOf(applicable);
+    }
+  }
+
+  /** One tool-visible named query (KR-07); every parameter is filled in by code. */
+  public record GraphQuery(NamedQuery query, Map<String, Object> params, ActorRef<StatusReply<GraphRows>> replyTo)
+      implements Command {
+    public GraphQuery {
+      params = Map.copyOf(params);
+    }
+  }
+
+  public record GraphRows(List<GraphRow> rows) {
+    public GraphRows {
+      rows = List.copyOf(rows);
+    }
+  }
+
+  private record Loaded(String packetId, Throwable error, ActorRef<StatusReply<akka.Done>> replyTo) implements Command {}
+
+  private record Queried(NamedQuery query, Map<String, Object> params, List<GraphRow> rows, Throwable error,
+      ActorRef<StatusReply<GraphRows>> replyTo) implements Command {}
 
   private record Answered(String query, List<ScoredPassage> hits, Throwable error, ActorRef<StatusReply<Passages>> replyTo)
       implements Command {
@@ -60,6 +91,40 @@ public final class RetrieverActor {
           .onMessage(Search.class, m -> run(ctx, blocking, m.query(),
               () -> store.search(pluginId, m.query(), m.k()), m.replyTo()))
           .onMessage(Answered.class, m -> answered(m, trajectory))
+          .onMessage(LoadPacket.class, m -> {
+            ctx.pipeToSelf(CompletableFuture.runAsync(() -> store.loadPacket(m.packet(), m.applicable()), blocking),
+                (ok, err) -> new Loaded(m.packet().packetId(), err, m.replyTo()));
+            return Behaviors.same();
+          })
+          .onMessage(Loaded.class, m -> {
+            if (m.error() != null) {
+              trajectory.log(EventType.ERROR, Map.of("step", "graph load", "packetId", m.packetId(),
+                  "cause", String.valueOf(cause(m.error()))));
+              m.replyTo().tell(StatusReply.error(cause(m.error())));
+            } else {
+              trajectory.log(EventType.GRAPH_LOADED, Map.of("query", NamedQuery.LOAD_PACKET.name(),
+                  "packetId", m.packetId()));
+              m.replyTo().tell(StatusReply.success(akka.Done.getInstance()));
+            }
+            return Behaviors.same();
+          })
+          .onMessage(GraphQuery.class, m -> {
+            ctx.pipeToSelf(CompletableFuture.supplyAsync(() -> store.query(m.query(), m.params()), blocking),
+                (rows, err) -> new Queried(m.query(), m.params(), rows, err, m.replyTo()));
+            return Behaviors.same();
+          })
+          .onMessage(Queried.class, m -> {
+            if (m.error() != null) {
+              trajectory.log(EventType.ERROR, Map.of("step", "graph query", "query", m.query().name(),
+                  "cause", String.valueOf(cause(m.error()))));
+              m.replyTo().tell(StatusReply.error(cause(m.error())));
+            } else {
+              trajectory.log(EventType.RETRIEVAL, Map.of("query", m.query().name(), "params", m.params(),
+                  "rows", m.rows().size()));
+              m.replyTo().tell(StatusReply.success(new GraphRows(m.rows())));
+            }
+            return Behaviors.same();
+          })
           .build();
     });
   }
@@ -85,6 +150,10 @@ public final class RetrieverActor {
         "scores", scores));
     m.replyTo().tell(StatusReply.success(new Passages(m.hits())));
     return Behaviors.same();
+  }
+
+  private static Throwable cause(Throwable t) {
+    return t instanceof java.util.concurrent.CompletionException && t.getCause() != null ? t.getCause() : t;
   }
 
   private RetrieverActor() {}

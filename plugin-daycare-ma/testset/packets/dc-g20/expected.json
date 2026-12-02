@@ -1,0 +1,10 @@
+{
+  "packetId" : "dc-g20",
+  "source" : "generated",
+  "defects" : [ "expire-immunization" ],
+  "issues" : [ {
+    "requirementId" : "DC-01",
+    "type" : "EXPIRED",
+    "documentId" : "d2"
+  } ]
+}

@@ -1,0 +1,25 @@
+{
+  "packetId" : "dc-g20",
+  "pluginId" : "daycare-ma",
+  "asOfDate" : "2026-09-01",
+  "applicant" : {
+    "programType" : "large-group"
+  },
+  "documents" : [ {
+    "documentId" : "d1",
+    "type" : "emergency-contacts",
+    "file" : "face_sheet.md"
+  }, {
+    "documentId" : "d2",
+    "type" : "immunization-record",
+    "file" : "immunization_record.md"
+  }, {
+    "documentId" : "d3",
+    "type" : "physical-exam",
+    "file" : "physical_exam.md"
+  }, {
+    "documentId" : "d4",
+    "type" : "enrollment-agreement",
+    "file" : "enrollment_agreement.md"
+  } ]
+}

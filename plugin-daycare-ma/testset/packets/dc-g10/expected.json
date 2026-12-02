@@ -1,0 +1,10 @@
+{
+  "packetId" : "dc-g10",
+  "source" : "generated",
+  "defects" : [ "unsign-immunization" ],
+  "issues" : [ {
+    "requirementId" : "DC-01",
+    "type" : "UNSIGNED",
+    "documentId" : "d2"
+  } ]
+}

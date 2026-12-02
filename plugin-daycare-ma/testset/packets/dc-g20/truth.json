@@ -1,0 +1,47 @@
+{
+  "d1" : {
+    "documentType" : "emergency-contacts",
+    "fields" : {
+      "childName" : "Hayden Ray Sample",
+      "childDateOfBirth" : "April 12, 2024",
+      "contact1Name" : "Chris Roe",
+      "contact1Phone" : "(555) 016-9934",
+      "contact1Address" : "12 Example Street, Springfield, MA",
+      "contact2Name" : "Bo Wells",
+      "contact2Phone" : "(555) 016-2442",
+      "contact2Address" : "3 Placeholder Court, Springfield, MA"
+    }
+  },
+  "d2" : {
+    "documentType" : "immunization-record",
+    "fields" : {
+      "childName" : "Hayden Ray Sample",
+      "childDateOfBirth" : "2024-04-12",
+      "providerName" : "Pat Example, MD",
+      "providerSignature" : "Pat Example",
+      "certificationDate" : "2024-12-26",
+      "doseDates" : "DTaP 2024-06-17, 2024-08-25; MMR 2025-04-15; Varicella 2025-04-15"
+    }
+  },
+  "d3" : {
+    "documentType" : "physical-exam",
+    "fields" : {
+      "childName" : "Hayden Ray Sample",
+      "childDateOfBirth" : "4/12/2024",
+      "examDate" : "December 31, 2025",
+      "practitionerName" : "Pat Example, MD",
+      "practitionerSignature" : "Pat Example",
+      "statementDate" : "2026-08-24"
+    }
+  },
+  "d4" : {
+    "documentType" : "enrollment-agreement",
+    "fields" : {
+      "childName" : "Hayden Ray Sample",
+      "childDateOfBirth" : "April 12, 2024",
+      "parentName" : "Sam Sample",
+      "parentSignature" : "Sam Sample",
+      "signatureDate" : "2026-08-25"
+    }
+  }
+}

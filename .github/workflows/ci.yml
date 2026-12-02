@@ -1,5 +1,7 @@
-# CI: build and unit tests on every push and pull request. No secrets are used or needed (NFR-09):
-# unit tests run on the fake LLM, and every dependency resolves from Maven Central.
+# CI: build, unit tests and integration tests on every push and pull request. No secrets are used or
+# needed (NFR-09): unit tests run on the fake LLM, integration tests start Neo4j with Testcontainers on
+# the runner's Docker, the Claude integration test skips without ANTHROPIC_API_KEY, and every
+# dependency resolves from Maven Central.
 name: ci
 
 on:
@@ -29,8 +31,37 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-          cache: maven
+
+      # restore-keys reuses an older repository when a POM changes, so a new dependency does not mean
+      # downloading everything again (Maven Central answers bursts with 429 Too Many Requests).
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: m2-${{ hashFiles('**/pom.xml') }}
+          restore-keys: m2-
 
       # Unit tests, including the ArchUnit boundary checks and the domain deny-list (NFR-10).
       - name: Build and test
         run: mvn -B -q test
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: m2-${{ hashFiles('**/pom.xml') }}
+          restore-keys: m2-
+
+      # @Tag("integration") tests: Neo4j via Testcontainers (KR-01..07). ANTHROPIC_API_KEY is not set,
+      # so AnthropicLlmClientIT is skipped and nothing calls the Claude API.
+      - name: Integration tests
+        run: mvn -B -q verify -Pintegration

@@ -1,0 +1,13 @@
+{
+  "packetId" : "dc-g06",
+  "source" : "generated",
+  "defects" : [ "unsign-exam", "drop-immunization" ],
+  "issues" : [ {
+    "requirementId" : "DC-02",
+    "type" : "UNSIGNED",
+    "documentId" : "d3"
+  }, {
+    "requirementId" : "DC-01",
+    "type" : "MISSING"
+  } ]
+}

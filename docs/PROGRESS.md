@@ -18,6 +18,115 @@ Milestones are defined in docs/SPEC.md section 11.
 - Next:
 -->
 
+### 2026-12-02 — M2-5 eval harness, concurrency limit, summary.md (sub-slice 5 of 5)
+- Done:
+  - FR-07: `ReviewSupervisor` runs at most `enrollcheck.sessions.max-concurrent` (default 4) sessions; validated packets beyond that wait in order.
+  - `enrollcheck eval <testset> --configs 1,2[,3] --llm truth|fake|claude [--store memory|neo4j] [--concurrency N]`. Every approval is auto-rejected (FR-24). It writes `results.csv` (one row per packet and config), `summary.md` and `run.json` to `eval/results/<run id>/`; reports and trajectories go to the git-ignored `predictions/`.
+  - App `eval/`:
+    - `TestSet` (packets, labels, dev/test split);
+    - `Matcher` (requirementId + type, + documentId when labeled; each label and each finding at most once; pinned labels first);
+    - `SupportChecker` (citations resolve to the plugin's rules and corpus; quotes on their page; blank-field pointers name a packet document);
+    - `SummaryWriter` (headline on the test split, per-type table, dev split, mean and max time, tokens, cost, model, config hash for NFR-07);
+    - `TruthLlmClient` (perfect extraction from truth.json, no findings).
+  - Spend guard: `--llm claude` needs `--allow-spend`, refuses at the total cap, and stops before the run cap (unconfirmed caps $15 / $60, DECISIONS).
+- Evidence:
+  - `mvn -q test`, exit 0 (counts in the commit message), including:
+    - `SupervisorConcurrencyTest`: 6 packets at a limit of 2; at most 2 in flight, all 6 completed;
+    - `EvalCommandTest`: a truth run writes both files with the expected rows; claude without `--allow-spend`, or with a full ledger, exits 2; a priced fake stops after 3 packets at a $2.50 cap and records $1.80.
+  - `java -jar enrollcheck-app/target/enrollcheck.jar eval plugin-daycare-ma/testset --configs 1,2 --llm truth`, exit 0. Committed: `eval/results/daycare-ma-truth-20261202-050859/`. Test split, 20 packets:
+    - config 2: precision 0.94, recall 0.89, unsupported rate 0.00. The misses are the hard cases h03 (wrong declared type: a false DC-02 MISSING and a missed DC-04) and h04 (a contradiction only reading catches);
+    - config 1: reports nothing (the truth client proposes no findings).
+  - Same with `--llm fake`, exit 0: `eval/results/daycare-ma-fake-20261202-050900/`. Config 2 precision 0.80, recall 0.22: only presence checks fire without extraction.
+  - Same truth run with `--store neo4j` on a throwaway Neo4j after `ingest daycare-ma`: identical metrics. 25 packets loaded into the graph (25 GRAPH_LOADED events); regulation chunks still 969 after the run (KR-05).
+- Left / known issues:
+  - The M2 criterion "configs 1 and 2 run on the full daycare test set and summary.md is produced" is met with the offline clients. The real Claude run waits for the owner's budget approval, so M2 stays unchecked and untagged.
+  - Config 1's real-model numbers exist only after that run.
+- Next: spec review of the M2 diff, PR `m2-daycare` → main; then the owner decides on the real eval budget.
+
+### 2026-12-02 — M2-4 seeded test-set generator and 25 labeled daycare packets (sub-slice 4 of 5)
+- Done:
+  - `enrollcheck-app` `testset/TestSetGenerator` (domain-free) and the CLI `enrollcheck generate <generator.yaml> --out <dir> [--seed]`.
+    - The YAML declares: value pools; dates relative to the asOfDate or to another value; document templates with `{{value}}`, `{{value|long}}` and `{{value|us}}`; the true fields per document; and defect ops (`dropDocument`, `setDate`, `blank`, `misspell`), each with the labels it causes.
+    - Seeded and byte-reproducible. It writes `manifest.json`, the documents, `expected.json` and `truth.json` (true field values, verbatim from the page, outside the manifest).
+  - `plugin-daycare-ma/testset/`: `generator.yaml` + 4 templates, 20 generated packets (`dc-g01`..`dc-g20`, seed 7374), 5 hand-written hard cases (`dc-h01`..`dc-h05`, built by `make_hand_cases.py`), `split.json` (5 dev / 20 test) and a README.
+    - Hard cases: one date of birth in four formats (clean); a nickname on the exam form; an exam declared as the enrollment agreement while the agreement is missing; an exam text that describes an 8-year-old for a 3-year-old; dates exactly at and one day past the 12-month window.
+  - Balance (D2): 6 of 25 packets clean (4 of 20 in test). MISSING, EXPIRED, UNSIGNED and INCONSISTENT each appear in at least 3 packets overall and in the test split. LATE has no daycare requirement; it comes with onboarding-ma.
+- Evidence:
+  - `mvn -q test`, exit 0: 191 tests (core 137, plugin-stub 5, plugin-daycare-ma 29, app 20), 0 failures.
+  - `GeneratorDeterminismTest`: the same seed is byte-identical, the committed `dc-g*` packets equal a fresh run, and another seed differs.
+  - `TestSetTest`: all 25 manifests load; labels name real requirements, types and documents; truth values are verbatim on their pages. With perfect extraction (truth.json), the rules find exactly the labeled issues of all 20 generated packets. The hard cases behave as documented: h01 clean, h02 caught, h03 reports DC-02 MISSING and misses DC-04 (declared type trusted), h04 missed (only reading catches it), h05 DC-01 EXPIRED.
+- Left / known issues: the generator varies names, dates, contacts and providers, but every packet has the same four document layouts.
+- Next: M2-5, the eval harness, the concurrency limit and summary.md.
+
+### 2026-12-01 — M2-3 review configs, graph tools, Reviewer (sub-slice 3 of 5)
+- Done:
+  - `ReviewConfig { LLM_ONLY, GROUNDED, FULL }` (SPEC section 9), carried by `SubmitPacket` (FULL by default) and logged at SESSION_STARTED.
+  - SessionActor, one path per config:
+    - LLM_ONLY: one `baseline` phase;
+    - GROUNDED: `loadingGraph` → retrieving → extracting → rules → proposing, then reporting with findings left PROPOSED and no actions;
+    - FULL: as before (stub Judge until M3), now also loading the graph.
+  - RetrieverActor: `LoadPacket` (logged as the new event type GRAPH_LOADED; it is a write, not a retrieval) and `GraphQuery` (RETRIEVAL with query name, params and row count). A failed load fails the session before any LLM call.
+  - Reviewer:
+    - `Baseline` request: submit_findings only; all five types; MISSING evidence is the packet's document list, and every other type needs a quote;
+    - graph tools `missing_documents`, `requirements_for` and `citations_for` (requirementId limited to applicable requirements), with pluginId and packetId filled in by code (KR-07);
+    - a slow or failed graph ask is an error tool result and the loop goes on;
+    - citations are checked against the corpus in code instead of a schema enum (494 chunk ids would go into every request).
+  - CLI `review --config llm_only|grounded|full --store memory|neo4j`. With neo4j, a corpus that was never ingested exits 2 with "Run `enrollcheck ingest <plugin>` first".
+- Evidence:
+  - `mvn -q test`, exit 0: 181 tests (core 137, plugin-stub 5, plugin-daycare-ma 24, app 15), 0 failures. M1's `SessionPhasesTest` passes unchanged.
+  - `env -u ANTHROPIC_API_KEY mvn -q verify -Pintegration`, exit 0: `Neo4jKnowledgeStoreIT` 9/9, now including a whole GROUNDED review on Neo4j whose graph tools read real rows and which leaves the regulation chunk count unchanged (KR-05); `DaycareRetrievalIT` 4/4; Claude IT skipped.
+  - Throwaway Neo4j, CLI end to end: `review --store neo4j` before ingest exits 2 with the hint. After `ingest daycare-ma`, `review samples/daycare/missing-exam --llm fake --store neo4j --config grounded` exits 0 with one PROPOSED MISSING DC-02 cited to 606 CMR 7.04(7). The graph holds the packet's 3 documents and 5 SUBJECT_TO edges; the trajectory has GRAPH_LOADED, RETRIEVAL and 12 RULE_RESULT events, and no VERDICT or ACTION.
+- Left / known issues: the propose prompt does not yet show passage neighbors (KR-04 is available in the store and the IT).
+- Next: M2-4, the seeded test-set generator and 25 labeled daycare packets.
+
+### 2026-12-01 — M2-2 Neo4j knowledge layer and `ingest` (sub-slice 2 of 5)
+- Done:
+  - Core `knowledge/` (domain-free):
+    - `Embedder` + `MiniLmEmbedder` (local all-MiniLM-L6-v2, 384 dims);
+    - `Chunker` (KR-01: one chunk per passage; long passages split into overlapping windows with ids `<passageId>~n`);
+    - `NamedQuery`: every Cypher statement is a resource under `cypher/` with declared parameters, checked on every call (KR-07); only three read queries are tool-visible (missingDocuments, requirementsFor, citationsFor);
+    - `Neo4jGraph`, which runs named queries only; `Neo4jKnowledgeStore` (vector search filtered by plugin, passages for requirements, neighbors, packet load, tool queries); `CorpusIngestor` (idempotent MERGEs, stale chunks removed, NEXT within each source, ordered REQUIRES/CHECKED_BY/CITES); `Neo4jConnection` (env only).
+  - `KnowledgeStore` gained `neighbors`, `loadPacket` (KR-06) and `query`. `InMemoryKnowledgeStore` answers the same tool queries, checked row for row against Neo4j in the IT.
+  - CLI `enrollcheck ingest <pluginId>`; `docker-compose.yml` (Neo4j 5.26.32 community, password from `.env`).
+  - CI: a second job runs `mvn verify -Pintegration` (Testcontainers, no secrets); the Maven cache now restores across POM changes.
+- Evidence:
+  - `mvn -q test`, exit 0 (counts in the commit message).
+  - `env -u ANTHROPIC_API_KEY mvn -q verify -Pintegration`, exit 0:
+    - `Neo4jKnowledgeStoreIT` 8/8: KR-01 re-ingest is identical, KR-02 top-k with scores and split passages collapse, KR-03 plugin filter, KR-04 neighbors, KR-05 regulation count unchanged after packet load and reads, KR-06 missingDocuments and in-memory parity, packet reload replaces documents;
+    - `DaycareRetrievalIT` 4/4: the real corpus ingests 494 passages; a physical-exam question finds 606 CMR 7.04(7), a religious-exemption question finds 7.04(8), and a library-card query never returns the stub plugin's passages;
+    - `AnthropicLlmClientIT` skipped (no key, no spend).
+  - `java -jar enrollcheck-app/target/enrollcheck.jar ingest daycare-ma` against a throwaway Neo4j container, twice: "5 document types, 5 requirements, 12 rules, 494 passages in 969 chunks (embeddings: all-minilm-l6-v2)" in about 8 s, with the same counts both times. Each requirement's CITES edges point to its 606 CMR 7.04/7.08 sections.
+- Left / known issues:
+  - Re-ingest removes stale chunks but not stale requirements or rules; nothing renames them yet.
+  - The Retriever and Reviewer don't use the new store methods yet (M2-3).
+- Tried but didn't work: Cypher `collect` returned rule ids in a different order from the in-memory store; edges now carry an `order` and queries sort before collecting.
+- Next: M2-3, review configs, graph tools and the Reviewer.
+
+### 2026-12-01 — M2-1 corpus, standard checks, daycare-ma plugin (sub-slice 1 of 5)
+- Done:
+  - Housekeeping: `m1-done` pushed; branch `m2-daycare`; each sub-slice is committed and pushed right away.
+  - Corpus: seven EEC regulations as verbatim Markdown in `plugin-daycare-ma/src/main/resources/daycare-ma/corpus/` (494 passages). Tools in `tools/corpus/` (PDFBox extraction, converter, word-level audit, rebuild script). mass.gov blocked automated fetches, so the owner downloaded the PDFs.
+  - Core (domain-free):
+    - standard checks `signature`, `expiry`, `deadline` (days or business days, after an applicant attribute or a field) and `consistency`, plus `presence: { anyOf: [...] }`;
+    - per-kind parameter validation in `RequirementsLoader`, with YAML paths;
+    - `RuleOutcome.INDETERMINATE` with notes when a field was not extracted or a date is unreadable (logged in RULE_RESULT);
+    - `Evidence.field` for a blank field (report schema now has three evidence forms);
+    - `spi/DateValues`; `Corpus.merge`.
+  - `plugin-daycare-ma`: DC-01..05 per SPEC section 5 with D11 values from 606 CMR 7.04; rules `DC-01:immunization-content` (dose dates; exemption signer and signature) and `DC-03:contact-count`; reminder template; samples in `samples/daycare/`.
+  - `PresenceCheckTest.signatureIsNotImplementedYetAndProducesNoFinding` (M1 placeholder) replaced by `signatureIsIndeterminateWithoutExtraction` and `signatureFailsWithUnsignedWhenBlank`, with the owner's approval.
+- Evidence:
+  - `mvn -q test`, exit 0: 149 tests (core 110, plugin-stub 5, plugin-daycare-ma 24, app 10), 0 failures.
+  - Domain deny-list grep on `enrollcheck-core/src/main`: no matches (also `CoreBoundaryTest`).
+  - `tools/corpus/build-daycare.sh ~/Downloads <work>`: every file `added 0`, `unexplained 0`; the rebuilt corpus is byte-identical to the committed one.
+  - `java -jar enrollcheck-app/target/enrollcheck.jar review samples/daycare/missing-exam --llm fake --approver auto_reject`, exit 0: one MISSING DC-02 finding cited to "606 CMR 7.04(7) Children's Records"; checks needing fields the offline fake does not extract are INDETERMINATE with notes; the reminder is rejected by policy.
+- Left / known issues:
+  - Checks find documents by declared type; a type the Reviewer corrects is not used yet.
+  - Business days skip weekends only; holidays come with M4 (I-9 corpus).
+  - Owner questions: DC-03 address, DC-04 one-year consent validity (DECISIONS D11).
+- Tried but didn't work: a first converter pass dropped two lone "9" cells of the 7.10 ratio table as page numbers; numeric lines are now dropped only at page edges.
+- Found and fixed: `DC-03:contact-count` reported MISSING when the extraction recorded no contact fields at all (seen with the offline fake). It now reports only on contact fields it can see.
+- Next: M2-2, the Neo4j knowledge layer and `ingest`.
+
 ### 2026-12-01 — M1 core skeleton (done)
 - Done:
   - Maven multi-module build:
