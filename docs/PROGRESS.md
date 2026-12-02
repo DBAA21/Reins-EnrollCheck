@@ -18,6 +18,29 @@ Milestones are defined in docs/SPEC.md section 11.
 - Next:
 -->
 
+### 2026-12-01 — M2-2 Neo4j knowledge layer and `ingest` (sub-slice 2 of 5)
+- Done:
+  - Core `knowledge/` (domain-free):
+    - `Embedder` + `MiniLmEmbedder` (local all-MiniLM-L6-v2, 384 dims);
+    - `Chunker` (KR-01: one chunk per passage; long passages split into overlapping windows with ids `<passageId>~n`);
+    - `NamedQuery`: every Cypher statement is a resource under `cypher/` with declared parameters, checked on every call (KR-07); only three read queries are tool-visible (missingDocuments, requirementsFor, citationsFor);
+    - `Neo4jGraph`, which runs named queries only; `Neo4jKnowledgeStore` (vector search filtered by plugin, passages for requirements, neighbors, packet load, tool queries); `CorpusIngestor` (idempotent MERGEs, stale chunks removed, NEXT within each source, ordered REQUIRES/CHECKED_BY/CITES); `Neo4jConnection` (env only).
+  - `KnowledgeStore` gained `neighbors`, `loadPacket` (KR-06) and `query`. `InMemoryKnowledgeStore` answers the same tool queries, checked row for row against Neo4j in the IT.
+  - CLI `enrollcheck ingest <pluginId>`; `docker-compose.yml` (Neo4j 5.26.32 community, password from `.env`).
+  - CI: a second job runs `mvn verify -Pintegration` (Testcontainers, no secrets); the Maven cache now restores across POM changes.
+- Evidence:
+  - `mvn -q test`, exit 0 (counts in the commit message).
+  - `env -u ANTHROPIC_API_KEY mvn -q verify -Pintegration`, exit 0:
+    - `Neo4jKnowledgeStoreIT` 8/8: KR-01 re-ingest is identical, KR-02 top-k with scores and split passages collapse, KR-03 plugin filter, KR-04 neighbors, KR-05 regulation count unchanged after packet load and reads, KR-06 missingDocuments and in-memory parity, packet reload replaces documents;
+    - `DaycareRetrievalIT` 4/4: the real corpus ingests 494 passages; a physical-exam question finds 606 CMR 7.04(7), a religious-exemption question finds 7.04(8), and a library-card query never returns the stub plugin's passages;
+    - `AnthropicLlmClientIT` skipped (no key, no spend).
+  - `java -jar enrollcheck-app/target/enrollcheck.jar ingest daycare-ma` against a throwaway Neo4j container, twice: "5 document types, 5 requirements, 12 rules, 494 passages in 969 chunks (embeddings: all-minilm-l6-v2)" in about 8 s, with the same counts both times. Each requirement's CITES edges point to its 606 CMR 7.04/7.08 sections.
+- Left / known issues:
+  - Re-ingest removes stale chunks but not stale requirements or rules; nothing renames them yet.
+  - The Retriever and Reviewer don't use the new store methods yet (M2-3).
+- Tried but didn't work: Cypher `collect` returned rule ids in a different order from the in-memory store; edges now carry an `order` and queries sort before collecting.
+- Next: M2-3, review configs, graph tools and the Reviewer.
+
 ### 2026-12-01 — M2-1 corpus, standard checks, daycare-ma plugin (sub-slice 1 of 5)
 - Done:
   - Housekeeping: `m1-done` pushed; branch `m2-daycare`; each sub-slice is committed and pushed right away.

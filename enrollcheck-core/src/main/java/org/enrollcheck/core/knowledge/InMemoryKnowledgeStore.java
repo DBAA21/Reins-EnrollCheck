@@ -7,18 +7,24 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
+import org.enrollcheck.core.model.Packet;
+import org.enrollcheck.core.spi.DocumentTypeDef;
 import org.enrollcheck.core.spi.EnrollCheckPlugin;
 import org.enrollcheck.core.spi.Passage;
 import org.enrollcheck.core.spi.Requirement;
 
 /**
- * Keeps one plugin's corpus in memory. Search scores passages by the share of query terms they
- * contain. Used in M1 and in unit tests; the vector index replaces it in M2.
+ * Keeps one plugin's corpus and the loaded packets in memory, answering the same named queries as
+ * the Neo4j store. Search scores passages by the share of query terms they contain. Used without
+ * Neo4j (unit tests, {@code --store memory}).
  */
 public final class InMemoryKnowledgeStore implements KnowledgeStore {
 
   private final EnrollCheckPlugin plugin;
+  private final Map<String, Packet> packets = new ConcurrentHashMap<>();
+  private final Map<String, Set<String>> applicable = new ConcurrentHashMap<>();
 
   public InMemoryKnowledgeStore(EnrollCheckPlugin plugin) {
     this.plugin = plugin;
@@ -57,6 +63,105 @@ public final class InMemoryKnowledgeStore implements KnowledgeStore {
             .thenComparing(sp -> sp.passage().chunkId()))
         .limit(k)
         .toList();
+  }
+
+  @Override
+  public List<ScoredPassage> neighbors(String pluginId, String chunkId) {
+    if (!plugin.id().equals(pluginId)) {
+      return List.of();
+    }
+    List<Passage> all = plugin.corpus().passages();
+    for (int i = 0; i < all.size(); i++) {
+      if (!all.get(i).chunkId().equals(chunkId)) {
+        continue;
+      }
+      String source = PluginGraph.source(chunkId);
+      var out = new java.util.ArrayList<ScoredPassage>();
+      if (i > 0 && PluginGraph.source(all.get(i - 1).chunkId()).equals(source)) {
+        out.add(new ScoredPassage(all.get(i - 1), 0));
+      }
+      if (i + 1 < all.size() && PluginGraph.source(all.get(i + 1).chunkId()).equals(source)) {
+        out.add(new ScoredPassage(all.get(i + 1), 0));
+      }
+      return List.copyOf(out);
+    }
+    return List.of();
+  }
+
+  @Override
+  public void loadPacket(Packet packet, Set<String> applicableRequirementIds) {
+    if (packet.pluginId().equals(plugin.id())) {
+      packets.put(packet.packetId(), packet);
+      applicable.put(packet.packetId(), Set.copyOf(applicableRequirementIds));
+    }
+  }
+
+  @Override
+  public List<GraphRow> query(NamedQuery query, Map<String, Object> params) {
+    KnowledgeStore.checkToolQuery(query, params);
+    if (!plugin.id().equals(params.get("pluginId"))) {
+      return List.of();
+    }
+    return switch (query) {
+      case MISSING_DOCUMENTS -> missingDocuments((String) params.get("packetId"));
+      case REQUIREMENTS_FOR -> requirementsFor((String) params.get("packetId"));
+      case CITATIONS_FOR -> citationsFor((String) params.get("requirementId"));
+      default -> throw new IllegalArgumentException(query + " is not a tool query");
+    };
+  }
+
+  private List<Requirement> subjectTo(String packetId) {
+    Set<String> ids = applicable.getOrDefault(packetId, Set.of());
+    return plugin.requirements().requirements().stream().filter(r -> ids.contains(r.id()))
+        .sorted(Comparator.comparing(Requirement::id)).toList();
+  }
+
+  private List<GraphRow> missingDocuments(String packetId) {
+    Packet packet = packets.get(packetId);
+    if (packet == null) {
+      return List.of();
+    }
+    var out = new java.util.ArrayList<GraphRow>();
+    for (Requirement r : subjectTo(packetId)) {
+      List<String> types = PluginGraph.requiredTypes(r);
+      if (types.isEmpty() || types.stream().anyMatch(t -> !packet.documentsOfType(t).isEmpty())) {
+        continue;
+      }
+      Map<String, Object> row = new LinkedHashMap<>();
+      row.put("requirement", r.id());
+      row.put("documentTypes", types.stream()
+          .map(t -> plugin.requirements().documentType(t).map(DocumentTypeDef::label).orElse(t)).toList());
+      row.put("citations", sections(r));
+      out.add(new GraphRow(row));
+    }
+    return out;
+  }
+
+  private List<GraphRow> requirementsFor(String packetId) {
+    if (!packets.containsKey(packetId)) {
+      return List.of();
+    }
+    return subjectTo(packetId).stream().map(r -> {
+      Map<String, Object> row = new LinkedHashMap<>();
+      row.put("requirement", r.id());
+      row.put("description", r.description());
+      row.put("documentType", r.documentType());
+      row.put("checks", PluginGraph.checkKinds(r));
+      row.put("rules", PluginGraph.ruleIds(plugin, r));
+      return new GraphRow(row);
+    }).toList();
+  }
+
+  private List<GraphRow> citationsFor(String requirementId) {
+    return plugin.requirements().requirement(requirementId).stream()
+        .flatMap(r -> r.citations().stream().sorted())
+        .map(id -> plugin.corpus().passage(id).orElseThrow())
+        .map(p -> new GraphRow(Map.of("chunkId", p.chunkId(), "section", p.section(), "text", p.text())))
+        .toList();
+  }
+
+  private List<String> sections(Requirement r) {
+    return r.citations().stream().map(id -> plugin.corpus().passage(id).map(Passage::section).orElse(id)).toList();
   }
 
   private static double score(Set<String> terms, Passage p) {
