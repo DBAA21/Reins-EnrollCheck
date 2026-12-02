@@ -1,0 +1,104 @@
+package org.enrollcheck.app.eval;
+
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.stream.Collectors;
+import org.enrollcheck.core.model.FindingType;
+
+/**
+ * summary.md (SPEC section 9): the headline table on the test split, a per-type breakdown, and the
+ * dev split separately. Precision = matched / reported, recall = matched / expected, unsupported-claim
+ * rate = unsupported / reported; time is per packet, wall clock from session start to report.
+ */
+public final class SummaryWriter {
+
+  static final Map<Integer, String> CONFIG_NAMES =
+      Map.of(1, "1 · LLM only", 2, "2 · LLM + RAG + graph", 3, "3 · Full system");
+
+  private SummaryWriter() {}
+
+  public record Meta(String pluginId, String runId, String startedAt, String llm, String model, String effort,
+      String configHash, String testSet, int packets, String note) {}
+
+  public static String render(Meta meta, List<ResultRow> rows) {
+    StringBuilder sb = new StringBuilder();
+    sb.append("# Evaluation: ").append(meta.pluginId()).append("\n\n");
+    sb.append("- Run: `").append(meta.runId()).append("`, started ").append(meta.startedAt()).append('\n');
+    sb.append("- LLM client: `").append(meta.llm()).append("`, model `").append(meta.model()).append("`, effort `")
+        .append(meta.effort()).append("`\n");
+    sb.append("- Config hash: `").append(meta.configHash()).append("`\n");
+    sb.append("- Test set: `").append(meta.testSet()).append("`, ").append(meta.packets()).append(" packets\n");
+    if (meta.note() != null) {
+      sb.append("- Note: ").append(meta.note()).append('\n');
+    }
+    sb.append("- Config 3 counts VERIFIED findings; configs 1 and 2 count every reported finding.\n\n");
+
+    List<ResultRow> test = rows.stream().filter(r -> r.split().equals("test")).toList();
+    List<ResultRow> dev = rows.stream().filter(r -> r.split().equals("dev")).toList();
+    sb.append("## Headline: test split (").append(packetCount(test)).append(" packets)\n\n");
+    table(sb, test);
+    sb.append("\n## Per finding type: test split\n\n");
+    sb.append("| Config | Type | Expected | Reported | Matched | Precision | Recall |\n");
+    sb.append("|---|---|---:|---:|---:|---:|---:|\n");
+    for (int config : configs(test)) {
+      Map<FindingType, Matcher.Tally> byType = new EnumMap<>(FindingType.class);
+      test.stream().filter(r -> r.config() == config)
+          .forEach(r -> r.byType().forEach((t, v) -> byType.merge(t, v, Matcher.Tally::plus)));
+      byType.forEach((t, v) -> sb.append("| ").append(CONFIG_NAMES.get(config)).append(" | ").append(t).append(" | ")
+          .append(v.expected()).append(" | ").append(v.reported()).append(" | ").append(v.matched()).append(" | ")
+          .append(ratio(v.matched(), v.reported())).append(" | ").append(ratio(v.matched(), v.expected()))
+          .append(" |\n"));
+    }
+    if (!dev.isEmpty()) {
+      sb.append("\n## Dev split (").append(packetCount(dev)).append(" packets, not a headline result)\n\n");
+      table(sb, dev);
+    }
+    return sb.toString();
+  }
+
+  private static void table(StringBuilder sb, List<ResultRow> rows) {
+    sb.append("| Config | Packets | Not completed | Expected | Reported | Matched | Precision | Recall | Unsupported rate "
+        + "| Mean time (s) | Max time (s) | Tokens per packet | Cost (USD) |\n");
+    sb.append("|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|\n");
+    for (int config : configs(rows)) {
+      List<ResultRow> c = rows.stream().filter(r -> r.config() == config).toList();
+      int expected = c.stream().mapToInt(ResultRow::expected).sum();
+      int reported = c.stream().mapToInt(ResultRow::reported).sum();
+      int matched = c.stream().mapToInt(ResultRow::matched).sum();
+      int unsupported = c.stream().mapToInt(ResultRow::unsupported).sum();
+      long notCompleted = c.stream().filter(r -> !r.status().equals("COMPLETED")).count();
+      double mean = c.stream().mapToLong(ResultRow::timeMs).average().orElse(0) / 1000.0;
+      double max = c.stream().mapToLong(ResultRow::timeMs).max().orElse(0) / 1000.0;
+      double tokens = c.stream().mapToLong(r -> r.inputTokens() + r.outputTokens()).average().orElse(0);
+      double cost = c.stream().mapToDouble(ResultRow::costUsd).sum();
+      sb.append("| ").append(CONFIG_NAMES.get(config)).append(" | ").append(c.size()).append(" | ").append(notCompleted)
+          .append(" | ").append(expected).append(" | ").append(reported).append(" | ").append(matched).append(" | ")
+          .append(ratio(matched, reported)).append(" | ").append(ratio(matched, expected)).append(" | ")
+          .append(ratio(unsupported, reported)).append(" | ").append(fmt(mean, 2)).append(" | ").append(fmt(max, 2))
+          .append(" | ").append(fmt(tokens, 0)).append(" | ").append(fmt(cost, 4)).append(" |\n");
+    }
+  }
+
+  private static List<Integer> configs(List<ResultRow> rows) {
+    return rows.stream().map(ResultRow::config).distinct().sorted().toList();
+  }
+
+  private static long packetCount(List<ResultRow> rows) {
+    return rows.stream().map(ResultRow::packetId).distinct().count();
+  }
+
+  static String ratio(int num, int den) {
+    return den == 0 ? "n/a" : fmt((double) num / den, 2);
+  }
+
+  static String fmt(double v, int digits) {
+    return String.format(Locale.ROOT, "%." + digits + "f", v);
+  }
+
+  /** results.csv text, one row per packet and configuration. */
+  public static String csv(List<ResultRow> rows) {
+    return ResultRow.HEADER + "\n" + rows.stream().map(ResultRow::csv).collect(Collectors.joining("\n")) + "\n";
+  }
+}

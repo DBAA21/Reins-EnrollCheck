@@ -18,6 +18,31 @@ Milestones are defined in docs/SPEC.md section 11.
 - Next:
 -->
 
+### 2026-12-02 — M2-5 eval harness, concurrency limit, summary.md (sub-slice 5 of 5)
+- Done:
+  - FR-07: `ReviewSupervisor` runs at most `enrollcheck.sessions.max-concurrent` (default 4) sessions; validated packets beyond that wait in order.
+  - `enrollcheck eval <testset> --configs 1,2[,3] --llm truth|fake|claude [--store memory|neo4j] [--concurrency N]`. Every approval is auto-rejected (FR-24). It writes `results.csv` (one row per packet and config), `summary.md` and `run.json` to `eval/results/<run id>/`; reports and trajectories go to the git-ignored `predictions/`.
+  - App `eval/`:
+    - `TestSet` (packets, labels, dev/test split);
+    - `Matcher` (requirementId + type, + documentId when labeled; each label and each finding at most once; pinned labels first);
+    - `SupportChecker` (citations resolve to the plugin's rules and corpus; quotes on their page; blank-field pointers name a packet document);
+    - `SummaryWriter` (headline on the test split, per-type table, dev split, mean and max time, tokens, cost, model, config hash for NFR-07);
+    - `TruthLlmClient` (perfect extraction from truth.json, no findings).
+  - Spend guard: `--llm claude` needs `--allow-spend`, refuses at the total cap, and stops before the run cap (unconfirmed caps $15 / $60, DECISIONS).
+- Evidence:
+  - `mvn -q test`, exit 0 (counts in the commit message), including:
+    - `SupervisorConcurrencyTest`: 6 packets at a limit of 2; at most 2 in flight, all 6 completed;
+    - `EvalCommandTest`: a truth run writes both files with the expected rows; claude without `--allow-spend`, or with a full ledger, exits 2; a priced fake stops after 3 packets at a $2.50 cap and records $1.80.
+  - `java -jar enrollcheck-app/target/enrollcheck.jar eval plugin-daycare-ma/testset --configs 1,2 --llm truth`, exit 0. Committed: `eval/results/daycare-ma-truth-20261202-050859/`. Test split, 20 packets:
+    - config 2: precision 0.94, recall 0.89, unsupported rate 0.00. The misses are the hard cases h03 (wrong declared type: a false DC-02 MISSING and a missed DC-04) and h04 (a contradiction only reading catches);
+    - config 1: reports nothing (the truth client proposes no findings).
+  - Same with `--llm fake`, exit 0: `eval/results/daycare-ma-fake-20261202-050900/`. Config 2 precision 0.80, recall 0.22: only presence checks fire without extraction.
+  - Same truth run with `--store neo4j` on a throwaway Neo4j after `ingest daycare-ma`: identical metrics. 25 packets loaded into the graph (25 GRAPH_LOADED events); regulation chunks still 969 after the run (KR-05).
+- Left / known issues:
+  - The M2 criterion "configs 1 and 2 run on the full daycare test set and summary.md is produced" is met with the offline clients. The real Claude run waits for the owner's budget approval, so M2 stays unchecked and untagged.
+  - Config 1's real-model numbers exist only after that run.
+- Next: spec review of the M2 diff, PR `m2-daycare` → main; then the owner decides on the real eval budget.
+
 ### 2026-12-02 — M2-4 seeded test-set generator and 25 labeled daycare packets (sub-slice 4 of 5)
 - Done:
   - `enrollcheck-app` `testset/TestSetGenerator` (domain-free) and the CLI `enrollcheck generate <generator.yaml> --out <dir> [--seed]`.

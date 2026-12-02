@@ -1,0 +1,137 @@
+package org.enrollcheck.app;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.enrollcheck.app.eval.SpendLedger;
+import org.enrollcheck.core.llm.ContentBlock;
+import org.enrollcheck.core.llm.LlmClient;
+import org.enrollcheck.core.llm.LlmRequest;
+import org.enrollcheck.core.llm.LlmResponse;
+import org.enrollcheck.core.llm.StopReason;
+import org.enrollcheck.core.util.Json;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import picocli.CommandLine;
+
+/** {@code enrollcheck eval} end to end on a small copy of the daycare test set, offline. */
+class EvalCommandTest {
+
+  static final Path DAYCARE = Path.of("..", "plugin-daycare-ma", "testset");
+
+  @TempDir Path tmp;
+  Path set;
+
+  /** dc-g01 (clean), dc-g04 (exam missing), dc-h04 (semantic), dc-g10, dc-g14; g01 is dev. */
+  @BeforeEach
+  void copySet() throws Exception {
+    set = tmp.resolve("set");
+    for (String id : List.of("dc-g01", "dc-g04", "dc-g10", "dc-g14", "dc-h04")) {
+      Path to = set.resolve("packets").resolve(id);
+      Files.createDirectories(to);
+      try (var files = Files.list(DAYCARE.resolve("packets").resolve(id))) {
+        for (Path f : files.toList()) {
+          Files.copy(f, to.resolve(f.getFileName()));
+        }
+      }
+    }
+    Files.writeString(set.resolve("split.json"),
+        "{\"dev\":[\"dc-g01\"],\"test\":[\"dc-g04\",\"dc-g10\",\"dc-g14\",\"dc-h04\"]}");
+  }
+
+  record Run(int exit, String out, String err) {}
+
+  Run run(LlmClient override, String... args) {
+    var cmd = new EvalCommand();
+    var o = new ByteArrayOutputStream();
+    var e = new ByteArrayOutputStream();
+    cmd.stdout = new PrintStream(o, true, StandardCharsets.UTF_8);
+    cmd.stderr = new PrintStream(e, true, StandardCharsets.UTF_8);
+    cmd.llmOverride = override;
+    int exit = new CommandLine(cmd).execute(args);
+    return new Run(exit, o.toString(StandardCharsets.UTF_8), e.toString(StandardCharsets.UTF_8));
+  }
+
+  @Test
+  void truthRunWritesResultsAndSummaryForBothConfigs() throws Exception {
+    Path out = tmp.resolve("run");
+    var r = run(null, set.toString(), "--configs", "1,2", "--llm", "truth", "--out", out.toString());
+    assertThat(r.exit()).as(r.err()).isZero();
+
+    var csv = Files.readAllLines(out.resolve("results.csv"));
+    assertThat(csv).hasSize(1 + 2 * 5);
+    assertThat(csv.get(0)).startsWith("config,packetId,split");
+    assertThat(csv).anySatisfy(l -> assertThat(l).startsWith("2,dc-g04,test,generated,COMPLETED,1,1,1,0,"));
+    assertThat(csv).anySatisfy(l -> assertThat(l).startsWith("2,dc-h04,test,hand-written,COMPLETED,1,0,0,0,"));
+    assertThat(csv).anySatisfy(l -> assertThat(l).startsWith("1,dc-g04,test,generated,COMPLETED,1,0,0,0,"));
+
+    String summary = Files.readString(out.resolve("summary.md"));
+    assertThat(summary).contains("# Evaluation: daycare-ma").contains("## Headline: test split (4 packets)")
+        .contains("| 2 · LLM + RAG + graph | 4 | 0 | 4 | 3 | 3 | 1.00 | 0.75 | 0.00 |")
+        .contains("## Dev split (1 packets").contains("offline truth client");
+    assertThat(out.resolve("predictions").resolve("reports")).isDirectory();
+    var meta = Json.mapper().readTree(out.resolve("run.json").toFile());
+    assertThat(meta.at("/meta/configHash").asText()).hasSize(12);
+  }
+
+  @Test
+  void claudeNeedsAllowSpend() {
+    var r = run(null, set.toString(), "--llm", "claude", "--out", tmp.resolve("x").toString());
+    assertThat(r.exit()).isEqualTo(2);
+    assertThat(r.err()).contains("--allow-spend");
+    assertThat(tmp.resolve("x")).doesNotExist();
+  }
+
+  @Test
+  void aSpentLedgerRefusesToStart() throws Exception {
+    Path ledger = tmp.resolve("spend.json");
+    SpendLedger.load(ledger).record("old", 60.0, "t");
+    var r = run(null, set.toString(), "--llm", "claude", "--allow-spend", "--spend-file", ledger.toString(),
+        "--out", tmp.resolve("x").toString());
+    assertThat(r.exit()).isEqualTo(2);
+    assertThat(r.err()).contains("has reached its cap");
+  }
+
+  /** A paid client stand-in: every call reports 150k input tokens, $0.60 at $4 per million. */
+  static final class PricedLlm implements LlmClient {
+    final AtomicInteger calls = new AtomicInteger();
+
+    @Override
+    public CompletionStage<LlmResponse> complete(LlmRequest request) {
+      calls.incrementAndGet();
+      var submit = new ContentBlock.ToolUse("t" + calls.get(), "submit_findings",
+          Json.mapper().createObjectNode().put("summary", "s").set("findings", Json.mapper().createArrayNode()));
+      return CompletableFuture.completedFuture(new LlmResponse(List.of(submit), StopReason.TOOL_USE, "priced", 150_000, 0,
+          0, null));
+    }
+
+    @Override
+    public String model() {
+      return "priced";
+    }
+  }
+
+  @Test
+  void aPaidRunStopsBeforeItCouldPassItsCapAndRecordsTheSpend() throws Exception {
+    Path ledger = tmp.resolve("spend.json");
+    Path out = tmp.resolve("paid");
+    var llm = new PricedLlm();
+    // Per-session cap $1; run cap $2.50; one session at a time. After 3 packets ($1.80), a 4th could pass $2.50.
+    var r = run(llm, set.toString(), "--configs", "1", "--llm", "claude", "--allow-spend", "--max-run-cost", "2.5",
+        "--concurrency", "1", "--spend-file", ledger.toString(), "--out", out.toString());
+    assertThat(r.exit()).as(r.err()).isZero();
+    assertThat(llm.calls.get()).isEqualTo(3);
+    var csv = Files.readAllLines(out.resolve("results.csv"));
+    assertThat(csv.stream().filter(l -> l.contains(",SKIPPED,"))).hasSize(2);
+    assertThat(SpendLedger.load(ledger).totalUsd()).isEqualTo(1.8, org.assertj.core.data.Offset.offset(1e-9));
+  }
+}

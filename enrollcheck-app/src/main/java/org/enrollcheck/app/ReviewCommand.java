@@ -60,7 +60,6 @@ public final class ReviewCommand implements Callable<Integer> {
     }
   }
 
-  enum StoreChoice { memory, neo4j }
 
   @Parameters(index = "0", paramLabel = "<packet-dir>", description = "Folder with manifest.json and the documents.")
   Path packetDir;
@@ -82,7 +81,7 @@ public final class ReviewCommand implements Callable<Integer> {
 
   @Option(names = "--store", defaultValue = "memory",
       description = "memory (no database) or neo4j (needs NEO4J_* and a prior `ingest`). Default: ${DEFAULT-VALUE}.")
-  StoreChoice store;
+  KnowledgeStores.Choice store;
 
   java.util.Map<String, String> env = System.getenv();
 
@@ -131,28 +130,14 @@ public final class ReviewCommand implements Callable<Integer> {
     }
 
     var registry = PluginRegistry.fromClasspath();
-    org.neo4j.driver.Driver driver = null;
-    java.util.function.Function<org.enrollcheck.core.spi.EnrollCheckPlugin, org.enrollcheck.core.knowledge.KnowledgeStore>
-        knowledge = InMemoryKnowledgeStore::new;
-    if (store == StoreChoice.neo4j) {
-      try {
-        driver = org.enrollcheck.core.knowledge.Neo4jConnection.fromEnv(env);
-      } catch (RuntimeException e) {
-        stderr.println("Cannot connect to Neo4j: " + e.getMessage());
-        return 2;
-      }
-      var graph = new org.enrollcheck.core.knowledge.Neo4jGraph(driver);
-      var rows = graph.read(org.enrollcheck.core.knowledge.NamedQuery.COUNT_REGULATION_CHUNKS,
-          java.util.Map.of("pluginId", packet.pluginId()));
-      if (rows.isEmpty() || ((Number) rows.get(0).values().get("chunks")).longValue() == 0) {
-        stderr.println("No regulation chunks for " + packet.pluginId() + " in Neo4j. Run `enrollcheck ingest "
-            + packet.pluginId() + "` first.");
-        driver.close();
-        return 2;
-      }
-      var embedder = new org.enrollcheck.core.knowledge.MiniLmEmbedder();
-      knowledge = p -> new org.enrollcheck.core.knowledge.Neo4jKnowledgeStore(graph, embedder, p);
+    KnowledgeStores stores;
+    try {
+      stores = KnowledgeStores.open(store, env, packet.pluginId());
+    } catch (KnowledgeStores.Unavailable e) {
+      stderr.println(e.getMessage());
+      return 2;
     }
+    var knowledge = stores.factory;
     var deps = new SessionDeps(client, knowledge, settings, Clock.systemUTC(), Duration.ofMillis(200));
     // One approval wait per action type the plugin can propose (the session asks for them in turn).
     int approvals = registry.find(packet.pluginId()).map(p -> p.actionsRequiringApproval().size()).orElse(0);
@@ -178,9 +163,7 @@ public final class ReviewCommand implements Callable<Integer> {
       }
       system.terminate();
       system.getWhenTerminated().toCompletableFuture().get(10, TimeUnit.SECONDS);
-      if (driver != null) {
-        driver.close();
-      }
+      stores.close();
     }
   }
 

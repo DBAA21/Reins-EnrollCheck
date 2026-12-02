@@ -15,7 +15,8 @@ import org.enrollcheck.core.plugin.PluginRegistry;
 /**
  * Long-lived entry point: picks the plugin by the packet's pluginId (FR-02), rejects documents whose
  * type the plugin doesn't define (FR-01), spawns one SessionActor
- * per packet (FR-06), watches it, and answers the caller. If a session stops without a report, the
+ * per packet (FR-06), at most {@code sessions.max-concurrent} at a time with the rest queued in order
+ * (FR-07), watches it, and answers the caller. If a session stops without a report, the
  * caller still gets an answer, so nothing hangs. (Runs on a plain ActorSystem in M1; the cluster
  * singleton wrap arrives in M3, D8.)
  */
@@ -56,6 +57,23 @@ public final class ReviewSupervisor {
       ActorContext<Command> ctx, PluginRegistry registry, SessionDeps deps,
       ActorRef<ApprovalActor.Command> approvals, ActorRef<SessionActor.Finished> finishedAdapter,
       Map<String, ActorRef<SubmitResult>> waiting) {
+    // FR-07: at most max-concurrent sessions run; validated packets beyond that wait here, in order.
+    int limit = Math.max(1, deps.settings().maxConcurrentSessions());
+    java.util.ArrayDeque<SubmitPacket> queue = new java.util.ArrayDeque<>();
+    int[] active = {0};
+    Runnable drain = () -> {
+      while (active[0] < limit && !queue.isEmpty()) {
+        SubmitPacket next = queue.poll();
+        var plugin = registry.find(next.packet().pluginId()).orElseThrow();
+        String sessionId = UUID.randomUUID().toString();
+        var session = ctx.spawn(
+            SessionActor.create(sessionId, next.packet(), next.config(), plugin, deps, approvals, finishedAdapter),
+            "session-" + sessionId);
+        ctx.watchWith(session, new SessionEnded(sessionId));
+        waiting.put(sessionId, next.replyTo());
+        active[0]++;
+      }
+    };
     return Behaviors.receive(Command.class)
         .onMessage(SubmitPacket.class, m -> {
           var plugin = registry.find(m.packet().pluginId());
@@ -75,12 +93,8 @@ public final class ReviewSupervisor {
                 + String.join("; ", unknown) + " (known: " + new java.util.TreeSet<>(known) + ")"));
             return Behaviors.same();
           }
-          String sessionId = UUID.randomUUID().toString();
-          var session = ctx.spawn(
-              SessionActor.create(sessionId, m.packet(), m.config(), plugin.get(), deps, approvals, finishedAdapter),
-              "session-" + sessionId);
-          ctx.watchWith(session, new SessionEnded(sessionId));
-          waiting.put(sessionId, m.replyTo());
+          queue.add(m);
+          drain.run();
           return Behaviors.same();
         })
         .onMessage(SessionFinished.class, m -> {
@@ -91,6 +105,8 @@ public final class ReviewSupervisor {
           return Behaviors.same();
         })
         .onMessage(SessionEnded.class, m -> {
+          active[0]--;
+          drain.run();
           var caller = waiting.remove(m.sessionId());
           if (caller != null) {
             ctx.getLog().error("session {} stopped without a report", m.sessionId());
