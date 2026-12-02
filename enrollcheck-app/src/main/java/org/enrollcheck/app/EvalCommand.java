@@ -1,6 +1,5 @@
 package org.enrollcheck.app;
 
-import akka.actor.typed.ActorSystem;
 import akka.actor.typed.javadsl.AskPattern;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
@@ -31,6 +30,7 @@ import org.enrollcheck.app.eval.SupportChecker;
 import org.enrollcheck.app.eval.TestSet;
 import org.enrollcheck.app.eval.TruthLlmClient;
 import org.enrollcheck.core.actors.ReviewSupervisor;
+import org.enrollcheck.core.actors.ReviewSystem;
 import org.enrollcheck.core.actors.SessionDeps;
 import org.enrollcheck.core.approval.AutoRejectApprover;
 import org.enrollcheck.core.config.EnrollCheckSettings;
@@ -195,9 +195,9 @@ public final class EvalCommand implements Callable<Integer> {
           settings.maxAttempts(), settings.retryBaseDelay());
     }
     var deps = new SessionDeps(client, judgeClient, stores.factory, settings, clock, Duration.ofMillis(200));
-    var system = ActorSystem.create(
-        ReviewSupervisor.create(PluginRegistry.fromClasspath(), deps, new AutoRejectApprover()), "enrollcheck-eval",
-        config);
+    // D8: a single-node cluster; the Supervisor is a cluster singleton reached through its proxy.
+    var reviewSystem = ReviewSystem.start("enrollcheck-eval", config, PluginRegistry.fromClasspath(), deps,
+        new AutoRejectApprover());
     var support = new SupportChecker(plugin.get());
     List<ResultRow> rows = new ArrayList<>();
     double spent = 0;
@@ -224,8 +224,9 @@ public final class EvalCommand implements Callable<Integer> {
             rows.add(skipped(c, item, "not started: the run cost cap $" + runCap + " could be passed"));
             continue;
           }
-          inFlight.put(item, AskPattern.<ReviewSupervisor.Command, ReviewSupervisor.SubmitResult>ask(system,
-                  r -> new ReviewSupervisor.SubmitPacket(item.packet(), rc, r), wait, system.scheduler())
+          inFlight.put(item, AskPattern.<ReviewSupervisor.Command, ReviewSupervisor.SubmitResult>ask(
+                  reviewSystem.supervisor(), r -> new ReviewSupervisor.SubmitPacket(item.packet(), rc, r), wait,
+                  reviewSystem.system().scheduler())
               .toCompletableFuture());
         }
         while (!inFlight.isEmpty()) {
@@ -238,8 +239,7 @@ public final class EvalCommand implements Callable<Integer> {
         double costSoFar = rows.stream().mapToDouble(ResultRow::costUsd).sum();
         SpendLedger.load(ledgerFile).record(runId, costSoFar, clock.instant().toString());
       }
-      system.terminate();
-      system.getWhenTerminated().toCompletableFuture().get(30, TimeUnit.SECONDS);
+      reviewSystem.shutdown(Duration.ofSeconds(30));
       stores.close();
     }
 

@@ -18,6 +18,17 @@ Milestones are defined in docs/SPEC.md section 11.
 - Next:
 -->
 
+### 2026-12-02 — M3-6 Supervisor as a cluster singleton (sub-slice 6 of 6, D8)
+- Done:
+  - `akka-cluster-typed_2.13` 2.6.21 (parent dependencyManagement and core).
+  - Core `enrollcheck-cluster.conf` (provider cluster, artery 127.0.0.1 port 0, so parallel runs don't collide) and `actors/ReviewSystem`: starts the node, joins it to itself, and runs the ReviewSupervisor as a cluster singleton; `supervisor()` is the proxy. `-D` system properties still override.
+  - `review` and `eval` ask the singleton proxy (AskPattern from outside); `review`'s wait now also covers the revision rounds.
+- Evidence:
+  - `mvn -q test`, exit 0: 256 tests (core 180, plugin-stub 5, plugin-daycare-ma 30, app 41), 0 failures. New `ReviewSystemTest.reviewsAPacketThroughTheSingletonProxy`: provider `cluster`, self member Up, ReviewDone COMPLETED through the proxy, no session left.
+  - `echo approve | java -jar enrollcheck-app/target/enrollcheck.jar review samples/daycare/missing-exam --llm fake --out <tmp>`: COMPLETED, action EXECUTED to the outbox, about 3 s wall clock including cluster start.
+  - `java -jar enrollcheck-app/target/enrollcheck.jar eval plugin-daycare-ma/testset --configs 3 --llm truth --out <tmp>`, exit 0: config 3 precision 0.94, recall 0.89, unapproved executions 0 (same as M3-5).
+- Next: integration tests, spec review, `/finish-slice M3`.
+
 ### 2026-12-02 — M3-5 eval with config 3 (sub-slice 5 of 6)
 - Done:
   - `eval --configs 1,2,3` runs config 3 through the code pre-check, the Judge with revision rounds, and approval (every action auto-rejected, FR-24). The ask wait now covers the revision rounds: retriever + reviewer x (2 + rounds) + judge x (rounds + 1) + 30s.
