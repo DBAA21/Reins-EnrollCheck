@@ -48,7 +48,7 @@ class ReviewCommandTest {
 
     assertThat(r.exit()).as(r.stderr()).isZero();
     assertThat(r.stdout()).contains("Status: COMPLETED").contains("MISSING").contains("LC-01")
-        .contains("2 Proof of address").contains("reminder_email to applicant: APPROVED");
+        .contains("2 Proof of address").contains("reminder_email to applicant: EXECUTED");
     var report = onlyReport();
     assertThat(report.findings()).singleElement().satisfies(f -> assertThat(f.requirementId()).isEqualTo("LC-01"));
     assertThat(Path.of(report.trajectoryPath())).exists();

@@ -44,6 +44,16 @@ final class ReviewerPrompts {
       Every finding needs the requirementId it affects and at least one citation chunkId from that requirement's       citations below. Every finding except MISSING needs at least one verbatim evidence quote with its page number.
       Call submit_findings exactly once. Submit an empty list if the packet meets every requirement.""";
 
+  /** FR-14: a second check rejected some of your findings; correct or withdraw each one. */
+  static final String REVISE_SYSTEM = """
+      You proposed the findings below for one packet, and an independent second check rejected them, with reasons. \
+      For each rejected finding, read the reason and the documents again, then call submit_revisions once with one \
+      entry per finding id:
+      - revise: the problem is real, but the finding needed a correction. Give the corrected finding with verbatim \
+      evidence quotes and their page numbers, and citation chunkIds from the passages below or from search_regulations.
+      - withdraw: the second check was right and there is no such problem.
+      Do not add new findings, and do not change which requirement a finding is about.""";
+
   static final String CORRECTION = "Your last output was not valid. Fix the problems listed in the tool results and "
       + "continue. This is the only retry.";
 
@@ -117,7 +127,29 @@ final class ReviewerPrompts {
     return sb.toString();
   }
 
-  private static void appendDocuments(StringBuilder sb, Packet packet) {
+  static String reviseUser(EnrollCheckPlugin plugin, Packet packet, List<Finding> rejected, List<ScoredPassage> passages) {
+    StringBuilder sb = new StringBuilder("Rejected findings:\n");
+    for (Finding f : rejected) {
+      String requirement = plugin.requirements().requirement(f.requirementId()).map(Requirement::description)
+          .orElse(f.requirementId());
+      sb.append("\n[").append(f.findingId()).append("] ").append(f.type()).append(" on ").append(f.requirementId())
+          .append(" (").append(requirement).append(")\n");
+      sb.append("  Your claim: ").append(f.description()).append('\n');
+      f.evidence().forEach(e -> sb.append("  Your evidence: ").append(e.documentId()).append(" page ")
+          .append(e.page()).append(": \"").append(e.quote() != null ? e.quote() : e.field()).append("\"\n"));
+      f.citations().forEach(c -> sb.append("  Your citation: ").append(c.chunkId()).append('\n'));
+      sb.append("  Why it was rejected: ").append(f.verdictReason()).append('\n');
+    }
+    sb.append("\nRegulation passages:\n");
+    for (ScoredPassage sp : passages) {
+      sb.append("[").append(sp.passage().chunkId()).append("] ").append(sp.passage().section()).append('\n')
+          .append(sp.passage().text()).append("\n\n");
+    }
+    appendDocuments(sb, packet);
+    return sb.toString();
+  }
+
+  static void appendDocuments(StringBuilder sb, Packet packet) {
     sb.append("Packet ").append(packet.packetId()).append(", as of ").append(packet.asOfDate()).append(".\n");
     if (!packet.attributes().isEmpty()) {
       sb.append("Applicant attributes: ").append(packet.attributes()).append('\n');

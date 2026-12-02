@@ -16,6 +16,10 @@ public enum EventType {
   ACTION_PROPOSED,
   APPROVAL_REQUESTED,
   APPROVAL_DECIDED,
+  /** A pending approval is still waiting; a reminder went out (FR-17). */
+  REMINDER,
+  /** Nobody decided after the reminders; the action is escalated and never runs (FR-17). */
+  ESCALATED,
   ACTION_EXECUTED,
   ERROR,
   BUDGET_EXCEEDED,

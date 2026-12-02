@@ -48,13 +48,14 @@ import org.enrollcheck.core.config.EnrollCheckSettings;
  * <ul>
  *   <li>LLM_ONLY: baseline, reporting.
  *   <li>GROUNDED: loading graph, retrieving, extracting, (rules run in code), proposing, reporting.
- *   <li>FULL: as GROUNDED, then judging and approving before reporting.
+ *   <li>FULL: as GROUNDED, then judging (with up to {@code judge.max-revise-rounds} revising rounds in
+ *       between, FR-14) and approving before reporting.
  * </ul>
  *
  * <p>Every ask has a timeout. A failed or timed-out step logs ERROR and ends the session with a
  * FAILED partial report, never a hang (FR-23); a cap hit ends it with BUDGET_EXCEEDED (NFR-06).
- * Approval decisions arrive through a message adapter, with a timer as the deadline; a missing
- * decision never approves (NFR-01).
+ * Approval decisions arrive through a message adapter. ApprovalActor reminds and then escalates
+ * (FR-17); the session's own timer is only a backstop. A missing decision never approves (NFR-01).
  */
 public final class SessionActor {
 
@@ -70,11 +71,17 @@ public final class SessionActor {
 
   private record Judged(JudgeActor.Verdicts verdicts) implements Command {}
 
+  private record Revised(ReviewerActor.Proposals revisions) implements Command {}
+
   private record StepFailed(String step, Throwable cause) implements Command {}
 
   private record Decided(ApprovalActor.ApprovalDecision decision) implements Command {}
 
   private record ApprovalTimedOut(String actionId) implements Command {}
+
+  private record Executed(String actionId, Path file, Throwable error) implements Command {}
+
+  private record ExecutionTimedOut(String actionId) implements Command {}
 
   private record ReportWritten(ReviewReport report, Path file, Throwable error) implements Command {}
 
@@ -117,6 +124,11 @@ public final class SessionActor {
   private final Executor blocking;
   /** Requirements whose appliesWhen holds for this packet (FR-05). */
   private final Set<String> applicable;
+  /**
+   * Findings the Judge rejected that are waiting for the Reviewer's revision. If the session fails
+   * before they come back, they end UNVERIFIED rather than silently REJECTED (FR-13, FR-14).
+   */
+  private final Set<String> openRejections = new java.util.HashSet<>();
 
   private SessionActor(
       ActorContext<Command> ctx, TimerScheduler<Command> timers, String sessionId, Packet packet, ReviewConfig config,
@@ -142,7 +154,7 @@ public final class SessionActor {
         RetrieverActor.create(plugin.id(), deps.knowledge().apply(plugin), trajectory.as("retriever")), "retriever");
     this.reviewer = ctx.spawn(ReviewerActor.supervised(
         plugin, deps.llm(), retriever, settings, trajectory.as("reviewer"), deps.workerMinBackoff()), "reviewer");
-    this.judge = ctx.spawn(deps.judge().apply(trajectory.as("judge")), "judge");
+    this.judge = ctx.spawn(deps.judge().create(plugin, trajectory.as("judge")), "judge");
     this.applicable = plugin.requirements().requirements().stream()
         .filter(r -> r.appliesWhen().test(packet.attributes()))
         .map(Requirement::id)
@@ -189,7 +201,7 @@ public final class SessionActor {
     trajectory.log(EventType.SESSION_STARTED, Map.of(
         "packetId", packet.packetId(), "pluginId", plugin.id(), "asOfDate", packet.asOfDate().toString(),
         "config", config.name(), "model", deps.llm().model(), "effort", settings.effort(), "caps", settings.caps(),
-        "applicableRequirements", List.copyOf(applicable)));
+        "applicableRequirements", List.copyOf(applicable), "judgeModel", deps.judgeLlm().model()));
     trajectory.log(EventType.PACKET_LOADED, Map.of("documents", packet.documents()));
     if (config == ReviewConfig.LLM_ONLY) {
       return startBaseline(State.initial());
@@ -306,24 +318,106 @@ public final class SessionActor {
           for (Finding f : all) {
             trajectory.log(EventType.FINDING_PROPOSED, Map.of("finding", f));
           }
-          ctx.askWithStatus(JudgeActor.Verdicts.class, judge, settings.judgeTimeout(),
-              r -> new JudgeActor.Verify(all, r),
-              (res, err) -> err != null ? new StepFailed("judge", err) : new Judged(res));
-          return judging(next);
+          askJudge(all, 0, next);
+          return judging(next, 0);
         })
         .onMessage(StepFailed.class, m -> failed(s, m))
         .build();
   }
 
-  private Behavior<Command> judging(State s) {
+  private void askJudge(List<Finding> findings, int round, State s) {
+    boolean lastRound = round >= settings.maxReviseRounds();
+    String step = round == 0 ? "judge" : "judge (round " + round + ")";
+    ctx.askWithStatus(JudgeActor.Verdicts.class, judge, settings.judgeTimeout(),
+        r -> new JudgeActor.Verify(packet, findings, round, lastRound, settings.caps(), s.usage(), r),
+        (res, err) -> err != null ? new StepFailed(step, err) : new Judged(res));
+  }
+
+  /**
+   * Waits for the Judge's verdicts on round {@code round}. Findings it left REJECTED (LLM findings
+   * before the last round) go back to the Reviewer (FR-14); when none are left, actions follow.
+   */
+  private Behavior<Command> judging(State s, int round) {
     return Behaviors.receive(Command.class)
         .onMessage(Judged.class, m -> {
-          State next = s.withFindings(m.verdicts().findings());
-          List<Action> actions = proposeActions(next.findings());
-          return approving(next.withActions(actions), 0);
+          State next = s.plusUsage(m.verdicts().usage()).withFindings(merge(s.findings(), m.verdicts().findings()));
+          // FR-14 and the owner's rule-finding decision, enforced here whatever Judge is plugged in: only LLM
+          // findings before the last round go back to the Reviewer; any other rejection is final, UNVERIFIED.
+          List<Finding> rejected = new ArrayList<>();
+          List<Finding> forced = new ArrayList<>();
+          for (Finding f : m.verdicts().findings()) {
+            if (f.status() != FindingStatus.REJECTED) {
+              continue;
+            }
+            if (f.origin() == org.enrollcheck.core.model.Origin.LLM && round < settings.maxReviseRounds()) {
+              rejected.add(f);
+            } else {
+              Finding u = f.withVerdict(FindingStatus.UNVERIFIED, f.verdictReason());
+              logFinalVerdict(u, "REJECTED", "session-policy", round);
+              forced.add(u);
+            }
+          }
+          State judged = next.withFindings(merge(next.findings(), forced));
+          if (rejected.isEmpty()) {
+            return approving(judged.withActions(proposeActions(judged.findings())), 0);
+          }
+          rejected.forEach(f -> openRejections.add(f.findingId()));
+          int nextRound = round + 1;
+          ctx.askWithStatus(ReviewerActor.Proposals.class, reviewer, settings.reviewerTimeout(),
+              r -> new ReviewerActor.Revise(packet, applicable, rejected, judged.passages(), settings.caps(),
+                  judged.usage(), r),
+              (res, err) -> err != null ? new StepFailed("revision (round " + nextRound + ")", err) : new Revised(res));
+          return revising(judged, nextRound);
         })
         .onMessage(StepFailed.class, m -> failed(s, m))
         .build();
+  }
+
+  /** Waits for the Reviewer's revisions, then sends the revised findings to the Judge for round {@code round}. */
+  private Behavior<Command> revising(State s, int round) {
+    return Behaviors.receive(Command.class)
+        .onMessage(Revised.class, m -> {
+          List<Finding> revised = new ArrayList<>();
+          for (Finding f : m.revisions().findings()) {
+            openRejections.remove(f.findingId());
+            if (f.status() == FindingStatus.REJECTED) {
+              logFinalVerdict(f, "REJECTED", "reviewer-withdrawal", round);
+            } else {
+              trajectory.log(EventType.FINDING_PROPOSED, Map.of("finding", f, "round", round));
+              revised.add(f);
+            }
+          }
+          State next = s.plusUsage(m.revisions().usage()).withFindings(merge(s.findings(), m.revisions().findings()));
+          if (revised.isEmpty()) {
+            return approving(next.withActions(proposeActions(next.findings())), 0);
+          }
+          askJudge(revised, round, next);
+          return judging(next, round);
+        })
+        .onMessage(StepFailed.class, m -> failed(s, m))
+        .build();
+  }
+
+  /** A final VERDICT event logged by the session (withdrawal, policy, or a loop cut short). */
+  private void logFinalVerdict(Finding f, String verdict, String by, Integer round) {
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("findingId", f.findingId());
+    payload.put("verdict", verdict);
+    payload.put("status", f.status().name());
+    payload.put("reason", f.verdictReason());
+    payload.put("by", by);
+    if (round != null) {
+      payload.put("round", round);
+    }
+    payload.put("final", true);
+    trajectory.log(EventType.VERDICT, payload);
+  }
+
+  /** {@code current} with each finding replaced by its newer version from {@code updates}, same order. */
+  private static List<Finding> merge(List<Finding> current, List<Finding> updates) {
+    Map<String, Finding> byId = new LinkedHashMap<>();
+    updates.forEach(f -> byId.put(f.findingId(), f));
+    return current.stream().map(f -> byId.getOrDefault(f.findingId(), f)).toList();
   }
 
   /** One action per plugin-listed action type, built only from VERIFIED findings (FR-15). */
@@ -365,15 +459,59 @@ public final class SessionActor {
             case APPROVED -> ActionStatus.APPROVED;
             case REJECTED -> ActionStatus.REJECTED;
             case NO_DECISION -> ActionStatus.PENDING_APPROVAL;
+            case ESCALATED -> ActionStatus.ESCALATED;
           };
-          return approving(replaceAction(withPending, index, pending.withStatus(status, d.decidedBy())), index + 1);
+          Action decided = pending.withStatus(status, d.decidedBy());
+          State next = replaceAction(withPending, index, decided);
+          // NFR-01: the only way to the executor is an APPROVED decision for this action, of a listed type.
+          if (d.outcome() == ApprovalActor.ApprovalDecision.Outcome.APPROVED && listed.contains(decided.actionType())) {
+            return executing(next, index, decided);
+          }
+          return approving(next, index + 1);
         })
         .onMessage(ApprovalTimedOut.class, m -> m.actionId().equals(pending.actionId()), m -> {
-          approvals.tell(new ApprovalActor.Cancel(pending.actionId(), "no decision within " + settings.approvalTimeout()));
+          approvals.tell(new ApprovalActor.Cancel(pending.actionId(), "no decision within " + settings.approvalTimeout(),
+              decisionAdapter));
           trajectory.log(EventType.ERROR, Map.of(
               "step", "approval", "actionId", pending.actionId(),
               "cause", "no decision within " + settings.approvalTimeout() + "; the action is not approved"));
           return approving(withPending, index + 1);
+        })
+        .build();
+  }
+
+  /** FR-18: runs one APPROVED action on the blocking dispatcher, then moves on to the next action. */
+  private Behavior<Command> executing(State s, int index, Action approved) {
+    ctx.pipeToSelf(
+        CompletableFuture.supplyAsync(() -> {
+          try {
+            return deps.executor().execute(sessionId, packet.packetId(), approved);
+          } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+          }
+        }, blocking),
+        (file, err) -> new Executed(approved.actionId(), file, err));
+    String timerKey = "execution-" + approved.actionId();
+    timers.startSingleTimer(timerKey, new ExecutionTimedOut(approved.actionId()), settings.executionTimeout());
+    return Behaviors.receive(Command.class)
+        .onMessage(ExecutionTimedOut.class, m -> m.actionId().equals(approved.actionId()), m -> {
+          // FR-23: no hang. The action stays APPROVED (it was approved, but we can't say it ran).
+          trajectory.log(EventType.ERROR, Map.of("step", "execution", "actionId", approved.actionId(),
+              "cause", "the executor did not finish within " + settings.executionTimeout()));
+          return approving(s, index + 1);
+        })
+        .onMessage(Executed.class, m -> m.actionId().equals(approved.actionId()), m -> {
+          timers.cancel(timerKey);
+          if (m.error() != null) {
+            // The action stays APPROVED, not EXECUTED; the session still completes.
+            trajectory.log(EventType.ERROR, Map.of(
+                "step", "execution", "actionId", approved.actionId(), "cause", String.valueOf(m.error())));
+            return approving(s, index + 1);
+          }
+          trajectory.as("executor").log(EventType.ACTION_EXECUTED, Map.of(
+              "actionId", approved.actionId(), "actionType", approved.actionType(),
+              "outboxFile", m.file().toString(), "approvedBy", String.valueOf(approved.decidedBy())));
+          return approving(replaceAction(s, index, approved.executed(m.file().toString())), index + 1);
         })
         .build();
   }
@@ -384,7 +522,20 @@ public final class SessionActor {
     return s.withActions(list);
   }
 
-  private Behavior<Command> failed(State s, StepFailed m) {
+  private Behavior<Command> failed(State s0, StepFailed m) {
+    // FR-14: a finding the Judge rejected and the Reviewer never got to revise goes to the human as
+    // UNVERIFIED, with a final verdict; it is not left looking like a withdrawal.
+    List<Finding> closed = new ArrayList<>();
+    for (Finding f : s0.findings()) {
+      if (f.status() == FindingStatus.REJECTED && openRejections.contains(f.findingId())) {
+        Finding u = f.withVerdict(FindingStatus.UNVERIFIED,
+            "not revised: the session stopped at " + m.step() + "; second check: " + f.verdictReason());
+        logFinalVerdict(u, "REJECTED", "session", null);
+        closed.add(u);
+      }
+    }
+    openRejections.clear();
+    State s = closed.isEmpty() ? s0 : s0.withFindings(merge(s0.findings(), closed));
     // Stop the workers now, so a late LLM answer can't start another paid call or log after the ERROR.
     ctx.stop(reviewer);
     ctx.stop(judge);
@@ -452,6 +603,7 @@ public final class SessionActor {
     out.put("findings", s.findings().size());
     out.put("verified", (int) s.findings().stream().filter(f -> f.status() == FindingStatus.VERIFIED).count());
     out.put("unverified", (int) s.findings().stream().filter(f -> f.status() == FindingStatus.UNVERIFIED).count());
+    out.put("rejected", (int) s.findings().stream().filter(f -> f.status() == FindingStatus.REJECTED).count());
     out.put("actions", s.actions().size());
     return out;
   }

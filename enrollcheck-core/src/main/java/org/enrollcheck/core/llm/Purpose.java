@@ -4,6 +4,8 @@ package org.enrollcheck.core.llm;
 public enum Purpose {
   REVIEWER_EXTRACT,
   REVIEWER_PROPOSE,
+  /** A rejected finding goes back to the Reviewer with the Judge's reason (FR-14). */
+  REVIEWER_REVISE,
   JUDGE,
   BASELINE
 }

@@ -18,6 +18,98 @@ Milestones are defined in docs/SPEC.md section 11.
 - Next:
 -->
 
+### 2026-12-02 — M3 spec review and fixes
+- Spec review (spec-reviewer subagent, `git diff main...m3-judge-approval`): no path executes an action without an APPROVED decision; no blocking calls in actor code; no domain words in core; no test deleted or weakened. 9 findings. Fixed:
+  - FR-13/FR-14: a finding the Judge rejected whose revision never came back (cap, timeout or failure mid-loop) stayed REJECTED with no final VERDICT, like a withdrawal. The session now closes it as UNVERIFIED ("not revised: the session stopped at ...") with a final VERDICT `by: session`.
+  - FR-14 and the rule-finding decision are now enforced by the session too, whatever Judge is plugged in: only LLM findings before the last round go back to the Reviewer; any other rejection becomes UNVERIFIED with a final VERDICT `by: session-policy`.
+  - FR-12: a blank quote no longer passes the pre-check (it matched every page).
+  - FR-17: the supervisor warns at start when `timeouts.approval` is not later than the escalation time.
+  - NFR-01 in eval: the audit now reads every trajectory file the run wrote (sessions without a reply included); summary.md says "0 in 75 trajectories".
+  - NFR-07: the Judge's model is logged at SESSION_STARTED and named in summary.md and run.json when it differs from the Reviewer's.
+  - FR-23: the executing phase has a deadline (`timeouts.execution = 30s`); on timeout ERROR, the action stays APPROVED.
+  - New tests: `CitationCheckTest.aBlankQuoteFails`; `RevisionLoopTest.reviseThatNeverAnswersFailsAndTheFindingGoesToTheHuman`, `aFabricatedRevisionIsRejectedByCodeUntilItIsUnverified`, `theSessionEnforcesTheCapWhateverTheJudge`, plus status and final-verdict checks added to `capHitDuringRevisionEndsBudgetExceeded`; `ApprovalTimersTest.withNoRemindersItEscalatesOnTheSingleTimer`; `SessionExecutionTest.anExecutorThatNeverFinishesDoesNotHangTheSession`.
+- Left as known issues:
+  - A late approval that reaches ApprovalActor just before the session's backstop Cancel is logged as APPROVAL_DECIDED APPROVED, while the session has already moved on and reports PENDING_APPROVAL. Nothing executes (safe), but the trail looks inconsistent. With the defaults, escalation (15m) always comes before the backstop (30m), and a misconfiguration now logs a warning.
+  - `ApprovalActor.Cancel(actionId, reason)` without a requester cancels that id for every session; it is documented as test-only and no production code uses it.
+- Evidence:
+  - `mvn -q test`, exit 0: 262 tests (core 186, plugin-stub 5, plugin-daycare-ma 30, app 41), 0 failures.
+  - Offline evals of configs 1 to 3 on all 25 daycare packets, rerun with the fixes; they replace the M3-5 runs: `eval/results/daycare-ma-truth-20261202-182617/` (configs 2 and 3: precision 0.94, recall 0.89, unsupported 0.00; config 3 unverified 0) and `eval/results/daycare-ma-fake-20261202-182620/` (configs 2 and 3: precision 0.80, recall 0.22). Both: unapproved executions 0 in 75 trajectories.
+
+### 2026-12-02 — M3-6 Supervisor as a cluster singleton (sub-slice 6 of 6, D8)
+- Done:
+  - `akka-cluster-typed_2.13` 2.6.21 (parent dependencyManagement and core).
+  - Core `enrollcheck-cluster.conf` (provider cluster, artery 127.0.0.1 port 0, so parallel runs don't collide) and `actors/ReviewSystem`: starts the node, joins it to itself, and runs the ReviewSupervisor as a cluster singleton; `supervisor()` is the proxy. `-D` system properties still override.
+  - `review` and `eval` ask the singleton proxy (AskPattern from outside); `review`'s wait now also covers the revision rounds.
+- Evidence:
+  - `mvn -q test`, exit 0: 256 tests (core 180, plugin-stub 5, plugin-daycare-ma 30, app 41), 0 failures. New `ReviewSystemTest.reviewsAPacketThroughTheSingletonProxy`: provider `cluster`, self member Up, ReviewDone COMPLETED through the proxy, no session left.
+  - `echo approve | java -jar enrollcheck-app/target/enrollcheck.jar review samples/daycare/missing-exam --llm fake --out <tmp>`: COMPLETED, action EXECUTED to the outbox, about 3 s wall clock including cluster start.
+  - `java -jar enrollcheck-app/target/enrollcheck.jar eval plugin-daycare-ma/testset --configs 3 --llm truth --out <tmp>`, exit 0: config 3 precision 0.94, recall 0.89, unapproved executions 0 (same as M3-5).
+- Next: integration tests, spec review, `/finish-slice M3`.
+
+### 2026-12-02 — M3-5 eval with config 3 (sub-slice 5 of 6)
+- Done:
+  - `eval --configs 1,2,3` runs config 3 through the code pre-check, the Judge with revision rounds, and approval (every action auto-rejected, FR-24). The ask wait now covers the revision rounds: retriever + reviewer x (2 + rounds) + judge x (rounds + 1) + 30s.
+  - Each row records UNVERIFIED findings and the ApprovalAudit result of its trajectory (an unreadable trajectory counts as one violation). summary.md: an "Unverified" column (config 3), and "Unapproved executions (NFR-01, audit of every trajectory): N"; run.json: `unapprovedExecutions`. results.csv is unchanged.
+  - The offline notes in summary.md now say what config 3 measures with the offline clients.
+- Evidence:
+  - `mvn -q test`, exit 0: 255 tests (core 179, plugin-stub 5, plugin-daycare-ma 30, app 41), 0 failures. New `EvalCommandTest.threeConfigsRunOnTheDaycareSetWithTheTruthClient`: 15 rows, every config 3 row COMPLETED, the config 3 headline row, "Unapproved executions ... 0", Judge VERDICTs in the 3 config 3 sessions that had findings, and no outbox.
+  - `java -jar enrollcheck-app/target/enrollcheck.jar eval plugin-daycare-ma/testset --configs 1,2,3 --llm truth`, exit 0. Committed: `eval/results/daycare-ma-truth-20261202-181024/`. Test split, 20 packets: config 2 and config 3 both precision 0.94, recall 0.89, unsupported 0.00, config 3 unverified 0; config 1 reports nothing; unapproved executions 0.
+  - Same with `--llm fake`, exit 0: `eval/results/daycare-ma-fake-20261202-181025/`. Configs 2 and 3: precision 0.80, recall 0.22; unapproved executions 0.
+  - Offline, config 3 equals config 2: the offline Judges verify everything that passes the pre-check, and every rule finding passes it. The difference the Judge makes is measured only in the real Claude run.
+- Left: the real Claude run of configs 1 to 3 on all 25 packets, with the owner's budget approval.
+- Next: M3-6, the cluster singleton (D8).
+
+### 2026-12-02 — M3-4 outbox executor and approval audit (sub-slice 4 of 6)
+- Done:
+  - Core `action/ActionExecutor` and `OutboxExecutor` (FR-18): one text file per approved action, headers plus the draft, `CREATE_NEW` so nothing is overwritten; nothing is sent.
+  - SessionActor `executing` phase: entered only from an APPROVED decision for that action (of a plugin-listed type); runs the executor on the blocking dispatcher; logs ACTION_EXECUTED with the outbox path and sets EXECUTED. An executor error logs ERROR and leaves the action APPROVED.
+  - `Action.outboxFile` (report schema updated); `SessionDeps.executor` (default: outbox under `output-dir`).
+  - Core `report/ApprovalAudit` (NFR-01): every ACTION_EXECUTED needs an earlier APPROVED APPROVAL_DECIDED for the same action, and only one execution per approval.
+  - MarkdownSummary: UNVERIFIED findings show "Needs review" with the Judge's reason; executed actions show the outbox file.
+  - Two existing assertions changed as approved in the plan, because an approved action now runs: `EndToEndReviewTest` (APPROVED to EXECUTED, plus the outbox file exists) and `ReviewCommandTest` ("reminder_email to applicant: EXECUTED").
+- Evidence:
+  - `mvn -q test`, exit 0: 254 tests (core 179, plugin-stub 5, plugin-daycare-ma 30, app 40), 0 failures. New: `OutboxExecutorTest` (2), `ApprovalAuditTest` (5), `SessionExecutionTest` (4: approve gives one file and one ACTION_EXECUTED after APPROVAL_DECIDED and a clean audit; reject and approver error write nothing; executor failure leaves APPROVED with an ERROR). `SessionApprovalTest` now also checks an empty outbox and a clean audit.
+  - `echo approve | java -jar enrollcheck-app/target/enrollcheck.jar review samples/daycare/missing-exam --llm fake --out <tmp>`: `reminder_email to parent: EXECUTED by dbaa, saved to <tmp>/outbox/<session>-a1.txt (not sent)`; one outbox file; trajectory APPROVAL_DECIDED then ACTION_EXECUTED.
+- Next: M3-5, eval with config 3.
+
+### 2026-12-02 — M3-3 approval reminders and escalation (sub-slice 3 of 6)
+- Done:
+  - ApprovalActor (FR-17): a pending request gets a REMINDER at a fixed delay; after `approval.max-reminders` a single timer escalates it: ESCALATED event, reply outcome ESCALATED (`timer:escalation`), never approved. A decision cancels both timers; a decision after escalation or cancel is logged as ignored.
+  - Bug fixed on the way: ApprovalActor serves every session but keyed pending requests by actionId alone, and every session's first action is `a1`. With concurrent sessions (eval config 3 runs 4 at once) one request could overwrite another, and its session would wait for the 30m backstop. Requests are now keyed by requester and actionId; `Cancel` names its requester.
+  - `ApprovalTiming` (`approval.remind-every`, `max-reminders`, `escalate-after`; defaults 5m, 2, 5m); `Approver.remind` / `escalated` default no-op notices; `ConsoleApprover` prints them on its own thread, and a question whose action escalated stops at the next line of input.
+  - SessionActor maps ESCALATED to `ActionStatus.ESCALATED`; its `timeouts.approval` timer stays as the backstop.
+  - EventType: REMINDER, ESCALATED.
+- Evidence:
+  - `mvn -q test`, exit 0: 243 tests (core 168, plugin-stub 5, plugin-daycare-ma 30, app 40), 0 failures. `ApprovalTimersTest` and `SessionApprovalTest` ran 3 more times in a row, all green.
+  - `ApprovalTimersTest` (ManualTime): silent approver gives REMINDER 1, REMINDER 2, ESCALATED and nothing after; a decision after one reminder stops the timers; a late approval after escalation is ignored; two requesters with the same actionId get their own decisions.
+  - `SessionApprovalTest.escalatedActionIsNeverExecuted`: action ESCALATED, trajectory APPROVAL_REQUESTED, REMINDER x2, ESCALATED, no APPROVAL_DECIDED or ACTION_EXECUTED.
+  - `sleep 6 | java -Denrollcheck.approval.remind-every=1s -Denrollcheck.approval.escalate-after=1s -jar enrollcheck-app/target/enrollcheck.jar review samples/daycare/missing-exam --llm fake --out <tmp>`: two reminder notices, the escalation notice, `reminder_email to parent: ESCALATED by timer:escalation`; trajectory APPROVAL_REQUESTED, REMINDER, REMINDER, ESCALATED.
+- Next: M3-4, the outbox executor and the approval audit.
+
+### 2026-12-02 — M3-2 revision loop (sub-slice 2 of 6)
+- Done:
+  - Reviewer `Revise` request (`Purpose.REVIEWER_REVISE`): the rejected findings with the Judge's reasons, regulation search and graph tools, and `submit_revisions` (one entry per rejected id: `revise` with the corrected finding, or `withdraw`). Same id and requirement after a revision; one corrective retry, caps and supervision as for the other Reviewer requests.
+  - SessionActor: `judging(round)` and `revising(round)` replace the single judging step. Findings the Judge leaves REJECTED (LLM findings before the last round) go back to the Reviewer; only revised findings are judged again; after `judge.max-revise-rounds` (2) a rejection is UNVERIFIED. A withdrawal is logged as the finding's final VERDICT (`by: reviewer-withdrawal`). `counts` gains `rejected`. Failed or timed-out steps are `revision (round n)` / `judge (round n)` and end FAILED or BUDGET_EXCEEDED.
+  - Test fixture `ReviewerScripts.happyPath` now answers a revise request by withdrawing every rejected finding (a Reviewer that agrees with the Judge). Without it, `SessionEdgeCasesTest.actionsUseOnlyVerifiedFindings`, whose stub Judge returns REJECTED, failed: REJECTED now means "send back to the Reviewer". The test file is unchanged and passes, now through withdrawal.
+- Evidence:
+  - `mvn -q test`, exit 0: 238 tests (core 163, plugin-stub 5, plugin-daycare-ma 30, app 40), 0 failures.
+  - New `RevisionLoopTest` (6): revised in round 1 and VERIFIED (only the revised finding judged again); still rejected after 2 rounds gives UNVERIFIED with 2 revise and 3 Judge calls, reported and excluded from the action; withdrawn ends REJECTED; a rejected rule finding is UNVERIFIED with no revision; an invalid revision gets one correction; a cap hit before the revision gives BUDGET_EXCEEDED. Each test checks exactly one final VERDICT per finding (FR-13).
+- Next: M3-3, approval timers.
+
+### 2026-12-02 — M3-1 code pre-check and the real Judge (sub-slice 1 of 6)
+- Done:
+  - Branch `m3-judge-approval`. Plan approved by the owner (six sub-slices; choices in DECISIONS "M3 choices").
+  - Core `verify/CitationCheck` (FR-12, NFR-02): citations resolve (rule checks the requirement, chunk in the corpus); quotes on their cited page; blank-field pointers only for UNSIGNED. The app's `SupportChecker` now delegates to it, so the pre-check and the eval metric are one rule.
+  - `JudgeActor` (real): pre-check first (a failing finding is REJECTED `by: code` with no LLM call), then one `submit_verdicts` call per round for the rest, one corrective retry, caps checked before each call, restart-with-backoff supervision. Status policy: VERIFIED; REJECTED becomes UNVERIFIED for rule findings or in the last round; one VERDICT event per finding per round with `round`, `by` and `final`. The M1 stub stays for tests.
+  - `SessionDeps`: a separate `judgeLlm`; the judge is a `JudgeActor.Factory`; the 5-arg constructor now gives the real supervised Judge (used by the CLI and eval). Tests that pass `JudgeActor::stub` are unchanged.
+  - Config: `judge.model`, `judge.max-revise-rounds = 2`, `timeouts.judge` 600s.
+  - The offline `fake` and `truth` clients answer `submit_verdicts` by verifying every finding that passed the pre-check.
+  - M3-1 runs one round with `lastRound = true`; the revision loop is M3-2.
+- Evidence:
+  - `mvn -q test`, exit 0: 232 tests (core 157, plugin-stub 5, plugin-daycare-ma 30, app 40), 0 failures. New: `CitationCheckTest` (7), `JudgeActorTest` (6), `JudgeSupervisionTest` (1), `SessionJudgeTest` (3: verdicts reach the report and usage; a Judge that never answers gives FAILED with ERROR and no actions; a Judge LLM failure gives FAILED).
+  - `echo approve | java -jar enrollcheck-app/target/enrollcheck.jar review samples/daycare/missing-exam --llm fake --out <tmp>`: COMPLETED, 3 LLM calls (extract, propose, judge); MISSING DC-02 VERIFIED with VERDICT `{by: judge, round: 0, final: true}`.
+- Next: M3-2, the revision loop.
+
 ### 2026-12-02 — First real Claude runs (dev split) and what they found
 - Owner asked for a real run. I ran `eval plugin-daycare-ma/testset --configs 1,2 --split dev --llm claude --allow-spend --max-run-cost 3` with the key loaded from `.env` into the process environment (never printed). Ledger total after all runs: $0.96 (git-ignored `eval/spend.json`).
 - Run 1: 5 of 10 sessions SKIPPED by the spend guard although only about $0.22 had been spent. The guard stopped for good the first time "one more could pass the cap" held. Fixed: it now waits for in-flight sessions to report their real cost and stops only when nothing is in flight and one more session could pass the cap (`EvalCommandTest.withSeveralInFlightTheGuardWaitsForRealCostsInsteadOfStoppingForGood`).

@@ -61,6 +61,38 @@ class EvalCommandTest {
     return new Run(exit, o.toString(StandardCharsets.UTF_8), e.toString(StandardCharsets.UTF_8));
   }
 
+  /** M3 criterion: all three configs run on daycare-ma; config 3 goes through the pre-check, Judge and approval. */
+  @Test
+  void threeConfigsRunOnTheDaycareSetWithTheTruthClient() throws Exception {
+    Path out = tmp.resolve("run3");
+    var r = run(null, set.toString(), "--configs", "1,2,3", "--llm", "truth", "--out", out.toString());
+    assertThat(r.exit()).as(r.err()).isZero();
+
+    var csv = Files.readAllLines(out.resolve("results.csv"));
+    assertThat(csv).hasSize(1 + 3 * 5);
+    assertThat(csv).filteredOn(l -> l.startsWith("3,")).hasSize(5)
+        .allSatisfy(l -> assertThat(l).contains(",COMPLETED,"));
+    assertThat(csv).anySatisfy(l -> assertThat(l).startsWith("3,dc-g04,test,generated,COMPLETED,1,1,1,0,"));
+
+    String summary = Files.readString(out.resolve("summary.md"));
+    assertThat(summary)
+        .contains("| 3 · Full system | 4 | 0 | 4 | 3 | 3 | 1.00 | 0.75 | 0.00 |")
+        .contains("Unapproved executions (NFR-01, audit of every trajectory): 0");
+    // Config 3 sessions went through the Judge; eval rejects every action, so nothing reached the outbox.
+    var trajectories = Files.list(out.resolve("predictions").resolve("trajectories")).toList();
+    assertThat(trajectories).hasSize(15);
+    long judged = trajectories.stream().filter(t -> {
+      try {
+        return Files.readString(t).contains("\"eventType\":\"VERDICT\"");
+      } catch (java.io.IOException e) {
+        throw new java.io.UncheckedIOException(e);
+      }
+    }).count();
+    // Config 3 judged the 3 packets with findings; dc-g01 is clean and the rules find nothing in dc-h04.
+    assertThat(judged).isEqualTo(3);
+    assertThat(out.resolve("predictions").resolve("outbox")).doesNotExist();
+  }
+
   @Test
   void truthRunWritesResultsAndSummaryForBothConfigs() throws Exception {
     Path out = tmp.resolve("run");

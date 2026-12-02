@@ -47,7 +47,14 @@ public final class ReviewSupervisor {
 
   public static Behavior<Command> create(PluginRegistry registry, SessionDeps deps, Approver approver) {
     return Behaviors.setup(ctx -> {
-      var approvals = ctx.spawn(ApprovalActor.create(approver, deps.clock()), "approvals");
+      var timing = deps.settings().approvalTiming();
+      if (deps.settings().approvalTimeout().compareTo(timing.escalatesAfter()) <= 0) {
+        ctx.getLog().warn("timeouts.approval ({}) is not later than the escalation time ({}): an unanswered approval "
+            + "hits the session backstop (PENDING_APPROVAL) before it can escalate (FR-17)",
+            deps.settings().approvalTimeout(), timing.escalatesAfter());
+      }
+      var approvals = ctx.spawn(ApprovalActor.create(approver, deps.clock(), deps.settings().approvalTiming()),
+          "approvals");
       var finishedAdapter = ctx.messageAdapter(SessionActor.Finished.class, SessionFinished::new);
       return running(ctx, registry, deps, approvals, finishedAdapter, new HashMap<>());
     });

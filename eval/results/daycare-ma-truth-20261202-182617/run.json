@@ -1,0 +1,22 @@
+{
+  "meta" : {
+    "pluginId" : "daycare-ma",
+    "runId" : "daycare-ma-truth-20261202-182617",
+    "startedAt" : "2026-12-02T18:26:20.048238Z",
+    "llm" : "truth",
+    "model" : "offline-truth",
+    "effort" : "medium",
+    "store" : "memory",
+    "configHash" : "be26d2ad9533",
+    "testSet" : "plugin-daycare-ma/testset",
+    "packets" : 25,
+    "note" : "offline truth client: perfect field extraction and no LLM findings, so config 2 measures the rules and labels; config 1 reports nothing; config 3 adds the code pre-check, and its offline Judge verifies whatever passes it. Not a Claude result."
+  },
+  "configs" : [ 1, 2, 3 ],
+  "store" : "memory",
+  "split" : "all",
+  "costUsd" : 0.0,
+  "unapprovedExecutions" : 0,
+  "auditedTrajectories" : 75,
+  "judgeModel" : "offline-truth"
+}

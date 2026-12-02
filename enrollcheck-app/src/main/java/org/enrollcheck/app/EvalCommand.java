@@ -1,6 +1,5 @@
 package org.enrollcheck.app;
 
-import akka.actor.typed.ActorSystem;
 import akka.actor.typed.javadsl.AskPattern;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
@@ -31,6 +30,7 @@ import org.enrollcheck.app.eval.SupportChecker;
 import org.enrollcheck.app.eval.TestSet;
 import org.enrollcheck.app.eval.TruthLlmClient;
 import org.enrollcheck.core.actors.ReviewSupervisor;
+import org.enrollcheck.core.actors.ReviewSystem;
 import org.enrollcheck.core.actors.SessionDeps;
 import org.enrollcheck.core.approval.AutoRejectApprover;
 import org.enrollcheck.core.config.EnrollCheckSettings;
@@ -187,16 +187,25 @@ public final class EvalCommand implements Callable<Integer> {
       return 2;
     }
 
-    var deps = new SessionDeps(client, stores.factory, settings, clock, Duration.ofMillis(200));
-    var system = ActorSystem.create(
-        ReviewSupervisor.create(PluginRegistry.fromClasspath(), deps, new AutoRejectApprover()), "enrollcheck-eval",
-        config);
+    // FR-13: the Judge gets its own client when enrollcheck.judge.model differs from llm.model.
+    LlmClient judgeClient = client;
+    if (llmOverride == null && llm == LlmChoice.claude && !settings.judgeModel().equals(settings.model())) {
+      judgeClient = new RetryingLlmClient(
+          AnthropicLlmClient.fromEnv(settings.judgeModel(), settings.effort(), settings.requestTimeout()),
+          settings.maxAttempts(), settings.retryBaseDelay());
+    }
+    var deps = new SessionDeps(client, judgeClient, stores.factory, settings, clock, Duration.ofMillis(200));
+    // D8: a single-node cluster; the Supervisor is a cluster singleton reached through its proxy.
+    var reviewSystem = ReviewSystem.start("enrollcheck-eval", config, PluginRegistry.fromClasspath(), deps,
+        new AutoRejectApprover());
     var support = new SupportChecker(plugin.get());
     List<ResultRow> rows = new ArrayList<>();
     double spent = 0;
     int window = Math.max(1, settings.maxConcurrentSessions());
-    Duration wait = settings.retrieverTimeout().plus(settings.reviewerTimeout().multipliedBy(2))
-        .plus(settings.judgeTimeout()).plusSeconds(30);
+    // Extraction and proposal, then each revision round adds a Reviewer and a Judge step (FR-14).
+    int rounds = settings.maxReviseRounds();
+    Duration wait = settings.retrieverTimeout().plus(settings.reviewerTimeout().multipliedBy(2 + rounds))
+        .plus(settings.judgeTimeout().multipliedBy(rounds + 1)).plusSeconds(30);
     try {
       for (int c : configs) {
         ReviewConfig rc = CONFIGS.get(c);
@@ -215,8 +224,9 @@ public final class EvalCommand implements Callable<Integer> {
             rows.add(skipped(c, item, "not started: the run cost cap $" + runCap + " could be passed"));
             continue;
           }
-          inFlight.put(item, AskPattern.<ReviewSupervisor.Command, ReviewSupervisor.SubmitResult>ask(system,
-                  r -> new ReviewSupervisor.SubmitPacket(item.packet(), rc, r), wait, system.scheduler())
+          inFlight.put(item, AskPattern.<ReviewSupervisor.Command, ReviewSupervisor.SubmitResult>ask(
+                  reviewSystem.supervisor(), r -> new ReviewSupervisor.SubmitPacket(item.packet(), rc, r), wait,
+                  reviewSystem.system().scheduler())
               .toCompletableFuture());
         }
         while (!inFlight.isEmpty()) {
@@ -229,8 +239,7 @@ public final class EvalCommand implements Callable<Integer> {
         double costSoFar = rows.stream().mapToDouble(ResultRow::costUsd).sum();
         SpendLedger.load(ledgerFile).record(runId, costSoFar, clock.instant().toString());
       }
-      system.terminate();
-      system.getWhenTerminated().toCompletableFuture().get(30, TimeUnit.SECONDS);
+      reviewSystem.shutdown(Duration.ofSeconds(30));
       stores.close();
     }
 
@@ -238,15 +247,22 @@ public final class EvalCommand implements Callable<Integer> {
     Files.createDirectories(runDir);
     String note = switch (llm) {
       case truth -> "offline truth client: perfect field extraction and no LLM findings, so config 2 measures the "
-          + "rules and labels; config 1 reports nothing. Not a Claude result.";
-      case fake -> "offline fake client: no field values and no LLM findings; this measures the pipeline only.";
+          + "rules and labels; config 1 reports nothing; config 3 adds the code pre-check, and its offline Judge "
+          + "verifies whatever passes it. Not a Claude result.";
+      case fake -> "offline fake client: no field values and no LLM findings, and an offline Judge that verifies "
+          + "whatever passes the code pre-check; this measures the pipeline only.";
       case claude -> null;
     };
-    var meta = new SummaryWriter.Meta(pluginId, runId, clock.instant().toString(), llm.name(), client.model(),
+    // NFR-07: the Judge's model is named when it differs from the Reviewer's.
+    String model = judgeClient.model().equals(client.model()) ? client.model()
+        : client.model() + " (judge: " + judgeClient.model() + ")";
+    var meta = new SummaryWriter.Meta(pluginId, runId, clock.instant().toString(), llm.name(), model,
         settings.effort(), store.name(), configHash(config, client.model(), store.name()), testSet.toString(),
         set.items().size(), note);
     Files.writeString(runDir.resolve("results.csv"), SummaryWriter.csv(rows), StandardCharsets.UTF_8);
-    String summary = SummaryWriter.render(meta, rows);
+    // NFR-01 over every trajectory the run wrote, including sessions whose reply never came back.
+    var audit = auditAll(runDir.resolve("predictions").resolve("trajectories"));
+    String summary = SummaryWriter.render(meta, rows, audit[0], audit[1]);
     Files.writeString(runDir.resolve("summary.md"), summary, StandardCharsets.UTF_8);
     Map<String, Object> run = new LinkedHashMap<>();
     run.put("meta", meta);
@@ -254,6 +270,9 @@ public final class EvalCommand implements Callable<Integer> {
     run.put("store", store.name());
     run.put("split", split);
     run.put("costUsd", spent);
+    run.put("unapprovedExecutions", audit[0]);
+    run.put("auditedTrajectories", audit[1]);
+    run.put("judgeModel", judgeClient.model());
     Files.writeString(runDir.resolve("run.json"),
         Json.mapper().writerWithDefaultPrettyPrinter().writeValueAsString(run) + "\n", StandardCharsets.UTF_8);
     stdout.println(summary);
@@ -306,11 +325,37 @@ public final class EvalCommand implements Callable<Integer> {
     // The trajectory logs every LLM response with its cost, including calls of a step that later timed
     // out, which the report's usage leaves out; spend is the larger of the two.
     var logged = loggedUsage(report.trajectoryPath());
+    int unverified = (int) report.findings().stream().filter(x -> x.status() == FindingStatus.UNVERIFIED).count();
     return new ResultRow(config, item.packet().packetId(), item.split(), item.source(), report.status().name(),
         match.expected(), match.reported(), match.matched(), unsupported, ms,
         Math.max(u.inputTokens(), logged.inputTokens()), Math.max(u.outputTokens(), logged.outputTokens()),
         Math.max(u.costUsd(), logged.costUsd()), Math.max(u.llmCalls(), logged.llmCalls()), report.error(),
-        match.byType());
+        match.byType(), unverified, auditViolations(report.trajectoryPath()));
+  }
+
+  /** {violations, trajectories} over every .jsonl file in {@code dir}. */
+  static int[] auditAll(Path dir) throws java.io.IOException {
+    if (!Files.isDirectory(dir)) {
+      return new int[] {0, 0};
+    }
+    int violations = 0;
+    int count = 0;
+    try (var files = Files.list(dir)) {
+      for (Path f : files.filter(p -> p.toString().endsWith(".jsonl")).sorted().toList()) {
+        violations += auditViolations(f.toString());
+        count++;
+      }
+    }
+    return new int[] {violations, count};
+  }
+
+  /** NFR-01 over one trajectory. A trajectory that can't be read can't be cleared, so it counts as one violation. */
+  static int auditViolations(String trajectoryPath) {
+    try {
+      return org.enrollcheck.core.report.ApprovalAudit.violations(Path.of(trajectoryPath)).size();
+    } catch (java.io.IOException | RuntimeException e) {
+      return 1;
+    }
   }
 
   /** Sums the LLM_RESPONSE events of a trajectory: calls, tokens and cost. */

@@ -45,14 +45,37 @@ public final class ReviewerScripts {
    * one inconsistency on the first document.
    */
   public static FakeLlmClient happyPath(Packet packet) {
+    return happyPath(packet, req -> {
+      throw new IllegalStateException("no Judge scripted");
+    });
+  }
+
+  /** {@link #happyPath(Packet)}, with {@code judge} answering every JUDGE request. */
+  public static FakeLlmClient happyPath(Packet packet, java.util.function.Function<LlmRequest, LlmResponse> judge) {
     String firstDoc = packet.documents().get(0).documentId();
     String quote = packet.documents().get(0).pages().get(0).text().lines().findFirst().orElse("x");
     return new FakeLlmClient().otherwise(req -> {
+      if (req.purpose() == Purpose.JUDGE) {
+        return judge.apply(req);
+      }
       if (req.purpose() == Purpose.REVIEWER_EXTRACT) {
         return recordAll(packet);
       }
+      if (req.purpose() == Purpose.REVIEWER_REVISE) {
+        return withdrawAll(req);
+      }
       return req.messages().size() == 1 ? search("signed request form") : submitOneInconsistency(firstDoc, quote);
     });
+  }
+
+  /** A Reviewer that agrees with the Judge: withdraws every rejected finding the revise request offers (FR-14). */
+  public static LlmResponse withdrawAll(LlmRequest req) {
+    var revisions = org.enrollcheck.core.util.Json.mapper().createArrayNode();
+    req.tools().stream().filter(t -> t.name().equals("submit_revisions")).findFirst().orElseThrow()
+        .inputSchema().at("/properties/revisions/items/properties/findingId/enum")
+        .forEach(id -> revisions.addObject().put("findingId", id.asText()).put("decision", "withdraw"));
+    return FakeLlmClient.tools(toolUse("submit_revisions",
+        org.enrollcheck.core.util.Json.mapper().createObjectNode().set("revisions", revisions).toString()));
   }
 
   /** The text of every tool result the request carries, joined. For assertions. */

@@ -71,7 +71,10 @@ class EndToEndReviewTest {
     assertThat(report.actions()).singleElement().satisfies(a -> {
       assertThat(a.actionType()).isEqualTo(FakePlugin.REMINDER.id());
       assertThat(a.findingIds()).containsExactlyInAnyOrder("FP-01:presence#1", "llm#1");
-      assertThat(a.status()).isEqualTo(ActionStatus.APPROVED);
+      // FR-18: an approved action runs through the outbox executor.
+      assertThat(a.status()).isEqualTo(ActionStatus.EXECUTED);
+      assertThat(a.outboxFile()).isNotNull();
+      assertThat(Path.of(a.outboxFile())).exists();
       assertThat(a.decidedBy()).isEqualTo("tester");
       assertThat(a.draft()).contains("Proof of identity is missing from the packet").contains(packet.packetId());
     });

@@ -51,9 +51,19 @@ public final class ReviewHarness {
   public ReviewHarness(ActorTestKit testKit, EnrollCheckPlugin plugin, LlmClient llm, Approver approver,
       EnrollCheckSettings settings, Clock clock, Function<Trajectory, Behavior<JudgeActor.Command>> judge,
       Function<EnrollCheckPlugin, org.enrollcheck.core.knowledge.KnowledgeStore> store) {
+    this(testKit, plugin, approver, new SessionDeps(llm, store, settings, clock, Duration.ofMillis(10), judge));
+  }
+
+  private ReviewHarness(ActorTestKit testKit, EnrollCheckPlugin plugin, Approver approver, SessionDeps deps) {
     this.testKit = testKit;
-    var deps = new SessionDeps(llm, store, settings, clock, Duration.ofMillis(10), judge);
     this.supervisor = testKit.spawn(ReviewSupervisor.create(new PluginRegistry(List.of(plugin)), deps, approver));
+  }
+
+  /** With the real, supervised Judge on the same fake client as the Reviewer. */
+  public static ReviewHarness withRealJudge(ActorTestKit testKit, EnrollCheckPlugin plugin, LlmClient llm,
+      Approver approver, EnrollCheckSettings settings) {
+    return new ReviewHarness(testKit, plugin, approver,
+        new SessionDeps(llm, InMemoryKnowledgeStore::new, settings, Clock.systemUTC(), Duration.ofMillis(10)));
   }
 
   public ActorRef<ReviewSupervisor.Command> supervisor() {

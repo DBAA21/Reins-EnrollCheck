@@ -10,4 +10,10 @@ import org.enrollcheck.core.model.Action;
  */
 public interface Approver {
   CompletionStage<Decision> decide(String packetId, Action action);
+
+  /** FR-17: the decision on {@code action} is still pending; this is reminder number {@code n}. Must not block. */
+  default void remind(String packetId, Action action, int n) {}
+
+  /** FR-17: nobody decided in time; the action is escalated and will not run. Must not block. */
+  default void escalated(String packetId, Action action) {}
 }

@@ -17,11 +17,22 @@ import org.enrollcheck.core.util.Json;
 /**
  * A deterministic stand-in for Claude, for {@code review --llm fake}: no network, no key, no cost.
  * It records every document with no field values and submits no findings, so the report shows exactly
- * what the deterministic rules found.
+ * what the deterministic rules found. As the Judge it verifies every finding it is shown: those are the
+ * ones that already passed the code pre-check (FR-12), so config 3 with it measures the pre-check only.
  */
 public final class OfflineLlmClient implements LlmClient {
 
   public static final String MODEL = "offline-fake";
+  static final String SUBMIT_VERDICTS = "submit_verdicts";
+
+  /** A submit_verdicts input that verifies every finding id the tool offers. */
+  public static JsonNode verifyAll(ToolDef tool, String reason) {
+    var verdicts = Json.mapper().createArrayNode();
+    for (JsonNode id : tool.inputSchema().at("/properties/verdicts/items/properties/findingId/enum")) {
+      verdicts.addObject().put("findingId", id.asText()).put("verdict", "VERIFIED").put("reason", reason);
+    }
+    return Json.mapper().createObjectNode().set("verdicts", verdicts);
+  }
   private final AtomicInteger ids = new AtomicInteger();
 
   @Override
@@ -41,6 +52,8 @@ public final class OfflineLlmClient implements LlmClient {
       } else if (tool.name().equals("submit_findings")) {
         calls.add(use(tool.name(), Json.mapper().createObjectNode()
             .put("summary", "offline fake: no LLM findings").set("findings", Json.mapper().createArrayNode())));
+      } else if (tool.name().equals(SUBMIT_VERDICTS)) {
+        calls.add(use(tool.name(), verifyAll(tool, "offline fake judge: passed the code pre-check")));
       }
     }
     var stop = calls.isEmpty() ? StopReason.END_TURN : StopReason.TOOL_USE;

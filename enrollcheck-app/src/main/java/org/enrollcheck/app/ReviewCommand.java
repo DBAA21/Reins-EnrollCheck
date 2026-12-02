@@ -1,6 +1,5 @@
 package org.enrollcheck.app;
 
-import akka.actor.typed.ActorSystem;
 import akka.actor.typed.javadsl.AskPattern;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
@@ -15,6 +14,7 @@ import java.time.Duration;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
 import org.enrollcheck.core.actors.ReviewSupervisor;
+import org.enrollcheck.core.actors.ReviewSystem;
 import org.enrollcheck.core.actors.SessionDeps;
 import org.enrollcheck.core.approval.Approver;
 import org.enrollcheck.core.approval.AutoRejectApprover;
@@ -138,17 +138,21 @@ public final class ReviewCommand implements Callable<Integer> {
       return 2;
     }
     var knowledge = stores.factory;
-    var deps = new SessionDeps(client, knowledge, settings, Clock.systemUTC(), Duration.ofMillis(200));
+    var deps = new SessionDeps(client, judgeClient(client, settings), knowledge, settings, Clock.systemUTC(),
+        Duration.ofMillis(200));
     // One approval wait per action type the plugin can propose (the session asks for them in turn).
     int approvals = registry.find(packet.pluginId()).map(p -> p.actionsRequiringApproval().size()).orElse(0);
-    var system = ActorSystem.create(ReviewSupervisor.create(registry, deps, chosen), "enrollcheck", config);
+    // D8: a single-node cluster; the Supervisor is a cluster singleton reached through its proxy.
+    var reviewSystem = ReviewSystem.start("enrollcheck", config, registry, deps, chosen);
     try {
-      Duration wait = settings.retrieverTimeout().plus(settings.reviewerTimeout().multipliedBy(2))
-          .plus(settings.judgeTimeout()).plus(settings.approvalTimeout().multipliedBy(Math.max(1, approvals)))
-          .plusSeconds(30);
+      // Extraction and proposal, the revision rounds (FR-14), then one approval wait per action type.
+      int rounds = settings.maxReviseRounds();
+      Duration wait = settings.retrieverTimeout().plus(settings.reviewerTimeout().multipliedBy(2 + rounds))
+          .plus(settings.judgeTimeout().multipliedBy(rounds + 1))
+          .plus(settings.approvalTimeout().multipliedBy(Math.max(1, approvals))).plusSeconds(30);
       ReviewSupervisor.SubmitResult result = AskPattern.<ReviewSupervisor.Command, ReviewSupervisor.SubmitResult>ask(
-              system, replyTo -> new ReviewSupervisor.SubmitPacket(packet, reviewConfig.value, replyTo), wait,
-              system.scheduler())
+              reviewSystem.supervisor(), replyTo -> new ReviewSupervisor.SubmitPacket(packet, reviewConfig.value, replyTo),
+              wait, reviewSystem.system().scheduler())
           .toCompletableFuture().get(wait.toMillis() + 5_000, TimeUnit.MILLISECONDS);
       return switch (result) {
         case ReviewSupervisor.Rejected r -> {
@@ -161,10 +165,19 @@ public final class ReviewCommand implements Callable<Integer> {
       if (console != null) {
         console.close();
       }
-      system.terminate();
-      system.getWhenTerminated().toCompletableFuture().get(10, TimeUnit.SECONDS);
+      reviewSystem.shutdown(Duration.ofSeconds(30));
       stores.close();
     }
+  }
+
+  /** FR-13: the Judge gets its own client when enrollcheck.judge.model differs from llm.model. */
+  private LlmClient judgeClient(LlmClient reviewer, EnrollCheckSettings settings) {
+    if (llmOverride != null || llm != LlmChoice.claude || settings.judgeModel().equals(settings.model())) {
+      return reviewer;
+    }
+    return new RetryingLlmClient(
+        AnthropicLlmClient.fromEnv(settings.judgeModel(), settings.effort(), settings.requestTimeout()),
+        settings.maxAttempts(), settings.retryBaseDelay());
   }
 
   private org.enrollcheck.core.model.Packet loadPacket() {
