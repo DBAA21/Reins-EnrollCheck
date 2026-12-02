@@ -1,0 +1,47 @@
+{
+  "d1" : {
+    "documentType" : "emergency-contacts",
+    "fields" : {
+      "childName" : "Casey Sky Specimen",
+      "childDateOfBirth" : "March 22, 2025",
+      "contact1Name" : "Chris Roe",
+      "contact1Phone" : "(555) 016-2242",
+      "contact1Address" : "77 Mock Lane, Springfield, MA",
+      "contact2Name" : "Jesse Fields",
+      "contact2Phone" : "(555) 017-8451",
+      "contact2Address" : "3 Placeholder Court, Springfield, MA"
+    }
+  },
+  "d2" : {
+    "documentType" : "immunization-record",
+    "fields" : {
+      "childName" : "Casey Sky Specimen",
+      "childDateOfBirth" : "2025-03-22",
+      "providerName" : "Lee Demoson, PA-C",
+      "providerSignature" : null,
+      "certificationDate" : "2026-07-11",
+      "doseDates" : "DTaP 2025-05-28, 2025-07-27; MMR 2026-04-20; Varicella 2026-04-20"
+    }
+  },
+  "d3" : {
+    "documentType" : "physical-exam",
+    "fields" : {
+      "childName" : "Casey Sky Specimen",
+      "childDateOfBirth" : "3/22/2025",
+      "examDate" : "March 7, 2026",
+      "practitionerName" : "Lee Demoson, PA-C",
+      "practitionerSignature" : "Lee Demoson",
+      "statementDate" : "2026-08-26"
+    }
+  },
+  "d4" : {
+    "documentType" : "enrollment-agreement",
+    "fields" : {
+      "childName" : "Casey Sky Specimen",
+      "childDateOfBirth" : "March 22, 2025",
+      "parentName" : "Robin Specimen",
+      "parentSignature" : "Robin Specimen",
+      "signatureDate" : "2026-07-29"
+    }
+  }
+}

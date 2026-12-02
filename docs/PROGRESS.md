@@ -18,6 +18,21 @@ Milestones are defined in docs/SPEC.md section 11.
 - Next:
 -->
 
+### 2026-12-02 — M2-4 seeded test-set generator and 25 labeled daycare packets (sub-slice 4 of 5)
+- Done:
+  - `enrollcheck-app` `testset/TestSetGenerator` (domain-free) and the CLI `enrollcheck generate <generator.yaml> --out <dir> [--seed]`.
+    - The YAML declares: value pools; dates relative to the asOfDate or to another value; document templates with `{{value}}`, `{{value|long}}` and `{{value|us}}`; the true fields per document; and defect ops (`dropDocument`, `setDate`, `blank`, `misspell`), each with the labels it causes.
+    - Seeded and byte-reproducible. It writes `manifest.json`, the documents, `expected.json` and `truth.json` (true field values, verbatim from the page, outside the manifest).
+  - `plugin-daycare-ma/testset/`: `generator.yaml` + 4 templates, 20 generated packets (`dc-g01`..`dc-g20`, seed 7374), 5 hand-written hard cases (`dc-h01`..`dc-h05`, built by `make_hand_cases.py`), `split.json` (5 dev / 20 test) and a README.
+    - Hard cases: one date of birth in four formats (clean); a nickname on the exam form; an exam declared as the enrollment agreement while the agreement is missing; an exam text that describes an 8-year-old for a 3-year-old; dates exactly at and one day past the 12-month window.
+  - Balance (D2): 6 of 25 packets clean (4 of 20 in test). MISSING, EXPIRED, UNSIGNED and INCONSISTENT each appear in at least 3 packets overall and in the test split. LATE has no daycare requirement; it comes with onboarding-ma.
+- Evidence:
+  - `mvn -q test`, exit 0: 191 tests (core 137, plugin-stub 5, plugin-daycare-ma 29, app 20), 0 failures.
+  - `GeneratorDeterminismTest`: the same seed is byte-identical, the committed `dc-g*` packets equal a fresh run, and another seed differs.
+  - `TestSetTest`: all 25 manifests load; labels name real requirements, types and documents; truth values are verbatim on their pages. With perfect extraction (truth.json), the rules find exactly the labeled issues of all 20 generated packets. The hard cases behave as documented: h01 clean, h02 caught, h03 reports DC-02 MISSING and misses DC-04 (declared type trusted), h04 missed (only reading catches it), h05 DC-01 EXPIRED.
+- Left / known issues: the generator varies names, dates, contacts and providers, but every packet has the same four document layouts.
+- Next: M2-5, the eval harness, the concurrency limit and summary.md.
+
 ### 2026-12-01 — M2-3 review configs, graph tools, Reviewer (sub-slice 3 of 5)
 - Done:
   - `ReviewConfig { LLM_ONLY, GROUNDED, FULL }` (SPEC section 9), carried by `SubmitPacket` (FULL by default) and logged at SESSION_STARTED.

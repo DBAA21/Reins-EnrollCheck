@@ -1,0 +1,10 @@
+{
+  "packetId" : "dc-g02",
+  "source" : "generated",
+  "defects" : [ "expire-exam" ],
+  "issues" : [ {
+    "requirementId" : "DC-02",
+    "type" : "EXPIRED",
+    "documentId" : "d3"
+  } ]
+}

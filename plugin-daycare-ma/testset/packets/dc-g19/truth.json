@@ -1,0 +1,47 @@
+{
+  "d1" : {
+    "documentType" : "emergency-contacts",
+    "fields" : {
+      "childName" : "Quinn Lee Mockley",
+      "childDateOfBirth" : "April 8, 2023",
+      "contact1Name" : "Kit Noe",
+      "contact1Phone" : "(555) 012-6235",
+      "contact1Address" : "77 Mock Lane, Springfield, MA",
+      "contact2Name" : "Taylor Brooks",
+      "contact2Phone" : "(555) 011-4404",
+      "contact2Address" : "150 Fictional Way, Springfield, MA"
+    }
+  },
+  "d2" : {
+    "documentType" : "immunization-record",
+    "fields" : {
+      "childName" : "Quinn Lee Mockley",
+      "childDateOfBirth" : "2023-04-08",
+      "providerName" : "Pat Example, NP",
+      "providerSignature" : "Pat Example",
+      "certificationDate" : "2025-12-08",
+      "doseDates" : "DTaP 2023-06-09, 2023-08-12; MMR 2024-04-07; Varicella 2024-04-07"
+    }
+  },
+  "d3" : {
+    "documentType" : "physical-exam",
+    "fields" : {
+      "childName" : "Quinn Lee Mockley",
+      "childDateOfBirth" : "4/8/2023",
+      "examDate" : "December 2, 2024",
+      "practitionerName" : "Pat Example, NP",
+      "practitionerSignature" : "Pat Example",
+      "statementDate" : "2026-08-27"
+    }
+  },
+  "d4" : {
+    "documentType" : "enrollment-agreement",
+    "fields" : {
+      "childName" : "Quinn Lee Mockley",
+      "childDateOfBirth" : "April 8, 2023",
+      "parentName" : "Robin Mockley",
+      "parentSignature" : "Robin Mockley",
+      "signatureDate" : "2026-07-31"
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "d1" : {
+    "documentType" : "emergency-contacts",
+    "fields" : {
+      "childName" : "Rowan Sky Specimen",
+      "childDateOfBirth" : "June 22, 2023",
+      "contact1Name" : "Chris Roe",
+      "contact1Phone" : "(555) 012-8425",
+      "contact1Address" : "77 Mock Lane, Springfield, MA",
+      "contact2Name" : "Sidney Banks",
+      "contact2Phone" : "(555) 013-2970",
+      "contact2Address" : "21 Specimen Drive, Springfield, MA"
+    }
+  },
+  "d3" : {
+    "documentType" : "physical-exam",
+    "fields" : {
+      "childName" : "Rowan Sky Specimen",
+      "childDateOfBirth" : "6/22/2023",
+      "examDate" : "July 9, 2026",
+      "practitionerName" : "Lee Demoson, NP",
+      "practitionerSignature" : null,
+      "statementDate" : "2026-08-24"
+    }
+  },
+  "d4" : {
+    "documentType" : "enrollment-agreement",
+    "fields" : {
+      "childName" : "Rowan Sky Specimen",
+      "childDateOfBirth" : "June 22, 2023",
+      "parentName" : "Jordan Specimen",
+      "parentSignature" : "Jordan Specimen",
+      "signatureDate" : "2026-07-28"
+    }
+  }
+}

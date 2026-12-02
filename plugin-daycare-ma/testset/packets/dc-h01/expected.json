@@ -1,0 +1,6 @@
+{
+  "packetId": "dc-h01",
+  "source": "hand-written",
+  "note": "Clean. The child's date of birth is written in four formats (ISO, long, short month, US); they are the same date, so DC-05 must not fire.",
+  "issues": []
+}

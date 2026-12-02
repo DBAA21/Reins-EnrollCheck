@@ -1,0 +1,9 @@
+{
+  "packetId" : "dc-g18",
+  "source" : "generated",
+  "defects" : [ "wrong-dob-immunization" ],
+  "issues" : [ {
+    "requirementId" : "DC-05",
+    "type" : "INCONSISTENT"
+  } ]
+}

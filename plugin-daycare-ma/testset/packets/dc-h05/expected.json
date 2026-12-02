@@ -1,0 +1,12 @@
+{
+  "packetId": "dc-h05",
+  "source": "hand-written",
+  "note": "Near the deadline, as of 2026-09-01: the exam on 2025-09-01 is exactly 12 months old and still valid; the immunization certification of 2025-08-31 is one day past 12 months (DC-01 EXPIRED, d2).",
+  "issues": [
+    {
+      "requirementId": "DC-01",
+      "type": "EXPIRED",
+      "documentId": "d2"
+    }
+  ]
+}

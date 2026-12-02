@@ -1,0 +1,10 @@
+{
+  "packetId" : "dc-g11",
+  "source" : "generated",
+  "defects" : [ "no-dose-dates" ],
+  "issues" : [ {
+    "requirementId" : "DC-01",
+    "type" : "MISSING",
+    "documentId" : "d2"
+  } ]
+}

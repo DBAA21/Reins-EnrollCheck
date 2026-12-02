@@ -1,0 +1,47 @@
+{
+  "d1" : {
+    "documentType" : "emergency-contacts",
+    "fields" : {
+      "childName" : "Emerson Jo Demoson",
+      "childDateOfBirth" : "March 9, 2024",
+      "contact1Name" : "Pat Doe",
+      "contact1Phone" : "(555) 017-5005",
+      "contact1Address" : "48 Sample Road, Springfield, MA",
+      "contact2Name" : "Ari Stone",
+      "contact2Phone" : "(555) 013-2725",
+      "contact2Address" : "150 Fictional Way, Springfield, MA"
+    }
+  },
+  "d2" : {
+    "documentType" : "immunization-record",
+    "fields" : {
+      "childName" : "Emerson Jo Demoson",
+      "childDateOfBirth" : "2024-03-09",
+      "providerName" : "Lee Demoson, NP",
+      "providerSignature" : "Lee Demoson",
+      "certificationDate" : "2026-07-14",
+      "doseDates" : "DTaP 2024-05-08, 2024-07-15; MMR 2025-04-08; Varicella 2025-04-08"
+    }
+  },
+  "d3" : {
+    "documentType" : "physical-exam",
+    "fields" : {
+      "childName" : "Emerson Jo Demoson",
+      "childDateOfBirth" : "3/9/2024",
+      "examDate" : "April 13, 2026",
+      "practitionerName" : "Lee Demoson, NP",
+      "practitionerSignature" : "Lee Demoson",
+      "statementDate" : "2026-08-20"
+    }
+  },
+  "d4" : {
+    "documentType" : "enrollment-agreement",
+    "fields" : {
+      "childName" : "Emerson Jo Demoson",
+      "childDateOfBirth" : "March 9, 2024",
+      "parentName" : "Drew Demoson",
+      "parentSignature" : null,
+      "signatureDate" : "2026-08-22"
+    }
+  }
+}

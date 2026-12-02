@@ -1,0 +1,36 @@
+{
+  "d1" : {
+    "documentType" : "emergency-contacts",
+    "fields" : {
+      "childName" : "Reese Ann Demoson",
+      "childDateOfBirth" : "July 22, 2022",
+      "contact1Name" : "Pat Doe",
+      "contact1Phone" : "(555) 019-7606",
+      "contact1Address" : "9 Demo Avenue, Springfield, MA",
+      "contact2Name" : "Sidney Banks",
+      "contact2Phone" : "(555) 018-1548",
+      "contact2Address" : "3 Placeholder Court, Springfield, MA"
+    }
+  },
+  "d3" : {
+    "documentType" : "physical-exam",
+    "fields" : {
+      "childName" : "Reese Ann Demoson",
+      "childDateOfBirth" : "7/22/2022",
+      "examDate" : "November 8, 2025",
+      "practitionerName" : "Lee Demoson, PA-C",
+      "practitionerSignature" : "Lee Demoson",
+      "statementDate" : "2026-08-24"
+    }
+  },
+  "d4" : {
+    "documentType" : "enrollment-agreement",
+    "fields" : {
+      "childName" : "Reese Ann Demoson",
+      "childDateOfBirth" : "July 22, 2022",
+      "parentName" : "Cameron Demoson",
+      "parentSignature" : "Cameron Demoson",
+      "signatureDate" : "2026-08-18"
+    }
+  }
+}

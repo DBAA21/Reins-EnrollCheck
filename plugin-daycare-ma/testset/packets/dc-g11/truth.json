@@ -1,0 +1,47 @@
+{
+  "d1" : {
+    "documentType" : "emergency-contacts",
+    "fields" : {
+      "childName" : "Jordan Ray Specimen",
+      "childDateOfBirth" : "January 18, 2023",
+      "contact1Name" : "Morgan Lee",
+      "contact1Phone" : "(555) 015-4865",
+      "contact1Address" : "12 Example Street, Springfield, MA",
+      "contact2Name" : "Taylor Brooks",
+      "contact2Phone" : "(555) 017-4985",
+      "contact2Address" : "150 Fictional Way, Springfield, MA"
+    }
+  },
+  "d2" : {
+    "documentType" : "immunization-record",
+    "fields" : {
+      "childName" : "Jordan Ray Specimen",
+      "childDateOfBirth" : "2023-01-18",
+      "providerName" : "Pat Example, MD",
+      "providerSignature" : "Pat Example",
+      "certificationDate" : "2026-04-21",
+      "doseDates" : null
+    }
+  },
+  "d3" : {
+    "documentType" : "physical-exam",
+    "fields" : {
+      "childName" : "Jordan Ray Specimen",
+      "childDateOfBirth" : "1/18/2023",
+      "examDate" : "June 11, 2026",
+      "practitionerName" : "Pat Example, MD",
+      "practitionerSignature" : "Pat Example",
+      "statementDate" : "2026-08-20"
+    }
+  },
+  "d4" : {
+    "documentType" : "enrollment-agreement",
+    "fields" : {
+      "childName" : "Jordan Ray Specimen",
+      "childDateOfBirth" : "January 18, 2023",
+      "parentName" : "Alex Specimen",
+      "parentSignature" : "Alex Specimen",
+      "signatureDate" : "2026-08-28"
+    }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "packetId" : "dc-g08",
+  "source" : "generated",
+  "defects" : [ "drop-immunization" ],
+  "issues" : [ {
+    "requirementId" : "DC-01",
+    "type" : "MISSING"
+  } ]
+}

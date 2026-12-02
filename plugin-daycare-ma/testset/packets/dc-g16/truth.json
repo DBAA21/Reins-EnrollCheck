@@ -1,0 +1,47 @@
+{
+  "d1" : {
+    "documentType" : "emergency-contacts",
+    "fields" : {
+      "childName" : "Jordan Ann Fictiva",
+      "childDateOfBirth" : "July 1, 2023",
+      "contact1Name" : "Pat Doe",
+      "contact1Phone" : "(555) 017-0410",
+      "contact1Address" : "48 Sample Road, Springfield, MA",
+      "contact2Name" : "Ari Stone",
+      "contact2Phone" : "(555) 018-6825",
+      "contact2Address" : "150 Fictional Way, Springfield, MA"
+    }
+  },
+  "d2" : {
+    "documentType" : "immunization-record",
+    "fields" : {
+      "childName" : "Jordan Ann Fictiva",
+      "childDateOfBirth" : "2023-07-01",
+      "providerName" : "Kim Fictiva, NP",
+      "providerSignature" : "Kim Fictiva",
+      "certificationDate" : "2026-02-09",
+      "doseDates" : "DTaP 2023-08-31, 2023-11-02; MMR 2024-07-25; Varicella 2024-07-25"
+    }
+  },
+  "d3" : {
+    "documentType" : "physical-exam",
+    "fields" : {
+      "childName" : "Jordan Ann Fictiva",
+      "childDateOfBirth" : "7/1/2023",
+      "examDate" : "March 22, 2026",
+      "practitionerName" : "Kim Fictiva, NP",
+      "practitionerSignature" : "Kim Fictiva",
+      "statementDate" : "2026-08-22"
+    }
+  },
+  "d4" : {
+    "documentType" : "enrollment-agreement",
+    "fields" : {
+      "childName" : "Jordan Ann Fitciva",
+      "childDateOfBirth" : "July 1, 2023",
+      "parentName" : "Jamie Fictiva",
+      "parentSignature" : "Jamie Fictiva",
+      "signatureDate" : "2026-07-30"
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "note": "D2: 5 dev packets for prompt iteration, 20 test packets for the headline numbers. Chosen so the test split still has at least 3 packets of every finding type daycare-ma can produce and 4 clean packets.",
+  "dev": ["dc-g01", "dc-g02", "dc-g07", "dc-g11", "dc-h01"],
+  "test": ["dc-g03", "dc-g04", "dc-g05", "dc-g06", "dc-g08", "dc-g09", "dc-g10", "dc-g12", "dc-g13", "dc-g14",
+           "dc-g15", "dc-g16", "dc-g17", "dc-g18", "dc-g19", "dc-g20", "dc-h02", "dc-h03", "dc-h04", "dc-h05"]
+}
