@@ -17,10 +17,12 @@ public final class SummaryWriter {
   static final Map<Integer, String> CONFIG_NAMES =
       Map.of(1, "1 · LLM only", 2, "2 · LLM + RAG + graph", 3, "3 · Full system");
 
+  static final java.util.Set<String> NOT_RUN = java.util.Set.of("SKIPPED", "REJECTED", "NO_REPLY");
+
   private SummaryWriter() {}
 
   public record Meta(String pluginId, String runId, String startedAt, String llm, String model, String effort,
-      String configHash, String testSet, int packets, String note) {}
+      String store, String configHash, String testSet, int packets, String note) {}
 
   public static String render(Meta meta, List<ResultRow> rows) {
     StringBuilder sb = new StringBuilder();
@@ -28,7 +30,8 @@ public final class SummaryWriter {
     sb.append("- Run: `").append(meta.runId()).append("`, started ").append(meta.startedAt()).append('\n');
     sb.append("- LLM client: `").append(meta.llm()).append("`, model `").append(meta.model()).append("`, effort `")
         .append(meta.effort()).append("`\n");
-    sb.append("- Config hash: `").append(meta.configHash()).append("`\n");
+    sb.append("- Knowledge store: `").append(meta.store()).append("`; config hash: `").append(meta.configHash())
+        .append("`\n");
     sb.append("- Test set: `").append(meta.testSet()).append("`, ").append(meta.packets()).append(" packets\n");
     if (meta.note() != null) {
       sb.append("- Note: ").append(meta.note()).append('\n');
@@ -69,9 +72,11 @@ public final class SummaryWriter {
       int matched = c.stream().mapToInt(ResultRow::matched).sum();
       int unsupported = c.stream().mapToInt(ResultRow::unsupported).sum();
       long notCompleted = c.stream().filter(r -> !r.status().equals("COMPLETED")).count();
-      double mean = c.stream().mapToLong(ResultRow::timeMs).average().orElse(0) / 1000.0;
-      double max = c.stream().mapToLong(ResultRow::timeMs).max().orElse(0) / 1000.0;
-      double tokens = c.stream().mapToLong(r -> r.inputTokens() + r.outputTokens()).average().orElse(0);
+      // Time and tokens are averaged over sessions that ran; skipped, rejected or unanswered rows have none.
+      List<ResultRow> ran = c.stream().filter(r -> !NOT_RUN.contains(r.status())).toList();
+      double mean = ran.stream().mapToLong(ResultRow::timeMs).average().orElse(0) / 1000.0;
+      double max = ran.stream().mapToLong(ResultRow::timeMs).max().orElse(0) / 1000.0;
+      double tokens = ran.stream().mapToLong(r -> r.inputTokens() + r.outputTokens()).average().orElse(0);
       double cost = c.stream().mapToDouble(ResultRow::costUsd).sum();
       sb.append("| ").append(CONFIG_NAMES.get(config)).append(" | ").append(c.size()).append(" | ").append(notCompleted)
           .append(" | ").append(expected).append(" | ").append(reported).append(" | ").append(matched).append(" | ")

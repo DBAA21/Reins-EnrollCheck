@@ -45,6 +45,18 @@ class MatcherTest {
   }
 
   @Test
+  void theCountIsTheLargestMatchingWhateverTheFindingOrder() {
+    Finding a = new Finding("a", "DC-05", "r", FindingType.INCONSISTENT, Origin.LLM, "d",
+        List.of(Evidence.quote("d1", 1, "q"), Evidence.quote("d2", 1, "q")), List.of(new Citation("r", "c", "s")),
+        FindingStatus.PROPOSED, null);
+    Finding b = f("DC-05", FindingType.INCONSISTENT, "d1");
+    var expected = List.of(new ExpectedIssue("DC-05", FindingType.INCONSISTENT, "d1"),
+        new ExpectedIssue("DC-05", FindingType.INCONSISTENT, "d2"));
+    assertThat(Matcher.match(List.of(a, b), expected).matched()).isEqualTo(2);
+    assertThat(Matcher.match(List.of(b, a), expected).matched()).isEqualTo(2);
+  }
+
+  @Test
   void pinnedLabelsAreMatchedFirst() {
     // One finding on d3; the pinned label needs exactly it, the loose label could take any.
     var r = Matcher.match(List.of(f("DC-01", FindingType.UNSIGNED, "d3"), f("DC-01", FindingType.UNSIGNED, "d2")),

@@ -212,6 +212,11 @@ public final class EvalCommand implements Callable<Integer> {
         }
       }
     } finally {
+      // Record real spend even when the run ends early or throws, so the total cap keeps protecting later runs.
+      if (paid) {
+        double costSoFar = rows.stream().mapToDouble(ResultRow::costUsd).sum();
+        SpendLedger.load(ledgerFile).record(runId, costSoFar, clock.instant().toString());
+      }
       system.terminate();
       system.getWhenTerminated().toCompletableFuture().get(30, TimeUnit.SECONDS);
       stores.close();
@@ -226,7 +231,8 @@ public final class EvalCommand implements Callable<Integer> {
       case claude -> null;
     };
     var meta = new SummaryWriter.Meta(pluginId, runId, clock.instant().toString(), llm.name(), client.model(),
-        settings.effort(), configHash(config, client.model()), testSet.toString(), set.items().size(), note);
+        settings.effort(), store.name(), configHash(config, client.model(), store.name()), testSet.toString(),
+        set.items().size(), note);
     Files.writeString(runDir.resolve("results.csv"), SummaryWriter.csv(rows), StandardCharsets.UTF_8);
     String summary = SummaryWriter.render(meta, rows);
     Files.writeString(runDir.resolve("summary.md"), summary, StandardCharsets.UTF_8);
@@ -237,9 +243,6 @@ public final class EvalCommand implements Callable<Integer> {
     run.put("costUsd", spent);
     Files.writeString(runDir.resolve("run.json"),
         Json.mapper().writerWithDefaultPrettyPrinter().writeValueAsString(run) + "\n", StandardCharsets.UTF_8);
-    if (paid) {
-      SpendLedger.load(ledgerFile).record(runId, spent, clock.instant().toString());
-    }
     stdout.println(summary);
     stdout.println("Wrote " + runDir.resolve("results.csv") + " and " + runDir.resolve("summary.md"));
     return 0;
@@ -287,9 +290,36 @@ public final class EvalCommand implements Callable<Integer> {
     int unsupported = (int) counted.stream().filter(x -> !support.supported(x, item.packet())).count();
     long ms = Duration.between(report.startedAt(), report.finishedAt()).toMillis();
     var u = report.usage();
+    // The trajectory logs every LLM response with its cost, including calls of a step that later timed
+    // out, which the report's usage leaves out; spend is the larger of the two.
+    var logged = loggedUsage(report.trajectoryPath());
     return new ResultRow(config, item.packet().packetId(), item.split(), item.source(), report.status().name(),
-        match.expected(), match.reported(), match.matched(), unsupported, ms, u.inputTokens(), u.outputTokens(),
-        u.costUsd(), u.llmCalls(), report.error(), match.byType());
+        match.expected(), match.reported(), match.matched(), unsupported, ms,
+        Math.max(u.inputTokens(), logged.inputTokens()), Math.max(u.outputTokens(), logged.outputTokens()),
+        Math.max(u.costUsd(), logged.costUsd()), Math.max(u.llmCalls(), logged.llmCalls()), report.error(),
+        match.byType());
+  }
+
+  /** Sums the LLM_RESPONSE events of a trajectory: calls, tokens and cost. */
+  static org.enrollcheck.core.model.Usage loggedUsage(String trajectoryPath) {
+    int calls = 0;
+    long in = 0;
+    long out = 0;
+    double cost = 0;
+    try {
+      for (String line : Files.readAllLines(Path.of(trajectoryPath))) {
+        var e = Json.mapper().readTree(line);
+        if (e.path("eventType").asText().equals("LLM_RESPONSE")) {
+          calls++;
+          in += e.path("inputTokens").asLong();
+          out += e.path("outputTokens").asLong();
+          cost += e.path("payload").path("costUsd").asDouble();
+        }
+      }
+    } catch (java.io.IOException e) {
+      return org.enrollcheck.core.model.Usage.NONE;
+    }
+    return new org.enrollcheck.core.model.Usage(calls, 0, in, out, cost);
   }
 
   private static ResultRow failed(int config, TestSet.Item item, String status, String error) {
@@ -302,14 +332,14 @@ public final class EvalCommand implements Callable<Integer> {
     return failed(config, item, "SKIPPED", why);
   }
 
-  /** NFR-07: a hash of every setting that can change results (not output paths or concurrency) and the model. */
-  static String configHash(Config config, String model) throws Exception {
+  /** NFR-07: a hash of every setting that can change results (not output paths or concurrency), the model and the store. */
+  static String configHash(Config config, String model, String store) throws Exception {
     var c = config.getConfig("enrollcheck");
     String text = c.entrySet().stream()
         .filter(e -> !e.getKey().equals("output-dir") && !e.getKey().startsWith("sessions.")
             && !e.getKey().startsWith("blocking-io-dispatcher") && !e.getKey().startsWith("eval."))
         .map(e -> e.getKey() + "=" + e.getValue().unwrapped())
-        .sorted().collect(Collectors.joining("\n")) + "\nclient-model=" + model;
+        .sorted().collect(Collectors.joining("\n")) + "\nclient-model=" + model + "\nstore=" + store;
     byte[] digest = MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
     return HexFormat.of().formatHex(digest).substring(0, 12);
   }

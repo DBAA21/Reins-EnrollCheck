@@ -67,8 +67,16 @@ class Neo4jKnowledgeStoreIT {
   @Test
   void kr01ReingestingGivesTheSameChunkIdsAndCounts() {
     var before = counts(FakePlugin.ID);
+    var idsBefore = graph.read(NamedQuery.LIST_CHUNK_IDS, Map.of("pluginId", ChecksPlugin.ID));
     var report = new CorpusIngestor(graph, EMBEDDER, new Chunker()).ingest(PERMIT);
+    new CorpusIngestor(graph, EMBEDDER, new Chunker(5, 1)).ingest(CHECKS);
     assertThat(counts(FakePlugin.ID)).isEqualTo(before);
+    // The split corpus too: the same chunkIds, not only the same number of them.
+    assertThat(graph.read(NamedQuery.LIST_CHUNK_IDS, Map.of("pluginId", ChecksPlugin.ID))).isNotEmpty()
+        .isEqualTo(idsBefore)
+        .extracting(r -> r.values().get("chunkId"))
+        .containsExactlyElementsOf(new Chunker(5, 1).chunk(CHECKS.corpus()).stream().map(Chunk::chunkId).sorted()
+            .toList());
     assertThat(report.passages()).isEqualTo(3);
     assertThat(report.chunks()).isEqualTo(3);
     assertThat(graph.read(NamedQuery.COUNT_REGULATION_CHUNKS, Map.of("pluginId", FakePlugin.ID)).get(0).values())

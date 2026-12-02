@@ -71,7 +71,7 @@ public final class TestSetGenerator {
       String packetId = "%s%02d".formatted(prefix, i);
       List<Defect> chosen = new ArrayList<>();
       // Spread the clean packets out; give the others one defect in turn, sometimes a second.
-      boolean isClean = (i - 1) % Math.max(1, count / clean) == 0 && countClean(ids, out) < clean;
+      boolean isClean = clean > 0 && (i - 1) % Math.max(1, count / clean) == 0 && countClean(ids, out) < clean;
       if (!isClean) {
         chosen.add(defects.get(next++ % defects.size()));
         if (rnd.nextDouble() < spec.path("secondDefectChance").asDouble(0.35)) {

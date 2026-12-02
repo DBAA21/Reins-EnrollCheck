@@ -36,10 +36,15 @@ public final class TruthLlmClient implements LlmClient {
   private static final Pattern PACKET = Pattern.compile("Packet (\\S+), as of ");
 
   private final Map<String, TestSet.Item> items;
+  /** truth.json per packet, read once here: complete() runs on the Reviewer's thread and must not block. */
+  private final Map<String, JsonNode> truths;
   private final AtomicInteger ids = new AtomicInteger();
 
   public TruthLlmClient(Map<String, TestSet.Item> itemsByPacketId) {
     this.items = Map.copyOf(itemsByPacketId);
+    Map<String, JsonNode> t = new java.util.HashMap<>();
+    items.forEach((id, item) -> t.put(id, truth(item)));
+    this.truths = Map.copyOf(t);
   }
 
   @Override
@@ -53,7 +58,7 @@ public final class TruthLlmClient implements LlmClient {
     for (ToolDef tool : request.tools()) {
       if (tool.name().equals("record_document_fields")) {
         TestSet.Item item = item(request);
-        JsonNode truth = truth(item);
+        JsonNode truth = truths.get(item.packet().packetId());
         for (JsonNode id : tool.inputSchema().at("/properties/documentId/enum")) {
           calls.add(use(tool.name(), record(item, truth, id.asText())));
         }

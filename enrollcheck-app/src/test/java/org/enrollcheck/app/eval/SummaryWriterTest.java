@@ -18,12 +18,20 @@ class SummaryWriterTest {
   void headlineUsesTheTestSplitAndComputesTheMetrics() {
     var rows = List.of(row(2, "a", "test", 2, 2, 1, 1, 1000), row(2, "b", "test", 2, 0, 0, 0, 3000),
         row(2, "c", "dev", 9, 9, 9, 0, 10));
-    var md = SummaryWriter.render(new SummaryWriter.Meta("daycare-ma", "run", "now", "truth", "m", "medium", "abc",
-        "set", 3, null), rows);
+    var md = SummaryWriter.render(new SummaryWriter.Meta("daycare-ma", "run", "now", "truth", "m", "medium", "memory",
+        "abc", "set", 3, null), rows);
     assertThat(md).contains("## Headline: test split (2 packets)")
         .contains("| 2 · LLM + RAG + graph | 2 | 0 | 4 | 2 | 1 | 0.50 | 0.25 | 0.50 | 2.00 | 3.00 | 150 | 0.0200 |")
         .contains("| 2 · LLM + RAG + graph | MISSING | 4 | 2 | 1 | 0.50 | 0.25 |")
         .contains("## Dev split (1 packets, not a headline result)");
+  }
+
+  @Test
+  void skippedRowsDoNotPullTheMeanTimeDown() {
+    var skipped = new ResultRow(2, "s", "test", "generated", "SKIPPED", 1, 0, 0, 0, 0, 0, 0, 0, 0, "cap", Map.of());
+    var md = SummaryWriter.render(new SummaryWriter.Meta("p", "r", "now", "claude", "m", "medium", "memory", "h", "set",
+        2, null), List.of(row(2, "a", "test", 1, 1, 1, 0, 4000), skipped));
+    assertThat(md).contains("| 2 · LLM + RAG + graph | 2 | 1 | 2 | 1 | 1 | 1.00 | 0.50 | 0.00 | 4.00 | 4.00 | 150 |");
   }
 
   @Test
