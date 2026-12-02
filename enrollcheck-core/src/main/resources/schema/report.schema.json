@@ -80,7 +80,8 @@
         "draft": { "type": "string" },
         "findingIds": { "type": "array", "items": { "type": "string" } },
         "status": { "enum": ["PROPOSED", "PENDING_APPROVAL", "APPROVED", "EXECUTED", "REJECTED", "ESCALATED"] },
-        "decidedBy": { "type": "string" }
+        "decidedBy": { "type": "string" },
+        "outboxFile": { "type": "string" }
       }
     }
   }

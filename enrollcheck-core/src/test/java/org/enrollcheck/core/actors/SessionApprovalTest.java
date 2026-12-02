@@ -49,5 +49,7 @@ class SessionApprovalTest {
         EventType.ESCALATED, EventType.SESSION_COMPLETED);
     assertThat(types.stream().filter(t -> t == EventType.REMINDER)).hasSize(2);
     assertThat(types).doesNotContain(EventType.APPROVAL_DECIDED, EventType.ACTION_EXECUTED);
+    assertThat(out.resolve("outbox")).doesNotExist();
+    assertThat(org.enrollcheck.core.report.ApprovalAudit.violations(Path.of(report.trajectoryPath()))).isEmpty();
   }
 }

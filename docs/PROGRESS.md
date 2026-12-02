@@ -18,6 +18,19 @@ Milestones are defined in docs/SPEC.md section 11.
 - Next:
 -->
 
+### 2026-12-02 — M3-4 outbox executor and approval audit (sub-slice 4 of 6)
+- Done:
+  - Core `action/ActionExecutor` and `OutboxExecutor` (FR-18): one text file per approved action, headers plus the draft, `CREATE_NEW` so nothing is overwritten; nothing is sent.
+  - SessionActor `executing` phase: entered only from an APPROVED decision for that action (of a plugin-listed type); runs the executor on the blocking dispatcher; logs ACTION_EXECUTED with the outbox path and sets EXECUTED. An executor error logs ERROR and leaves the action APPROVED.
+  - `Action.outboxFile` (report schema updated); `SessionDeps.executor` (default: outbox under `output-dir`).
+  - Core `report/ApprovalAudit` (NFR-01): every ACTION_EXECUTED needs an earlier APPROVED APPROVAL_DECIDED for the same action, and only one execution per approval.
+  - MarkdownSummary: UNVERIFIED findings show "Needs review" with the Judge's reason; executed actions show the outbox file.
+  - Two existing assertions changed as approved in the plan, because an approved action now runs: `EndToEndReviewTest` (APPROVED to EXECUTED, plus the outbox file exists) and `ReviewCommandTest` ("reminder_email to applicant: EXECUTED").
+- Evidence:
+  - `mvn -q test`, exit 0: 254 tests (core 179, plugin-stub 5, plugin-daycare-ma 30, app 40), 0 failures. New: `OutboxExecutorTest` (2), `ApprovalAuditTest` (5), `SessionExecutionTest` (4: approve gives one file and one ACTION_EXECUTED after APPROVAL_DECIDED and a clean audit; reject and approver error write nothing; executor failure leaves APPROVED with an ERROR). `SessionApprovalTest` now also checks an empty outbox and a clean audit.
+  - `echo approve | java -jar enrollcheck-app/target/enrollcheck.jar review samples/daycare/missing-exam --llm fake --out <tmp>`: `reminder_email to parent: EXECUTED by dbaa, saved to <tmp>/outbox/<session>-a1.txt (not sent)`; one outbox file; trajectory APPROVAL_DECIDED then ACTION_EXECUTED.
+- Next: M3-5, eval with config 3.
+
 ### 2026-12-02 — M3-3 approval reminders and escalation (sub-slice 3 of 6)
 - Done:
   - ApprovalActor (FR-17): a pending request gets a REMINDER at a fixed delay; after `approval.max-reminders` a single timer escalates it: ESCALATED event, reply outcome ESCALATED (`timer:escalation`), never approved. A decision cancels both timers; a decision after escalation or cancel is logged as ignored.

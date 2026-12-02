@@ -29,6 +29,9 @@ public final class MarkdownSummary {
     for (Finding f : r.findings()) {
       sb.append("- **").append(f.type()).append("** ").append(f.requirementId()).append(": ").append(f.description())
           .append(" [").append(f.status()).append(", ").append(f.origin()).append("]\n");
+      if (f.status() == org.enrollcheck.core.model.FindingStatus.UNVERIFIED) {
+        sb.append("  - Needs review: the second check disagreed: ").append(f.verdictReason()).append('\n');
+      }
       sb.append("  - Citations: ").append(f.citations().stream()
           .map(c -> c.section() + " (" + c.chunkId() + ")").collect(Collectors.joining("; "))).append('\n');
       sb.append("  - Evidence: ").append(f.evidence().stream().map(MarkdownSummary::evidence)
@@ -39,6 +42,9 @@ public final class MarkdownSummary {
       sb.append("- ").append(a.actionType()).append(" to ").append(a.recipientRole()).append(": ").append(a.status());
       if (a.decidedBy() != null) {
         sb.append(" by ").append(a.decidedBy());
+      }
+      if (a.outboxFile() != null) {
+        sb.append(", saved to ").append(a.outboxFile()).append(" (not sent)");
       }
       sb.append('\n');
     }

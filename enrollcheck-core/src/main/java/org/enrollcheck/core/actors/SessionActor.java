@@ -79,6 +79,8 @@ public final class SessionActor {
 
   private record ApprovalTimedOut(String actionId) implements Command {}
 
+  private record Executed(String actionId, Path file, Throwable error) implements Command {}
+
   private record ReportWritten(ReviewReport report, Path file, Throwable error) implements Command {}
 
   private record Flushed(ReviewReport report) implements Command {}
@@ -428,7 +430,13 @@ public final class SessionActor {
             case NO_DECISION -> ActionStatus.PENDING_APPROVAL;
             case ESCALATED -> ActionStatus.ESCALATED;
           };
-          return approving(replaceAction(withPending, index, pending.withStatus(status, d.decidedBy())), index + 1);
+          Action decided = pending.withStatus(status, d.decidedBy());
+          State next = replaceAction(withPending, index, decided);
+          // NFR-01: the only way to the executor is an APPROVED decision for this action, of a listed type.
+          if (d.outcome() == ApprovalActor.ApprovalDecision.Outcome.APPROVED && listed.contains(decided.actionType())) {
+            return executing(next, index, decided);
+          }
+          return approving(next, index + 1);
         })
         .onMessage(ApprovalTimedOut.class, m -> m.actionId().equals(pending.actionId()), m -> {
           approvals.tell(new ApprovalActor.Cancel(pending.actionId(), "no decision within " + settings.approvalTimeout(),
@@ -437,6 +445,33 @@ public final class SessionActor {
               "step", "approval", "actionId", pending.actionId(),
               "cause", "no decision within " + settings.approvalTimeout() + "; the action is not approved"));
           return approving(withPending, index + 1);
+        })
+        .build();
+  }
+
+  /** FR-18: runs one APPROVED action on the blocking dispatcher, then moves on to the next action. */
+  private Behavior<Command> executing(State s, int index, Action approved) {
+    ctx.pipeToSelf(
+        CompletableFuture.supplyAsync(() -> {
+          try {
+            return deps.executor().execute(sessionId, packet.packetId(), approved);
+          } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
+          }
+        }, blocking),
+        (file, err) -> new Executed(approved.actionId(), file, err));
+    return Behaviors.receive(Command.class)
+        .onMessage(Executed.class, m -> m.actionId().equals(approved.actionId()), m -> {
+          if (m.error() != null) {
+            // The action stays APPROVED, not EXECUTED; the session still completes.
+            trajectory.log(EventType.ERROR, Map.of(
+                "step", "execution", "actionId", approved.actionId(), "cause", String.valueOf(m.error())));
+            return approving(s, index + 1);
+          }
+          trajectory.as("executor").log(EventType.ACTION_EXECUTED, Map.of(
+              "actionId", approved.actionId(), "actionType", approved.actionType(),
+              "outboxFile", m.file().toString(), "approvedBy", String.valueOf(approved.decidedBy())));
+          return approving(replaceAction(s, index, approved.executed(m.file().toString())), index + 1);
         })
         .build();
   }
