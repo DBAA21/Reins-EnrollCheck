@@ -18,6 +18,54 @@ Milestones are defined in docs/SPEC.md section 11.
 - Next:
 -->
 
+### 2026-12-02 — M3 Judge and approval: finish-slice (milestone not yet ticked)
+- Done (branch `m3-judge-approval`, 6 sub-slices plus two review rounds; entries below):
+  - Code pre-check (`CitationCheck`) and the real Judge, one batched Claude call per round (FR-12, FR-13).
+  - Revision loop, at most 2 rounds; UNVERIFIED after the cap; withdrawals end REJECTED (FR-14).
+  - ApprovalActor reminders and escalation; requests keyed per requester (FR-17).
+  - Outbox executor and `ApprovalAudit` (FR-18, NFR-01).
+  - Eval runs config 3, with unverified counts and an audit of every trajectory.
+  - Supervisor as a cluster singleton (D8).
+  - Second spec review (after the fixes): all six fixes confirmed. Fixed now:
+    - an execution still queued when its deadline passes never starts, so no unrecorded outbox file;
+    - `review`'s wait covers `timeouts.execution`.
+  - Tests added in that round:
+    - `ReviewSupervisorTest.warnsWhenTheApprovalBackstopComesBeforeEscalation` (the check is now `ReviewSupervisor.backstopWarning`);
+    - `EvalCommandTest.theAuditCountsAnUnapprovedExecutionInAnyTrajectory`;
+    - `run.json` checks (`auditedTrajectories`, `unapprovedExecutions`, `judgeModel`) in the three-config test.
+- Acceptance criteria (SPEC section 11, M3):
+  - All three configs run on daycare-ma:
+    - offline only (the `truth` and `fake` clients, all 25 packets): `eval/results/daycare-ma-truth-20261202-182617/`, `eval/results/daycare-ma-fake-20261202-182620/`;
+    - test: `EvalCommandTest.threeConfigsRunOnTheDaycareSetWithTheTruthClient`.
+    - The real Claude run of configs 1 to 3 has not been made (needs the owner's budget). Under the agreement it decides when M2 and M3 are ticked.
+  - The approval timer test passes: `ApprovalTimersTest` (5 tests, ManualTime), `SessionApprovalTest.escalatedActionIsNeverExecuted`.
+  - No trajectory shows an unapproved execution:
+    - `ApprovalAudit` in every session test that executes;
+    - `ApprovalAuditTest` (5) and `EvalCommandTest.theAuditCountsAnUnapprovedExecutionInAnyTrajectory`;
+    - both offline evals: 0 in 75 trajectories.
+    - The demo's interactive `review` trajectories: the smoke runs in M3-4 and M3-6 had APPROVAL_DECIDED before ACTION_EXECUTED.
+- Evidence:
+  - `mvn -q test`, exit 0: 264 tests (core 187, plugin-stub 5, plugin-daycare-ma 30, app 42), 0 failures, 0 errors.
+  - `env -u ANTHROPIC_API_KEY mvn -q verify -Pintegration`, exit 0: Neo4jKnowledgeStoreIT 9/9, DaycareRetrievalIT 4/4, AnthropicLlmClientIT skipped (no key, no spend).
+  - Domain deny-list grep on `enrollcheck-core/src/main`: no matches.
+  - CI green on every pushed M3 commit, the last being `d6d9b20`.
+- Left / known issues:
+  - The real Claude three-config eval (estimate $5 to $8, under the $15 run cap). Then tick M2 and M3 and tag `m2-done`, `m3-done`.
+  - Before that run: the per-session cost cap can be passed by one call (known since M2).
+  - A Judge failure in round 1 or later leaves revised findings PROPOSED with no final verdict in the FAILED report. This is the same as a failure in round 0 (no verdict reached), and by design.
+  - The eval audit counts a trajectory it can't parse (for example a last line cut off at shutdown) as one violation, and `--out` into an old folder audits its older trajectories too. Both err on the safe side.
+  - An outbox write that was already running when its deadline passed can still finish without an ACTION_EXECUTED event (the action was approved; the ERROR says the file may appear).
+  - Known since the first review: the late approval vs backstop trail race, and the test-only `Cancel(actionId, reason)`.
+  - FR-19 draft editing, NFR-03 seq numbers per finding, README concept map: later slices.
+- Tried but didn't work:
+  - ManualTime advanced by 30s in one step skipped the escalation: the single timer starts only when the second reminder is processed, so the test steps 10s at a time.
+  - A Judge test meant to exercise the semantic "no verdict for" check used an id outside the enum; the schema rejected it first, so the test now leaves out a valid id.
+  - LoggingTestKit for the backstop warning would need the capturing appender in `logback-test.xml` for every test; the check is a pure function instead.
+- Next:
+  - owner: review this entry, commit, open the PR `m3-judge-approval` to main;
+  - then approve the budget for the real three-config daycare eval;
+  - then `/plan-slice` for the report.html slice (D6) or M4.
+
 ### 2026-12-02 — M3 spec review and fixes
 - Spec review (spec-reviewer subagent, `git diff main...m3-judge-approval`): no path executes an action without an APPROVED decision; no blocking calls in actor code; no domain words in core; no test deleted or weakened. 9 findings. Fixed:
   - FR-13/FR-14: a finding the Judge rejected whose revision never came back (cap, timeout or failure mid-loop) stayed REJECTED with no final VERDICT, like a withdrawal. The session now closes it as UNVERIFIED ("not revised: the session stopped at ...") with a final VERDICT `by: session`.

@@ -149,7 +149,8 @@ public final class ReviewCommand implements Callable<Integer> {
       int rounds = settings.maxReviseRounds();
       Duration wait = settings.retrieverTimeout().plus(settings.reviewerTimeout().multipliedBy(2 + rounds))
           .plus(settings.judgeTimeout().multipliedBy(rounds + 1))
-          .plus(settings.approvalTimeout().multipliedBy(Math.max(1, approvals))).plusSeconds(30);
+          .plus(settings.approvalTimeout().plus(settings.executionTimeout()).multipliedBy(Math.max(1, approvals)))
+          .plusSeconds(30);
       ReviewSupervisor.SubmitResult result = AskPattern.<ReviewSupervisor.Command, ReviewSupervisor.SubmitResult>ask(
               reviewSystem.supervisor(), replyTo -> new ReviewSupervisor.SubmitPacket(packet, reviewConfig.value, replyTo),
               wait, reviewSystem.system().scheduler())

@@ -482,8 +482,14 @@ public final class SessionActor {
 
   /** FR-18: runs one APPROVED action on the blocking dispatcher, then moves on to the next action. */
   private Behavior<Command> executing(State s, int index, Action approved) {
+    // Set when the deadline passes: an execution still queued on the blocking dispatcher then never starts,
+    // so no outbox file appears that the trajectory doesn't record.
+    var cancelled = new java.util.concurrent.atomic.AtomicBoolean();
     ctx.pipeToSelf(
         CompletableFuture.supplyAsync(() -> {
+          if (cancelled.get()) {
+            throw new java.util.concurrent.CancellationException("execution deadline passed before it started");
+          }
           try {
             return deps.executor().execute(sessionId, packet.packetId(), approved);
           } catch (java.io.IOException e) {
@@ -496,8 +502,10 @@ public final class SessionActor {
     return Behaviors.receive(Command.class)
         .onMessage(ExecutionTimedOut.class, m -> m.actionId().equals(approved.actionId()), m -> {
           // FR-23: no hang. The action stays APPROVED (it was approved, but we can't say it ran).
+          cancelled.set(true);
           trajectory.log(EventType.ERROR, Map.of("step", "execution", "actionId", approved.actionId(),
-              "cause", "the executor did not finish within " + settings.executionTimeout()));
+              "cause", "the executor did not finish within " + settings.executionTimeout() + "; if it had not "
+                  + "started it never will, and if it was already writing, its outbox file may still appear"));
           return approving(s, index + 1);
         })
         .onMessage(Executed.class, m -> m.actionId().equals(approved.actionId()), m -> {
