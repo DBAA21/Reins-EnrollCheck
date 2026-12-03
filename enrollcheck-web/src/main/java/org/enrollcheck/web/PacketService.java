@@ -90,6 +90,43 @@ public class PacketService implements DisposableBean {
    */
   public StoredPacket create(String pluginId, Map<String, String> applicant, Map<String, String> documentTypes,
       List<Upload> uploads) {
+    return create(pluginId, applicant, documentTypes, uploads, null);
+  }
+
+  /**
+   * FR-25, FR-26: reviews a packet again, as a new entry with the same files, form and document types. Each run keeps
+   * its own report and audit log; the new one records which packet it repeats. A packet still under review can't be
+   * run again yet.
+   */
+  public StoredPacket rerun(String packetId) {
+    StoredPacket old = store.find(packetId)
+        .orElseThrow(() -> new NotFoundException("There is no packet " + packetId + "."));
+    if (old.status() == PacketStatus.UPLOADED || old.status() == PacketStatus.REVIEWING
+        || old.status() == PacketStatus.NEEDS_APPROVAL) {
+      throw new ConflictException("This packet is still being reviewed. Wait until its review has finished.");
+    }
+    List<Upload> uploads = new ArrayList<>();
+    Map<String, String> types = new LinkedHashMap<>();
+    try {
+      var manifest = Json.mapper().readTree(store.uploadFolder(packetId).resolve(ManifestLoader.MANIFEST).toFile());
+      var docs = manifest.path("documents");
+      for (int i = 0; i < old.documents().size(); i++) {
+        var d = old.documents().get(i);
+        byte[] bytes = Files.readAllBytes(store.uploadFolder(packetId).resolve(docs.get(i).path("file").asText()));
+        uploads.add(new Upload(d.fileName(), bytes));
+        if (!d.typeId().equals(Document.UNTAGGED)) {
+          types.put(d.fileName(), d.typeId());
+        }
+      }
+    } catch (IOException | RuntimeException e) {
+      log.warn("Can't read the files of {} for a new review: {}", packetId, e.toString());
+      throw new UploadException("The files of this packet can't be read any more. Upload them again.");
+    }
+    return create(old.pluginId(), old.applicant(), types, uploads, packetId);
+  }
+
+  private StoredPacket create(String pluginId, Map<String, String> applicant, Map<String, String> documentTypes,
+      List<Upload> uploads, String rerunOf) {
     EnrollCheckPlugin plugin = reviews.registry().find(pluginId == null ? "" : pluginId)
         .orElseThrow(() -> new UploadException("Choose one of the installed domains."));
     List<String> problems = new ArrayList<>();
@@ -152,7 +189,7 @@ public class PacketService implements DisposableBean {
           d.pages().size()));
     }
     StoredPacket created = new StoredPacket(packetId, pluginId, answers, asOf, stored, now, PacketStatus.UPLOADED,
-        null, null, null, null, Map.of()).reviewing(now);
+        null, null, null, null, Map.of(), rerunOf).reviewing(now);
     store.save(created);
     progress.start(packetId);
     reviews.submit(packet, e -> {

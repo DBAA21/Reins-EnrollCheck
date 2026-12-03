@@ -25,7 +25,8 @@ public record StoredPacket(
     String trajectoryPath,
     String error,
     Instant reviewStartedAt,
-    Map<String, List<String>> ruleOutcomes) {
+    Map<String, List<String>> ruleOutcomes,
+    String rerunOf) {
 
   public StoredPacket {
     applicant = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(applicant));
@@ -38,18 +39,24 @@ public record StoredPacket(
 
   public StoredPacket reviewing(Instant startedAt) {
     return new StoredPacket(packetId, pluginId, applicant, asOfDate, documents, createdAt, PacketStatus.REVIEWING, null,
-        null, null, startedAt, Map.of());
+        null, null, startedAt, Map.of(), rerunOf);
   }
 
   /** Waiting for approval: the session and its rule outcomes are known before its report (see PacketService). */
   public StoredPacket waitingForApproval(String newSessionId, String newTrajectoryPath, Map<String, List<String>> outcomes) {
     return new StoredPacket(packetId, pluginId, applicant, asOfDate, documents, createdAt, PacketStatus.NEEDS_APPROVAL,
-        newSessionId, newTrajectoryPath, error, reviewStartedAt, outcomes);
+        newSessionId, newTrajectoryPath, error, reviewStartedAt, outcomes, rerunOf);
+  }
+
+  /** FR-26: this packet is a new run of {@code original} (same files and form, its own report and audit log). */
+  public StoredPacket asRerunOf(String original) {
+    return new StoredPacket(packetId, pluginId, applicant, asOfDate, documents, createdAt, status, sessionId,
+        trajectoryPath, error, reviewStartedAt, ruleOutcomes, original);
   }
 
   public StoredPacket withStatus(PacketStatus newStatus) {
     return new StoredPacket(packetId, pluginId, applicant, asOfDate, documents, createdAt, newStatus, sessionId,
-        trajectoryPath, error, reviewStartedAt, ruleOutcomes);
+        trajectoryPath, error, reviewStartedAt, ruleOutcomes, rerunOf);
   }
 
   /**
@@ -59,6 +66,6 @@ public record StoredPacket(
   public StoredPacket finished(PacketStatus newStatus, String newSessionId, String newTrajectoryPath, String newError,
       Map<String, List<String>> outcomes) {
     return new StoredPacket(packetId, pluginId, applicant, asOfDate, documents, createdAt, newStatus, newSessionId,
-        newTrajectoryPath, newError, reviewStartedAt, outcomes);
+        newTrajectoryPath, newError, reviewStartedAt, outcomes, rerunOf);
   }
 }

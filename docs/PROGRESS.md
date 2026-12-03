@@ -19,6 +19,13 @@ Milestones are defined in docs/SPEC.md section 13 (v0.2, 2026-12-02). M1–M3 we
 - Next:
 -->
 
+### 2026-12-03 — M3-2 persistence, restart and rerun (reopened M3, sub-slice 2)
+- Done:
+  - FR-25: on start `PacketStore` reads every `packet.json` and its report. A review the restart cut off (no report while Uploaded, Reviewing or Needs approval) is marked Failed: "The server restarted during the review. Try again."
+  - FR-26: `POST /api/packets/{id}/rerun` reviews the packet again as a new entry with the same files, form and document types (`rerunOf` names the first). Each run keeps its own report and audit log. A packet still under review gets 409.
+- Evidence: `mvn -q clean test`, exit 0: 374 tests (web 31), 0 failures. New: `RestartAndRerunTest`: a finished packet survives a restart with its report; a cut-off one is Failed on disk; its rerun completes as a second entry with a new session; a running packet can't be rerun. `PacketApiTest` checks the rerun endpoint (202, the link, 404).
+- Next: M3-3, the audit log, outbox, dismiss, review mark and reveal endpoints.
+
 ### 2026-12-03 — M3-1 sign-in, named-user approvals, edited drafts (reopened M3, sub-slice 1)
 - Done (branch `m3-v02`, stacked on `m2-v02`):
   - UI-13 / D15 (b): Spring Security with local Staff and Admin accounts (bcrypt), JSON sign-in and a strict session cookie. Signed-out API calls get 401 "Sign in to continue."

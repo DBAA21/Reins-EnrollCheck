@@ -58,6 +58,13 @@ public class PacketController {
     return new Created(created.packetId());
   }
 
+  /** FR-26: a new review of the same packet; answers the new packet's id. */
+  @PostMapping("/{packetId}/rerun")
+  @ResponseStatus(HttpStatus.ACCEPTED)
+  public Created rerun(@PathVariable("packetId") String packetId) {
+    return new Created(packets.rerun(packetId).packetId());
+  }
+
   @GetMapping
   public List<ApiViews.PacketSummary> list() {
     return store.all().stream()

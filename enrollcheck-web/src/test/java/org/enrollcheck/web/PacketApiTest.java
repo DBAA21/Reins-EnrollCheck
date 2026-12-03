@@ -177,6 +177,17 @@ class PacketApiTest {
     assertThat(p.get("status").asText()).isEqualTo("DONE");
     assertThat(p.get("findings")).isEmpty();
     assertThat(p.get("requirements").get(0).get("status").asText()).isEqualTo("COMPLETE");
+
+    // FR-26: run it again: a new entry linked to the first, with its own review.
+    String again = json(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+        .post("/api/packets/" + id + "/rerun")).andExpect(status().isAccepted())).get("packetId").asText();
+    assertThat(again).isNotEqualTo(id);
+    JsonNode second = awaitReport(again);
+    assertThat(second.get("rerunOf").asText()).isEqualTo(id);
+    assertThat(second.get("sessionId").asText()).isNotEqualTo(p.get("sessionId").asText());
+    assertThat(json(mvc.perform(get("/api/packets"))).findValuesAsText("packetId")).contains(id, again);
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/api/packets/p-nope/rerun"))
+        .andExpect(status().isNotFound());
   }
 
   /**

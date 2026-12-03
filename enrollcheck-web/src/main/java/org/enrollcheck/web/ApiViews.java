@@ -125,7 +125,8 @@ public final class ApiViews {
       int needsApplicant, int needsStaff, Instant createdAt,
       @JsonInclude(JsonInclude.Include.ALWAYS) String sessionId, String asOfDate,
       List<ApplicantValue> applicant, List<PacketDocument> documents, List<RequirementResult> requirements,
-      List<FindingView> findings, List<ActionView> actions, String phase, Instant reviewStartedAt, String error) {}
+      List<FindingView> findings, List<ActionView> actions, String phase, Instant reviewStartedAt, String error,
+      String rerunOf) {}
 
   public static PacketView packet(StoredPacket s, Optional<ReviewReport> report, EnrollCheckPlugin p,
       int maxReminders, Optional<String> livePhase) {
@@ -162,7 +163,7 @@ public final class ApiViews {
     return new PacketView(sum.packetId(), sum.pluginId(), sum.applicantName(), sum.status(), sum.needsApplicant(),
         sum.needsStaff(), sum.createdAt(), s.sessionId(), s.asOfDate().toString(), applicant, docs, reqs,
         findingViews, actions, report.isEmpty() && !ReviewPhases.isFinal(phase(s.status()))
-            ? livePhase.orElse(phase(s.status())) : phase(s.status()), s.reviewStartedAt(), s.error());
+            ? livePhase.orElse(phase(s.status())) : phase(s.status()), s.reviewStartedAt(), s.error(), s.rerunOf());
   }
 
   /** UI-04's plain phase from the packet status; while reviewing, the live phase (PacketProgress) wins. */

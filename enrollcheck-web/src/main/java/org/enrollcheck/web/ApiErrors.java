@@ -34,6 +34,11 @@ public class ApiErrors {
     return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(new ErrorBody(m, List.of(m)));
   }
 
+  @ExceptionHandler(ConflictException.class)
+  public ResponseEntity<ErrorBody> conflict(ConflictException e) {
+    return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorBody(e.getMessage(), List.of(e.getMessage())));
+  }
+
   @ExceptionHandler(NotFoundException.class)
   public ResponseEntity<ErrorBody> notFound(NotFoundException e) {
     return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new ErrorBody(e.getMessage(), List.of(e.getMessage())));
