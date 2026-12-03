@@ -26,6 +26,7 @@ import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequ
 /** M1 through the REST API: GET /api/plugins, POST/GET /api/packets, with the offline LLM (no key, no cost). */
 @SpringBootTest
 @AutoConfigureMockMvc
+@org.springframework.security.test.context.support.WithMockUser(username = "dana", roles = "STAFF")
 class PacketApiTest {
 
   @TempDir static Path data;
@@ -64,17 +65,21 @@ class PacketApiTest {
   private static final String APPLICANT =
       "{\"applicantName\":\"Riley Sample\",\"residency\":\"local\",\"email\":\"riley@example.org\"}";
 
-  /** Polls GET /api/packets/{id} until the review has finished. */
+  /** Polls GET /api/packets/{id} until the review has finished or waits for a decision. */
   private JsonNode awaitReport(String packetId) throws Exception {
+    return awaitStatus(packetId, java.util.Set.of("DONE", "FAILED", "NEEDS_APPROVAL"));
+  }
+
+  private JsonNode awaitStatus(String packetId, java.util.Set<String> statuses) throws Exception {
     Instant until = Instant.now().plus(Duration.ofSeconds(30));
     while (Instant.now().isBefore(until)) {
       JsonNode p = json(mvc.perform(get("/api/packets/" + packetId)).andExpect(status().isOk()));
-      if (!p.get("status").asText().equals("REVIEWING")) {
+      if (statuses.contains(p.get("status").asText())) {
         return p;
       }
       Thread.sleep(100);
     }
-    throw new AssertionError("the review of " + packetId + " did not finish in 30 s");
+    throw new AssertionError("packet " + packetId + " did not reach " + statuses + " in 30 s");
   }
 
   private int packetCount() throws Exception {
@@ -114,8 +119,9 @@ class PacketApiTest {
 
     JsonNode p = awaitReport(id);
 
-    assertThat(p.get("status").asText()).isEqualTo("DONE");
-    assertThat(p.get("phase").asText()).isEqualTo("DONE");
+    // The document request waits for a signed-in person (FR-16); the findings are already shown.
+    assertThat(p.get("status").asText()).isEqualTo("NEEDS_APPROVAL");
+    assertThat(p.get("phase").asText()).isEqualTo("PREPARING");
     assertThat(p.get("applicantName").asText()).isEqualTo("Riley Sample");
     assertThat(p.get("sessionId").asText()).isNotBlank();
     assertThat(p.get("documents").get(0).get("label").asText()).isEqualTo("Library card application");
@@ -135,8 +141,24 @@ class PacketApiTest {
     assertThat(finding.get("documentId").isNull()).isTrue();
     assertThat(finding.get("evidence").get(0).has("page")).isTrue();
     assertThat(finding.get("evidence").get(0).get("packetDocuments").get(0).asText()).isEqualTo("d1");
-    // M1's approver rejects every document request; nothing is executed.
-    assertThat(p.get("actions").get(0).get("status").asText()).isEqualTo("REJECTED");
+    JsonNode waiting = p.get("actions").get(0);
+    assertThat(waiting.get("status").asText()).isEqualTo("PENDING_APPROVAL");
+    assertThat(waiting.get("actionId").asText()).isEqualTo(id + "~a1");
+    assertThat(waiting.get("recipientEmail").asText()).isEqualTo("riley@example.org");
+    assertThat(Instant.parse(waiting.get("escalatesAt").asText())).isAfter(Instant.parse(waiting.get("createdAt").asText()));
+
+    JsonNode decided = json(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+            .post("/api/approvals/" + id + "~a1").contentType("application/json").content("{\"decision\":\"APPROVE\"}"))
+        .andExpect(status().isOk()));
+    assertThat(decided.get("decidedBy").asText()).isEqualTo("dana");
+
+    p = awaitStatus(id, java.util.Set.of("DONE", "FAILED"));
+    assertThat(p.get("status").asText()).isEqualTo("DONE");
+    assertThat(p.get("phase").asText()).isEqualTo("DONE");
+    JsonNode executed = p.get("actions").get(0);
+    assertThat(executed.get("status").asText()).isEqualTo("EXECUTED");
+    assertThat(executed.get("decidedBy").asText()).isEqualTo("dana");
+    assertThat(Path.of(executed.get("outboxFile").asText())).exists();
 
     JsonNode list = json(mvc.perform(get("/api/packets")).andExpect(status().isOk()));
     assertThat(list.findValuesAsText("packetId")).contains(id);
@@ -174,7 +196,7 @@ class PacketApiTest {
 
     JsonNode p = awaitReport(id);
 
-    assertThat(p.get("status").asText()).isEqualTo("DONE");
+    assertThat(p.get("status").asText()).isEqualTo("NEEDS_APPROVAL");
     java.util.Map<String, String> byReq = new java.util.TreeMap<>();
     p.get("requirements").forEach(r -> byReq.put(r.get("requirementId").asText(), r.get("status").asText()));
     // DC-01 and DC-04 have signature and date checks that need extracted fields. (DC-03's contact count and
@@ -191,7 +213,7 @@ class PacketApiTest {
     String id = json(mvc.perform(upload("library-card", APPLICANT).file(file(form))).andExpect(status().isAccepted()))
         .get("packetId").asText();
     JsonNode p = awaitReport(id);
-    assertThat(p.get("status").asText()).isEqualTo("DONE");
+    assertThat(p.get("status").asText()).isIn("DONE", "NEEDS_APPROVAL");
     assertThat(p.get("documents").get(0).get("typeId").asText()).isEqualTo("untagged");
   }
 

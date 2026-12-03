@@ -41,6 +41,17 @@ public record StoredPacket(
         null, null, startedAt, Map.of());
   }
 
+  /** Waiting for approval: the session and its rule outcomes are known before its report (see PacketService). */
+  public StoredPacket waitingForApproval(String newSessionId, String newTrajectoryPath, Map<String, List<String>> outcomes) {
+    return new StoredPacket(packetId, pluginId, applicant, asOfDate, documents, createdAt, PacketStatus.NEEDS_APPROVAL,
+        newSessionId, newTrajectoryPath, error, reviewStartedAt, outcomes);
+  }
+
+  public StoredPacket withStatus(PacketStatus newStatus) {
+    return new StoredPacket(packetId, pluginId, applicant, asOfDate, documents, createdAt, newStatus, sessionId,
+        trajectoryPath, error, reviewStartedAt, ruleOutcomes);
+  }
+
   /**
    * @param outcomes each requirement's rule outcomes (PASS, FAIL, INDETERMINATE, ...) from the audit log's
    *     RULE_RESULT events, so the app never shows a requirement as complete when a check could not decide

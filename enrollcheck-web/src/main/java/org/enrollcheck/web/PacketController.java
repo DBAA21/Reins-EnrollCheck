@@ -26,12 +26,15 @@ public class PacketController {
   private final PacketStore store;
   private final ReviewService reviews;
   private final PacketProgress progress;
+  private final ApprovalController approvals;
 
-  public PacketController(PacketService packets, PacketStore store, ReviewService reviews, PacketProgress progress) {
+  public PacketController(PacketService packets, PacketStore store, ReviewService reviews, PacketProgress progress,
+      ApprovalController approvals) {
     this.packets = packets;
     this.store = store;
     this.reviews = reviews;
     this.progress = progress;
+    this.approvals = approvals;
   }
 
   public record Created(String packetId) {}
@@ -58,7 +61,8 @@ public class PacketController {
   @GetMapping
   public List<ApiViews.PacketSummary> list() {
     return store.all().stream()
-        .map(s -> ApiViews.summary(s, store.report(s.packetId()), reviews.registry().find(s.pluginId())))
+        .map(s -> ApiViews.summary(s, store.report(s.packetId()).map(r -> r.findings())
+            .orElse(store.interim(s.packetId())), reviews.registry().find(s.pluginId())))
         .toList();
   }
 
@@ -68,7 +72,7 @@ public class PacketController {
     var plugin = reviews.registry().find(s.pluginId())
         .orElseThrow(() -> new NotFoundException("The domain of packet " + packetId + " is no longer installed."));
     return ApiViews.packet(s, store.report(packetId), plugin, reviews.settings().approvalTiming().maxReminders(),
-        progress.phase(packetId));
+        progress.phase(packetId), approvals.waitingFor(packetId), store.interim(packetId));
   }
 
   /**

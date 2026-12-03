@@ -527,6 +527,9 @@ public final class SessionActor {
             case ESCALATED -> ActionStatus.ESCALATED;
           };
           Action decided = pending.withStatus(status, d.decidedBy());
+          if (d.editedDraft() != null) {
+            decided = decided.withDraft(d.editedDraft());  // FR-19: the executed draft is the last logged one
+          }
           State next = replaceAction(withPending, index, decided);
           // NFR-01: the only way to the executor is an APPROVED decision for this action, of a listed type.
           if (d.outcome() == ApprovalActor.ApprovalDecision.Outcome.APPROVED && listed.contains(decided.actionType())) {

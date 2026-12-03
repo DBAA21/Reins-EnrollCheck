@@ -25,6 +25,8 @@ public class PacketStore {
   private final Path root;
   private final Map<String, StoredPacket> packets = new ConcurrentHashMap<>();
   private final Map<String, ReviewReport> reports = new ConcurrentHashMap<>();
+  /** While a document request waits: the findings so far, rebuilt from the audit log (see PacketService). */
+  private final Map<String, List<org.enrollcheck.core.model.Finding>> interim = new ConcurrentHashMap<>();
 
   public PacketStore(WebSettings web) {
     this.root = web.dataDir().resolve("packets").toAbsolutePath();
@@ -54,6 +56,14 @@ public class PacketStore {
 
   public void saveReport(String packetId, ReviewReport report) {
     reports.put(packetId, report);
+  }
+
+  public void saveInterim(String packetId, List<org.enrollcheck.core.model.Finding> findings) {
+    interim.put(packetId, List.copyOf(findings));
+  }
+
+  public List<org.enrollcheck.core.model.Finding> interim(String packetId) {
+    return interim.getOrDefault(packetId, List.of());
   }
 
   public Optional<StoredPacket> find(String packetId) {

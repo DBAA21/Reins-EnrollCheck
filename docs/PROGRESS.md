@@ -19,6 +19,16 @@ Milestones are defined in docs/SPEC.md section 13 (v0.2, 2026-12-02). M1–M3 we
 - Next:
 -->
 
+### 2026-12-03 — M3-1 sign-in, named-user approvals, edited drafts (reopened M3, sub-slice 1)
+- Done (branch `m3-v02`, stacked on `m2-v02`):
+  - UI-13 / D15 (b): Spring Security with local Staff and Admin accounts (bcrypt), JSON sign-in and a strict session cookie. Signed-out API calls get 401 "Sign in to continue."
+  - FR-16 / UI-08: `WebApprover` (the core's Approver interface) keeps a queue of waiting document requests. `GET /api/approvals` lists the waiting ones first (age, reminder count, `escalatesAt` for UI-09), then the decided ones. `POST /api/approvals/{actionId}` approves, rejects (optional reason) or approves an edited draft, recorded under the signed-in user. Packets show Needs approval while a request waits, with their findings rebuilt from the audit log.
+  - FR-19 (core): `Decision.editedDraft` → `ApprovalDecision.editedDraft` → logged in APPROVAL_DECIDED. The session executes the edited text, so the executed draft equals the last logged one. An edit sent with a rejection is dropped.
+- Changed tests: three `PacketApiTest` cases asserted M1's auto-reject (DONE). With the web approver the packet now waits (NEEDS_APPROVAL), and the upload test goes on to approve and check that the action runs (EXECUTED, `decidedBy` dana, outbox file). No assertion was removed.
+- Evidence: `mvn -q clean test`, exit 0: 373 tests (cli 79, core 199, plugin-api 19, testkit 11, web 30, daycare 30, stub 5), 0 failures.
+  - New: `ApprovalApiTest` (4: sign-in, rejection, edited approval, refusals), `WebApproverTest` (3), `SessionExecutionTest.anEditedDraftIsLoggedAndIsWhatRuns` and `anEditWithARejectionIsIgnored`.
+- Next: M3-2, persistence and rerun (FR-25, FR-26), then the audit log, outbox, dismiss and review-mark endpoints.
+
 ### 2026-12-03 — M2-2 live progress and untagged documents (reopened M2, sub-slice 2)
 - Done:
   - UI-04: an optional progress listener on `SubmitPacket`, told each trajectory event after it is written. The web maps events to plain, forward-only phases (`ReviewPhases`) and keeps each packet's phase (`PacketProgress`). It serves them on `GET /api/packets/{id}/events` (server-sent events `phase`, from a dedicated sender thread) and shows the live phase in `GET /api/packets/{id}` while reviewing.

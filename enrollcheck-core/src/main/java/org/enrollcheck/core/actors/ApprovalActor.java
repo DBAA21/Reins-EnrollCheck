@@ -62,7 +62,12 @@ public final class ApprovalActor {
   private record Escalate(Key key) implements Command {}
 
   /** What happened to one request. NO_DECISION means it was not approved (error); ESCALATED: nobody decided. */
-  public record ApprovalDecision(String actionId, Outcome outcome, String decidedBy, String reason, Instant at) {
+  public record ApprovalDecision(String actionId, Outcome outcome, String decidedBy, String reason, Instant at,
+      String editedDraft) {
+    public ApprovalDecision(String actionId, Outcome outcome, String decidedBy, String reason, Instant at) {
+      this(actionId, outcome, decidedBy, reason, at, null);
+    }
+
     public enum Outcome {
       APPROVED,
       REJECTED,
@@ -226,7 +231,10 @@ public final class ApprovalActor {
     } else {
       var outcome = m.decision().outcome() == Decision.Outcome.APPROVED
           ? ApprovalDecision.Outcome.APPROVED : ApprovalDecision.Outcome.REJECTED;
-      d = new ApprovalDecision(actionId, outcome, m.decision().decidedBy(), m.decision().reason(), clock.instant());
+      // FR-19: an edit counts only with an approval; a rejected draft never runs anyway.
+      String edited = outcome == ApprovalDecision.Outcome.APPROVED ? m.decision().editedDraft() : null;
+      d = new ApprovalDecision(actionId, outcome, m.decision().decidedBy(), m.decision().reason(), clock.instant(),
+          edited);
     }
     log(m.request(), EventType.APPROVAL_DECIDED, d);
     m.request().replyTo().tell(d);
@@ -253,6 +261,9 @@ public final class ApprovalActor {
     payload.put("decidedBy", d.decidedBy());
     if (d.reason() != null) {
       payload.put("reason", d.reason());
+    }
+    if (d.editedDraft() != null) {
+      payload.put("editedDraft", d.editedDraft());
     }
     req.trajectory().log(type, payload);
   }

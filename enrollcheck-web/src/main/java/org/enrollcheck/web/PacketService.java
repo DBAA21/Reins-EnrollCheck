@@ -155,7 +155,13 @@ public class PacketService implements DisposableBean {
         null, null, null, null, Map.of()).reviewing(now);
     store.save(created);
     progress.start(packetId);
-    reviews.submit(packet, e -> progress.onEvent(packetId, e))
+    reviews.submit(packet, e -> {
+          progress.onEvent(packetId, e);
+          if (e.eventType() == org.enrollcheck.core.model.EventType.APPROVAL_REQUESTED) {
+            String sessionId = e.sessionId();
+            io.execute(() -> waitingForApproval(packetId, sessionId));
+          }
+        })
         .whenCompleteAsync((result, failure) -> finish(created, result, failure), io);
     return created;
   }
@@ -166,6 +172,55 @@ public class PacketService implements DisposableBean {
       + "ask the operator to check the review limits.";
   static final String NOT_STARTED = "The review could not start. Try again.";
   static final String SERVER_STOPPED = "The server stopped during the review. Try again.";
+
+  /** SPEC section 2: Reviewing → Needs approval once a document request waits for sign-off. Runs on the io thread. */
+  private void waitingForApproval(String packetId, String sessionId) {
+    var found = store.find(packetId).filter(p -> p.status() == PacketStatus.REVIEWING);
+    if (found.isEmpty()) {
+      return;
+    }
+    String trajectory = org.enrollcheck.core.report.ReportWriter
+        .trajectoryPath(reviews.settings().outputDir(), sessionId).toString();
+    store.saveInterim(packetId, interimFindings(trajectory));
+    store.save(found.get().waitingForApproval(sessionId, trajectory, ruleOutcomes(trajectory)));
+  }
+
+  /**
+   * The findings as the session holds them once every verdict is in: each finding's last FINDING_PROPOSED, with its
+   * final VERDICT applied. Document requests are only built after the last verdict, so this is complete while a
+   * request waits.
+   */
+  static List<org.enrollcheck.core.model.Finding> interimFindings(String trajectoryPath) {
+    Map<String, org.enrollcheck.core.model.Finding> byId = new LinkedHashMap<>();
+    try (var lines = Files.lines(Path.of(trajectoryPath))) {
+      lines.forEach(line -> {
+        try {
+          var e = Json.mapper().readTree(line);
+          var p = e.path("payload");
+          switch (e.path("eventType").asText()) {
+            case "FINDING_PROPOSED" -> {
+              var f = Json.mapper().treeToValue(p.path("finding"), org.enrollcheck.core.model.Finding.class);
+              byId.put(f.findingId(), f);
+            }
+            case "VERDICT" -> {
+              var f = byId.get(p.path("findingId").asText());
+              if (f != null && p.path("final").asBoolean(false)) {
+                byId.put(f.findingId(), f.withVerdict(
+                    org.enrollcheck.core.model.FindingStatus.valueOf(p.path("status").asText()),
+                    p.path("reason").asText(null)));
+              }
+            }
+            default -> { }
+          }
+        } catch (IOException | IllegalArgumentException ignored) {
+          // a line cut off, or a payload this view doesn't need
+        }
+      });
+    } catch (IOException | UncheckedIOException e) {
+      log.warn("Can't read the audit log {}: {}", trajectoryPath, e.toString());
+    }
+    return List.copyOf(byId.values());
+  }
 
   /** Records the end of a review. Runs on the io thread, never an Akka thread. */
   void finish(StoredPacket stored, ReviewSupervisor.SubmitResult result, Throwable failure) {
@@ -401,7 +456,7 @@ public class PacketService implements DisposableBean {
     // Completions already queued are recorded first, so a finished review is never overwritten below.
     io.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS);
     for (StoredPacket p : store.all()) {
-      if (p.status() == PacketStatus.REVIEWING) {
+      if (p.status() == PacketStatus.REVIEWING || p.status() == PacketStatus.NEEDS_APPROVAL && store.report(p.packetId()).isEmpty()) {
         store.save(p.finished(PacketStatus.FAILED, null, null, SERVER_STOPPED, Map.of()));
         progress.ended(p.packetId(), false);
       }

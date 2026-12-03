@@ -2,6 +2,12 @@
 server:
   address: 127.0.0.1
   port: 8080
+  servlet:
+    session:
+      cookie:
+        # UI-13: another site's page can't send requests with the session cookie.
+        same-site: strict
+        http-only: true
 spring:
   application:
     name: enrollcheck-web
@@ -14,3 +20,12 @@ enrollcheck:
   web:
     data-dir: data
     llm: fake
+    # UI-13 (D15 b). Demo accounts for localhost only: dana / dana-demo (Staff), alex / alex-demo (Admin).
+    # Replace them for anything but the demo; hashes are bcrypt (e.g. htpasswd -bnBC 10 "" <password>).
+    accounts:
+      - name: dana
+        role: STAFF
+        password-hash: "$2y$10$xJvn1dD4LuUqqJXzpNUwuegMAcuIj76bhF8GKb56HkiWyQFc3FPQO"
+      - name: alex
+        role: ADMIN
+        password-hash: "$2y$10$ZCIieRkD1iBXQ37OPvVVq.DmI6At90hxoXDKor4oSp1.HDvqGxiV."

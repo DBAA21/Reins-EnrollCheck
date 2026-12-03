@@ -18,7 +18,6 @@ import org.enrollcheck.core.actors.ReviewSupervisor;
 import org.enrollcheck.core.actors.ReviewSystem;
 import org.enrollcheck.core.actors.SessionDeps;
 import org.enrollcheck.core.approval.Approver;
-import org.enrollcheck.core.approval.AutoRejectApprover;
 import org.enrollcheck.core.config.EnrollCheckSettings;
 import org.enrollcheck.core.knowledge.InMemoryKnowledgeStore;
 import org.enrollcheck.core.llm.AnthropicLlmClient;
@@ -37,8 +36,7 @@ import org.springframework.stereotype.Component;
  * submits packets to it with AskPattern from outside the actors. Nothing here blocks: a submission returns a
  * CompletionStage that completes when the session's report is ready.
  *
- * <p>M1: the approver rejects every action (a safe stand-in, FR-16); the web approver with named users comes in
- * the reopened M3. Retrieval uses the in-memory store.
+ * <p>Retrieval uses the in-memory store.
  */
 @Component
 public class ReviewService implements DisposableBean {
@@ -47,9 +45,10 @@ public class ReviewService implements DisposableBean {
   private final EnrollCheckSettings settings;
   private final ReviewSystem system;
 
+  /** Decisions come from signed-in people through the web approver (FR-16, UI-08). */
   @Autowired
-  public ReviewService(WebSettings web) {
-    this(web, PluginRegistry.fromClasspath(), null, new AutoRejectApprover());
+  public ReviewService(WebSettings web, WebApprover approver) {
+    this(web, PluginRegistry.fromClasspath(), null, approver);
   }
 
   /** For tests: a given LLM client (null: from {@code enrollcheck.web.llm}) and approver. */
