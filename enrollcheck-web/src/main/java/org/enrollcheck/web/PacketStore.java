@@ -30,6 +30,7 @@ public class PacketStore {
   private final Path root;
   private final Map<String, StoredPacket> packets = new ConcurrentHashMap<>();
   private final Map<String, ReviewReport> reports = new ConcurrentHashMap<>();
+  private final Map<String, List<Annotation>> annotations = new ConcurrentHashMap<>();
   /** While a document request waits: the findings so far, rebuilt from the audit log (see PacketService). */
   private final Map<String, List<org.enrollcheck.core.model.Finding>> interim = new ConcurrentHashMap<>();
 
@@ -69,6 +70,10 @@ public class PacketStore {
               || p.status() == PacketStatus.REVIEWING || p.status() == PacketStatus.NEEDS_APPROVAL);
           if (report != null) {
             reports.put(p.packetId(), report);
+          }
+          Path marks = dir.resolve("annotations.json");
+          if (Files.exists(marks)) {
+            annotations.put(p.packetId(), List.of(Json.mapper().readValue(marks.toFile(), Annotation[].class)));
           }
           if (cutOff) {
             save(p.finished(PacketStatus.FAILED, p.sessionId(), p.trajectoryPath(), RESTARTED, Map.of()));
@@ -116,6 +121,26 @@ public class PacketStore {
 
   public List<org.enrollcheck.core.model.Finding> interim(String packetId) {
     return interim.getOrDefault(packetId, List.of());
+  }
+
+  public List<Annotation> annotations(String packetId) {
+    return annotations.getOrDefault(packetId, List.of());
+  }
+
+  /** Adds a mark and rewrites annotations.json (atomically, like packet.json). */
+  public synchronized void annotate(String packetId, Annotation mark) {
+    List<Annotation> next = new java.util.ArrayList<>(annotations(packetId));
+    next.add(mark);
+    try {
+      Path dir = folder(packetId);
+      Path tmp = Files.createTempFile(dir, "annotations", ".json.tmp");
+      Json.mapper().writerWithDefaultPrettyPrinter().writeValue(tmp.toFile(), next);
+      Files.move(tmp, dir.resolve("annotations.json"), StandardCopyOption.REPLACE_EXISTING,
+          StandardCopyOption.ATOMIC_MOVE);
+    } catch (IOException e) {
+      throw new UncheckedIOException("Can't save the marks of packet " + packetId, e);
+    }
+    annotations.put(packetId, List.copyOf(next));
   }
 
   public Optional<StoredPacket> find(String packetId) {

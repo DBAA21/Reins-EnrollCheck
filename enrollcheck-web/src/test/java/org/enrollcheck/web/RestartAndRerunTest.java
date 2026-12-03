@@ -40,7 +40,9 @@ class RestartAndRerunTest {
   private static StoredPacket await(PacketStore store, String id) throws Exception {
     Instant until = Instant.now().plus(Duration.ofSeconds(30));
     StoredPacket p = store.find(id).orElseThrow();
-    while (p.status() == PacketStatus.REVIEWING && Instant.now().isBefore(until)) {
+    // With the auto-reject approver a packet passes through Needs approval on its way to Done.
+    while ((p.status() == PacketStatus.REVIEWING || p.status() == PacketStatus.NEEDS_APPROVAL)
+        && Instant.now().isBefore(until)) {
       Thread.sleep(50);
       p = store.find(id).orElseThrow();
     }

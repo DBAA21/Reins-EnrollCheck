@@ -19,6 +19,14 @@ Milestones are defined in docs/SPEC.md section 13 (v0.2, 2026-12-02). M1–M3 we
 - Next:
 -->
 
+### 2026-12-03 — M3-3 audit log, outbox, dismiss, review mark, reveal (reopened M3, sub-slice 3)
+- Done:
+  - UI-10: `GET /api/packets/{id}/audit` gives every event in order, each with a plain line (`AuditLines`, staff words) and the person behind it, plus tokens, latency, model and the raw payload. `after` and `limit` page it, and `format=jsonl` downloads the raw log.
+  - UI-07: `POST /api/packets/{id}/findings/{findingId}/dismiss` needs a reason. FR-28: `.../review` works only for a finding whose citation doesn't resolve; the view's `supported` and each citation's `resolves` use the code pre-check's rule. FR-30: `POST /api/packets/{id}/reveals`. Each mark goes into the session's audit log (`TrajectoryAppender`, new event types FINDING_DISMISSED, FINDING_REVIEWED, VALUE_REVEALED) under the signed-in user, and into `annotations.json`. Dismissed findings no longer count. `GET /api/outbox` lists the saved document requests.
+- Fixed on the way: `RestartAndRerunTest` stopped waiting while a packet passed through Needs approval (a timing bug in the test's wait; three repeat runs green).
+- Evidence: `mvn -q clean test`, exit 0: 378 tests (cli 79, core 200, plugin-api 19, testkit 11, web 34, daycare 30, stub 5), 0 failures. New: `AuditApiTest` (3: a readable line for every event with names, paging and download, outbox; dismiss, refused review mark, reveal; an unsupported finding marked reviewed), `TrajectoryAppenderTest`.
+- Next: offline config 1–3 eval, spec review of reopened M3, `m4-baseline`.
+
 ### 2026-12-03 — M3-2 persistence, restart and rerun (reopened M3, sub-slice 2)
 - Done:
   - FR-25: on start `PacketStore` reads every `packet.json` and its report. A review the restart cut off (no report while Uploaded, Reviewing or Needs approval) is marked Failed: "The server restarted during the review. Try again."

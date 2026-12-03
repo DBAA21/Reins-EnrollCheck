@@ -45,6 +45,9 @@ public final class AuditRows {
       case ERROR -> new Row("Something went wrong", "circle-alert", AUTOMATED, "");
       case BUDGET_EXCEEDED -> new Row("Spending limit reached", "circle-alert", AUTOMATED, "");
       case SESSION_COMPLETED -> new Row("Review finished", "circle-check", AUTOMATED, "");
+      case FINDING_DISMISSED -> new Row("Issue dismissed", "user-check", "", "");
+      case FINDING_REVIEWED -> new Row("Issue marked reviewed", "user-check", "", "");
+      case VALUE_REVEALED -> new Row("Hidden value shown", "eye", "", "");
     };
   }
 
@@ -83,6 +86,9 @@ public final class AuditRows {
         case "BUDGET_EXCEEDED" -> "The review stopped at its spending limit";
         default -> "The review stopped before it finished";
       });
+      case FINDING_DISMISSED -> b.with(str(p, "user") + " dismissed issue " + str(p, "findingId") + ": " + str(p, "reason"));
+      case FINDING_REVIEWED -> b.with(str(p, "user") + " marked issue " + str(p, "findingId") + " as reviewed");
+      case VALUE_REVEALED -> b.with(str(p, "user") + " showed " + str(p, "label"));
     };
   }
 

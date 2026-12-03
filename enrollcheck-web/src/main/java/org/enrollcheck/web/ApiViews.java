@@ -12,7 +12,9 @@ import org.enrollcheck.api.EnrollCheckPlugin;
 import org.enrollcheck.api.Requirement;
 import org.enrollcheck.api.model.Evidence;
 import org.enrollcheck.api.model.FindingType;
+import org.enrollcheck.core.knowledge.PluginGraph;
 import org.enrollcheck.core.model.Action;
+import org.enrollcheck.core.model.Citation;
 import org.enrollcheck.core.model.Finding;
 import org.enrollcheck.core.model.FindingStatus;
 import org.enrollcheck.core.model.ReviewReport;
@@ -109,7 +111,7 @@ public final class ApiViews {
   public record FindingView(String findingId, String requirementId, FindingType type, FindingStatus status,
       String summary, @JsonInclude(JsonInclude.Include.ALWAYS) String documentId, List<CitationView> citations,
       List<EvidenceView> evidence,
-      String verdictReason) {}
+      String verdictReason, boolean supported, String reviewedBy, String dismissedBy, String dismissReason) {}
 
   public record RequirementResult(String requirementId, String name, String status, List<String> findingIds,
       List<String> documentIds) {}
@@ -130,7 +132,7 @@ public final class ApiViews {
 
   public static PacketView packet(StoredPacket s, Optional<ReviewReport> report, EnrollCheckPlugin p,
       int maxReminders, Optional<String> livePhase) {
-    return packet(s, report, p, maxReminders, livePhase, List.of(), List.of());
+    return packet(s, report, p, maxReminders, livePhase, List.of(), List.of(), List.of());
   }
 
   /**
@@ -138,9 +140,11 @@ public final class ApiViews {
    * while its review has no report yet.
    */
   public static PacketView packet(StoredPacket s, Optional<ReviewReport> report, EnrollCheckPlugin p,
-      int maxReminders, Optional<String> livePhase, List<ActionView> waiting, List<Finding> interim) {
+      int maxReminders, Optional<String> livePhase, List<ActionView> waiting, List<Finding> interim,
+      List<Annotation> marks) {
     List<Finding> findings = report.map(ReviewReport::findings).orElse(interim);
-    PacketSummary sum = summary(s, findings, Optional.of(p));
+    List<Finding> counted = notDismissed(findings, marks);
+    PacketSummary sum = summary(s, counted, Optional.of(p));
     var set = p.requirements();
     List<ApplicantValue> applicant = new ArrayList<>();
     for (ApplicantField f : set.applicantFields()) {
@@ -151,8 +155,8 @@ public final class ApiViews {
     }
     List<PacketDocument> docs = s.documents().stream().map(d -> new PacketDocument(d.documentId(), d.typeId(),
         set.documentType(d.typeId()).map(t -> t.label()).orElse(d.typeId()), d.fileName(), d.pages())).toList();
-    List<FindingView> findingViews = findings.stream().map(f -> finding(f, p)).toList();
-    List<RequirementResult> reqs = set.requirements().stream().map(r -> requirement(r, s, findings)).toList();
+    List<FindingView> findingViews = findings.stream().map(f -> finding(f, p, marks)).toList();
+    List<RequirementResult> reqs = set.requirements().stream().map(r -> requirement(r, s, counted)).toList();
     String email = set.applicantFields().stream().filter(f -> f.type() == ApplicantField.Type.EMAIL).findFirst()
         .map(f -> s.applicant().getOrDefault(f.id(), "")).orElse("");
     Instant created = report.map(ReviewReport::finishedAt).orElse(s.createdAt());
@@ -176,16 +180,44 @@ public final class ApiViews {
     };
   }
 
-  private static FindingView finding(Finding f, EnrollCheckPlugin p) {
+  /**
+   * FR-28: a citation resolves when its rule checks the finding's requirement (or it is the Reviewer's own) and its
+   * passage is in the plugin's corpus, as in the core's code pre-check.
+   */
+  static boolean resolves(Citation c, Finding f, EnrollCheckPlugin p) {
+    var req = p.requirements().requirement(f.requirementId());
+    boolean rule = req.isPresent() && (c.ruleId().equals("llm:" + f.requirementId())
+        || PluginGraph.ruleIds(p, req.get()).contains(c.ruleId()));
+    return rule && p.corpus().passage(c.chunkId()).isPresent();
+  }
+
+  /** Every citation resolves, and there is at least one (FR-10, FR-28). */
+  static boolean supported(Finding f, EnrollCheckPlugin p) {
+    return !f.citations().isEmpty() && f.citations().stream().allMatch(c -> resolves(c, f, p));
+  }
+
+  private static FindingView finding(Finding f, EnrollCheckPlugin p, List<Annotation> marks) {
     String ruleName = p.requirements().requirement(f.requirementId()).map(Requirement::description)
         .orElse(f.requirementId());
     List<CitationView> citations = f.citations().stream().map(c -> new CitationView(c.ruleId(), ruleName,
-        c.chunkId(), c.section(), p.corpus().passage(c.chunkId()).isPresent())).toList();
+        c.chunkId(), c.section(), resolves(c, f, p))).toList();
+    Annotation reviewed = mark(marks, Annotation.Kind.REVIEWED, f.findingId());
+    Annotation dismissed = mark(marks, Annotation.Kind.DISMISSED, f.findingId());
     List<EvidenceView> evidence = f.evidence().stream().map(ApiViews::evidence).toList();
     String documentId = f.evidence().stream().map(Evidence::documentId).filter(d -> d != null).findFirst()
         .orElse(null);
     return new FindingView(f.findingId(), f.requirementId(), f.type(), f.status(), f.summary(), documentId,
-        citations, evidence, f.verdictReason());
+        citations, evidence, f.verdictReason(), supported(f, p), reviewed == null ? null : reviewed.user(),
+        dismissed == null ? null : dismissed.user(), dismissed == null ? null : dismissed.reason());
+  }
+
+  private static Annotation mark(List<Annotation> marks, Annotation.Kind kind, String findingId) {
+    return marks.stream().filter(a -> a.kind() == kind && a.findingId().equals(findingId)).findFirst().orElse(null);
+  }
+
+  /** Findings minus the ones a person dismissed as wrong (UI-07): they count for nothing. */
+  static List<Finding> notDismissed(List<Finding> findings, List<Annotation> marks) {
+    return findings.stream().filter(f -> mark(marks, Annotation.Kind.DISMISSED, f.findingId()) == null).toList();
   }
 
   private static EvidenceView evidence(Evidence e) {
