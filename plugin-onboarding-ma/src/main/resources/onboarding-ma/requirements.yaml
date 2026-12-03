@@ -10,6 +10,10 @@ applicantFields:
   # D12: no requirement depends on it (every employee files Form M-4); kept because SPEC section 6 lists it.
   - { id: residency, label: Tax residency, type: choice, options: [ "resident", "nonresident-alien" ] }
   - { id: email, label: Employee email, type: email, required: true }
+# FR-29: values the app masks until a person reveals them (a reveal is logged, FR-30). The forms carry no
+# Social Security number field the Reviewer extracts.
+sensitiveFields:
+  dateOfBirth: dob
 documentTypes:
   - id: form-i9
     label: Form I-9

@@ -70,11 +70,27 @@ public class AuditController {
     if (file == null || !Files.exists(file)) {
       return ResponseEntity.ok(List.of());
     }
+    // FR-29: the plugin's sensitive values are masked in what the API returns, the download included; the
+    // unmasked audit log stays on disk for the operator.
+    var plugin = reviews.registry().find(s.pluginId());
+    SensitiveValues sv = plugin.map(p -> store.sensitive(packetId, p)).orElse(SensitiveValues.NONE);
     if ("jsonl".equals(format)) {
+      StringBuilder body = new StringBuilder();
+      for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+        try {
+          TrajectoryEvent e = Json.mapper().readValue(line, TrajectoryEvent.class);
+          @SuppressWarnings("unchecked")
+          Map<String, Object> masked = (Map<String, Object>) sv.maskTree(e.payload());
+          body.append(Json.mapper().writeValueAsString(new TrajectoryEvent(e.sessionId(), e.seq(), e.timestamp(),
+              e.actor(), e.eventType(), masked, e.latencyMs(), e.inputTokens(), e.outputTokens()))).append('\n');
+        } catch (IOException bad) {
+          // a line cut off at a crash
+        }
+      }
       return ResponseEntity.ok()
           .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"audit-" + packetId + ".jsonl\"")
           .contentType(MediaType.parseMediaType("application/x-ndjson"))
-          .body(Files.readString(file, StandardCharsets.UTF_8));
+          .body(body.toString());
     }
     List<AuditEvent> out = new ArrayList<>();
     for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
@@ -88,9 +104,11 @@ public class AuditController {
         continue;
       }
       Object model = e.payload() == null ? null : e.payload().get("model");
-      out.add(new AuditEvent(e.seq(), e.timestamp(), e.actor(), e.eventType(), AuditLines.summary(e),
+      @SuppressWarnings("unchecked")
+      Map<String, Object> payload = (Map<String, Object>) sv.maskTree(e.payload());
+      out.add(new AuditEvent(e.seq(), e.timestamp(), e.actor(), e.eventType(), sv.mask(AuditLines.summary(e)),
           AuditLines.user(e), e.latencyMs(), e.inputTokens(), e.outputTokens(), model == null ? null : model.toString(),
-          e.payload()));
+          payload));
       if (out.size() >= limit) {
         break;
       }
@@ -154,7 +172,8 @@ public class AuditController {
       for (var a : report.get().actions()) {
         if (a.status() == org.enrollcheck.core.model.ActionStatus.EXECUTED) {
           out.add(ApiViews.action(a, s, ApiViews.applicantName(s, plugin), ApiViews.email(s, plugin.get()),
-              report.get().finishedAt(), 0, reviews.settings().approvalTiming().maxReminders(), null));
+              report.get().finishedAt(), 0, reviews.settings().approvalTiming().maxReminders(), null)
+              .flagged(store.sensitive(s.packetId(), plugin.get())));
         }
       }
     }

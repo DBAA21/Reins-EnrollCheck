@@ -19,6 +19,7 @@ import org.enrollcheck.api.CheckSpec;
 import org.enrollcheck.api.DocumentTypeDef;
 import org.enrollcheck.api.Requirement;
 import org.enrollcheck.api.RequirementSet;
+import org.enrollcheck.api.SensitiveKind;
 
 /**
  * Parses requirements.yaml (SPEC section 4) into a {@link RequirementSet}. All problems are collected
@@ -92,7 +93,51 @@ public final class RequirementsLoader {
     if (!problems.isEmpty()) {
       throw new RequirementsException(problems);
     }
-    return new RequirementSet(pluginId, displayName, applicantFields, types, requirements);
+    Map<String, SensitiveKind> sensitive = sensitiveFields(root.get("sensitiveFields"), applicantFields, typeFields,
+        fileName, problems);
+    if (!problems.isEmpty()) {
+      throw new RequirementsException(problems);
+    }
+    return new RequirementSet(pluginId, displayName, applicantFields, types, requirements, sensitive);
+  }
+
+  /**
+   * Optional: {@code sensitiveFields: { <field id>: ssn | dob | health }}, for applicant-form fields and document
+   * fields (FR-29). An id that is neither is an error, so a typo can't leave a value unmasked.
+   */
+  private static Map<String, SensitiveKind> sensitiveFields(JsonNode n, List<ApplicantField> applicant,
+      Map<String, List<String>> typeFields, String file, List<String> problems) {
+    Map<String, SensitiveKind> out = new LinkedHashMap<>();
+    if (n == null) {
+      return out;
+    }
+    if (!n.isObject()) {
+      problems.add(file + ": sensitiveFields: must be a mapping of field id to ssn, dob or health");
+      return out;
+    }
+    Set<String> known = new HashSet<>();
+    applicant.forEach(f -> known.add(f.id()));
+    typeFields.values().forEach(known::addAll);
+    n.fields().forEachRemaining(e -> {
+      String p = "sensitiveFields." + e.getKey();
+      if (!known.contains(e.getKey())) {
+        problems.add(file + ": " + p + ": not an applicant field or a document field");
+      }
+      SensitiveKind kind = null;
+      if (e.getValue().isTextual()) {
+        try {
+          kind = SensitiveKind.valueOf(e.getValue().asText().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ignored) {
+          // reported below
+        }
+      }
+      if (kind == null) {
+        problems.add(file + ": " + p + ": must be ssn, dob or health");
+      } else {
+        out.put(e.getKey(), kind);
+      }
+    });
+    return out;
   }
 
   /** Optional; each field has an id, a label, a type, and options exactly when it is a choice. */

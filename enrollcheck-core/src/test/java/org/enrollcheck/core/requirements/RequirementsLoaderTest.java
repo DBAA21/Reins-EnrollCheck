@@ -203,4 +203,23 @@ class RequirementsLoaderTest {
             "requirements.yaml: applicantFields[0].options[1]: must be a string"
                 + " (YAML reads yes, no, on, off, true and false as booleans: quote them)"));
   }
+
+  /** FR-29: sensitive fields are marked by kind; an unknown field or kind is an error. */
+  @Test
+  void sensitiveFieldsAreMarkedByKind() {
+    var set = load("""
+        plugin: p
+        applicantFields:
+          - { id: holderDob, label: Date of birth, type: date }
+        sensitiveFields: { holderDob: dob, d: health }
+        """ + TAIL);
+    assertThat(set.sensitivity("holderDob")).contains(org.enrollcheck.api.SensitiveKind.DOB);
+    assertThat(set.sensitivity("d")).contains(org.enrollcheck.api.SensitiveKind.HEALTH);
+    assertThat(set.sensitivity("other")).isEmpty();
+    assertThat(load("plugin: p\n" + TAIL).sensitiveFields()).isEmpty();
+    assertThatThrownBy(() -> load("plugin: p\nsensitiveFields: { nope: dob, d: secret }\n" + TAIL))
+        .isInstanceOfSatisfying(RequirementsException.class, e -> assertThat(e.problems()).containsExactlyInAnyOrder(
+            "requirements.yaml: sensitiveFields.nope: not an applicant field or a document field",
+            "requirements.yaml: sensitiveFields.d: must be ssn, dob or health"));
+  }
 }

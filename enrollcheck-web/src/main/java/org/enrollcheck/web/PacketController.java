@@ -80,7 +80,7 @@ public class PacketController {
         .orElseThrow(() -> new NotFoundException("The domain of packet " + packetId + " is no longer installed."));
     return ApiViews.packet(s, store.report(packetId), plugin, reviews.settings().approvalTiming().maxReminders(),
         progress.phase(packetId), approvals.waitingFor(packetId), store.interim(packetId), store.annotations(packetId),
-        store.decisions(packetId));
+        store.decisions(packetId), store.sensitive(packetId, plugin));
   }
 
   /**
