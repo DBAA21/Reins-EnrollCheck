@@ -14,13 +14,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.enrollcheck.core.model.Finding;
-import org.enrollcheck.core.model.FindingType;
-import org.enrollcheck.core.model.Packet;
+import org.enrollcheck.api.model.FindingType;
+import org.enrollcheck.api.model.Packet;
 import org.enrollcheck.core.packet.ManifestLoader;
 import org.enrollcheck.core.requirements.RuleEngine;
-import org.enrollcheck.core.spi.ExtractedDocument;
-import org.enrollcheck.core.spi.ExtractedField;
-import org.enrollcheck.core.spi.PacketFacts;
+import org.enrollcheck.api.ExtractedDocument;
+import org.enrollcheck.api.ExtractedField;
+import org.enrollcheck.api.PacketFacts;
 import org.junit.jupiter.api.Test;
 
 /** The daycare test set (SPEC section 9, D2): well-formed, balanced, and its labels agree with the rules. */
@@ -156,8 +156,8 @@ class TestSetTest {
       if (d2.isMissingNode() || d2.path("doseDates").isNull() || d2.path("certificationDate").isNull()) {
         continue;
       }
-      var born = org.enrollcheck.core.spi.DateValues.parse(d2.get("childDateOfBirth").asText()).orElseThrow();
-      var certified = org.enrollcheck.core.spi.DateValues.parse(d2.get("certificationDate").asText()).orElseThrow();
+      var born = org.enrollcheck.api.DateValues.parse(d2.get("childDateOfBirth").asText()).orElseThrow();
+      var certified = org.enrollcheck.api.DateValues.parse(d2.get("certificationDate").asText()).orElseThrow();
       var doses = iso.matcher(d2.get("doseDates").asText()).results().map(m -> java.time.LocalDate.parse(m.group())).toList();
       assertThat(doses).as(p.getFileName().toString()).isNotEmpty()
           .allSatisfy(d -> assertThat(d).isAfter(born).isBeforeOrEqualTo(certified));

@@ -1,5 +1,7 @@
 package org.enrollcheck.core.model;
 
+import org.enrollcheck.api.model.Evidence;
+import org.enrollcheck.api.model.FindingType;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.util.List;
 import java.util.Objects;

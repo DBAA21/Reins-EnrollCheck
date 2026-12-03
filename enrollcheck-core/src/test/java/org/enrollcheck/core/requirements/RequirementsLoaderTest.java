@@ -1,12 +1,14 @@
 package org.enrollcheck.core.requirements;
 
+import org.enrollcheck.api.RequirementsException;
+import org.enrollcheck.api.internal.RequirementsLoader;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
-import org.enrollcheck.core.spi.AppliesWhen;
-import org.enrollcheck.core.spi.RequirementSet;
+import org.enrollcheck.api.AppliesWhen;
+import org.enrollcheck.api.RequirementSet;
 import org.enrollcheck.core.testkit.FakePlugin;
 import org.junit.jupiter.api.Test;
 

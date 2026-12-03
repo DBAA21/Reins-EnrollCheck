@@ -4,14 +4,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.enrollcheck.core.knowledge.ScoredPassage;
-import org.enrollcheck.core.model.Document;
+import org.enrollcheck.api.model.Document;
 import org.enrollcheck.core.model.Finding;
-import org.enrollcheck.core.model.Packet;
-import org.enrollcheck.core.model.Page;
-import org.enrollcheck.core.spi.DocumentTypeDef;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
-import org.enrollcheck.core.spi.ExtractedDocument;
-import org.enrollcheck.core.spi.Requirement;
+import org.enrollcheck.api.model.Packet;
+import org.enrollcheck.api.model.Page;
+import org.enrollcheck.api.DocumentTypeDef;
+import org.enrollcheck.api.EnrollCheckPlugin;
+import org.enrollcheck.api.ExtractedDocument;
+import org.enrollcheck.api.Requirement;
 
 /** Domain-free prompts for the Reviewer. All domain content comes from the plugin and the packet. */
 final class ReviewerPrompts {

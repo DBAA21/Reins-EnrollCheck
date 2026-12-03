@@ -6,11 +6,11 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Set;
-import org.enrollcheck.core.spi.ActionType;
-import org.enrollcheck.core.spi.Corpus;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
-import org.enrollcheck.core.spi.RequirementSet;
-import org.enrollcheck.core.spi.ReviewRule;
+import org.enrollcheck.api.ActionType;
+import org.enrollcheck.api.Corpus;
+import org.enrollcheck.api.EnrollCheckPlugin;
+import org.enrollcheck.api.RequirementSet;
+import org.enrollcheck.api.ReviewRule;
 
 /**
  * M1's stub plugin: a neutral, synthetic domain with one requirement checked by the standard

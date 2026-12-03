@@ -10,7 +10,7 @@ import org.enrollcheck.core.llm.SchemaValidator;
 import org.enrollcheck.core.model.ActionStatus;
 import org.enrollcheck.core.model.EventType;
 import org.enrollcheck.core.model.FindingStatus;
-import org.enrollcheck.core.model.FindingType;
+import org.enrollcheck.api.model.FindingType;
 import org.enrollcheck.core.model.Origin;
 import org.enrollcheck.core.model.SessionStatus;
 import org.enrollcheck.core.report.ReportWriter;

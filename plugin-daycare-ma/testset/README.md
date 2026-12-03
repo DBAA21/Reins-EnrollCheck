@@ -16,7 +16,7 @@ verbatim from the page; used only by the offline `truth` client, never shown to 
 Regenerate (the committed set must equal a fresh run, `GeneratorDeterminismTest`):
 
 ```bash
-java -jar enrollcheck-app/target/enrollcheck.jar generate plugin-daycare-ma/testset/generator.yaml \
+java -jar enrollcheck-cli/target/enrollcheck.jar generate plugin-daycare-ma/testset/generator.yaml \
   --out plugin-daycare-ma/testset/packets
 python3 -I plugin-daycare-ma/testset/make_hand_cases.py plugin-daycare-ma/testset/packets
 ```

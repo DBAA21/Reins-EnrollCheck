@@ -19,11 +19,11 @@ import org.enrollcheck.core.config.EnrollCheckSettings;
 import org.enrollcheck.core.knowledge.InMemoryKnowledgeStore;
 import org.enrollcheck.core.llm.LlmClient;
 import org.enrollcheck.core.model.EventType;
-import org.enrollcheck.core.model.Packet;
+import org.enrollcheck.api.model.Packet;
 import org.enrollcheck.core.model.ReviewReport;
 import org.enrollcheck.core.model.TrajectoryEvent;
 import org.enrollcheck.core.plugin.PluginRegistry;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
+import org.enrollcheck.api.EnrollCheckPlugin;
 import org.enrollcheck.core.util.Json;
 
 /** Runs a whole review through a ReviewSupervisor with fakes, and reads back the trajectory. */

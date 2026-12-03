@@ -12,9 +12,13 @@
 
   <artifactId>enrollcheck-core</artifactId>
   <name>EnrollCheck core</name>
-  <description>Domain-free actors, protocols, plugin SPI, standard checks, LLM client, trajectory and report.</description>
+  <description>Domain-free actors, protocols, standard checks, LLM client, trajectory and report.</description>
 
   <dependencies>
+    <dependency>
+      <groupId>org.enrollcheck</groupId>
+      <artifactId>enrollcheck-plugin-api</artifactId>
+    </dependency>
     <dependency>
       <groupId>com.typesafe.akka</groupId>
       <artifactId>akka-actor-typed_${scala.binary.version}</artifactId>

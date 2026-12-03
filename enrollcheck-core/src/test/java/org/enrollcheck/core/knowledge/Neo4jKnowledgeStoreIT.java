@@ -24,7 +24,7 @@ import org.testcontainers.neo4j.Neo4jContainer;
 @Tag("integration")
 class Neo4jKnowledgeStoreIT {
 
-  /** Same image as docker-compose.yml (parent POM property neo4j.image). */
+  /** Same image as docker-compose.yml (enrollcheck-bom property neo4j.image). */
   static final String IMAGE = "neo4j:5.26.32-community";
 
   static Neo4jContainer neo4j;
@@ -55,7 +55,7 @@ class Neo4jKnowledgeStoreIT {
     }
   }
 
-  private static Neo4jKnowledgeStore store(org.enrollcheck.core.spi.EnrollCheckPlugin p) {
+  private static Neo4jKnowledgeStore store(org.enrollcheck.api.EnrollCheckPlugin p) {
     return new Neo4jKnowledgeStore(graph, EMBEDDER, p);
   }
 

@@ -5,14 +5,14 @@ import static org.assertj.core.groups.Tuple.tuple;
 
 import java.nio.file.Path;
 import java.util.Map;
-import org.enrollcheck.core.model.FindingType;
+import org.enrollcheck.api.model.FindingType;
 import org.enrollcheck.core.packet.ManifestLoader;
 import org.enrollcheck.core.plugin.PluginRegistry;
 import org.enrollcheck.core.requirements.RuleEngine;
 import org.enrollcheck.core.requirements.RuleOutcome;
 import org.enrollcheck.core.requirements.RuleResult;
-import org.enrollcheck.core.spi.ExtractedDocument;
-import org.enrollcheck.core.spi.PacketFacts;
+import org.enrollcheck.api.ExtractedDocument;
+import org.enrollcheck.api.PacketFacts;
 import org.junit.jupiter.api.Test;
 
 /** daycare-ma is discoverable and consistent, and the sample packets give the expected rule results. */

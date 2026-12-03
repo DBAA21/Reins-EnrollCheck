@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.enrollcheck.core.testkit.ChecksPlugin.doc;
 import static org.enrollcheck.core.testkit.ChecksPlugin.facts;
 
-import org.enrollcheck.core.model.FindingType;
-import org.enrollcheck.core.model.Packet;
+import org.enrollcheck.api.model.FindingType;
+import org.enrollcheck.api.model.Packet;
 import org.enrollcheck.core.testkit.ChecksPlugin;
 import org.junit.jupiter.api.Test;
 
@@ -41,7 +41,7 @@ class DeadlineCheckTest {
   @Test
   void weekendsDoNotCount() {
     assertThat(StandardChecks.plusBusinessDays(java.time.LocalDate.of(2026, 8, 14), 1,
-        org.enrollcheck.core.spi.BusinessCalendar.usFederal())).isEqualTo(java.time.LocalDate.of(2026, 8, 17));
+        org.enrollcheck.api.BusinessCalendar.usFederal())).isEqualTo(java.time.LocalDate.of(2026, 8, 17));
   }
 
   @Test

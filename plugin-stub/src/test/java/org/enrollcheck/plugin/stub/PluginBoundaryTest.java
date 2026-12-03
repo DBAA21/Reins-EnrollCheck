@@ -20,7 +20,7 @@ class PluginBoundaryTest {
   private static final ArchRule ONLY_SPI_AND_MODEL = noClasses()
       .that().resideInAPackage("org.enrollcheck.plugin..")
       .should().dependOnClassesThat(resideInAPackage("org.enrollcheck.core..")
-          .and(not(resideInAnyPackage("org.enrollcheck.core.spi..", "org.enrollcheck.core.model.."))));
+          .and(not(resideInAnyPackage("org.enrollcheck.api..", "org.enrollcheck.core.model.."))));
 
   @Test
   void pluginUsesOnlySpiAndModel() {

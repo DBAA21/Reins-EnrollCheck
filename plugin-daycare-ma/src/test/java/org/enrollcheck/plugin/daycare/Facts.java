@@ -5,12 +5,12 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.enrollcheck.core.model.Document;
-import org.enrollcheck.core.model.Packet;
-import org.enrollcheck.core.model.Page;
-import org.enrollcheck.core.spi.ExtractedDocument;
-import org.enrollcheck.core.spi.ExtractedField;
-import org.enrollcheck.core.spi.PacketFacts;
+import org.enrollcheck.api.model.Document;
+import org.enrollcheck.api.model.Packet;
+import org.enrollcheck.api.model.Page;
+import org.enrollcheck.api.ExtractedDocument;
+import org.enrollcheck.api.ExtractedField;
+import org.enrollcheck.api.PacketFacts;
 
 /** Builds daycare packets with extracted fields for rule tests (as the Reviewer would record them). */
 final class Facts {

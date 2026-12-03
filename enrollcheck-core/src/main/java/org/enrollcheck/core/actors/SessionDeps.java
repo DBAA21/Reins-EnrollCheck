@@ -10,7 +10,7 @@ import org.enrollcheck.core.action.OutboxExecutor;
 import org.enrollcheck.core.config.EnrollCheckSettings;
 import org.enrollcheck.core.knowledge.KnowledgeStore;
 import org.enrollcheck.core.llm.LlmClient;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
+import org.enrollcheck.api.EnrollCheckPlugin;
 
 /**
  * What every session needs from outside: the Reviewer's and the Judge's LLM clients, the knowledge

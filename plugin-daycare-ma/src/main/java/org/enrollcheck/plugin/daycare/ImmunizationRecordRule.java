@@ -5,11 +5,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
-import org.enrollcheck.core.model.Document;
-import org.enrollcheck.core.model.FindingType;
-import org.enrollcheck.core.spi.CandidateFinding;
-import org.enrollcheck.core.spi.PacketFacts;
-import org.enrollcheck.core.spi.ReviewRule;
+import org.enrollcheck.api.model.Document;
+import org.enrollcheck.api.model.FindingType;
+import org.enrollcheck.api.CandidateFinding;
+import org.enrollcheck.api.PacketFacts;
+import org.enrollcheck.api.ReviewRule;
 
 /**
  * DC-01, beyond the standard presence, signature and expiry checks (D11 depth: presence, provider

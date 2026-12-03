@@ -36,7 +36,7 @@ class ReviewerToolLoopTest {
 
   private final FakePlugin plugin = new FakePlugin();
   private final TestProbe<TrajectoryLogger.Command> log = testKit.createTestProbe();
-  private final org.enrollcheck.core.model.Packet packet = TestPackets.missingIdProof();
+  private final org.enrollcheck.api.model.Packet packet = TestPackets.missingIdProof();
 
   private ActorRef<ReviewerActor.Command> reviewer(FakeLlmClient llm) {
     var trajectory = new Trajectory(log.getRef(), "test");

@@ -32,16 +32,16 @@ import org.enrollcheck.core.llm.ToolResult;
 import org.enrollcheck.core.model.Budget;
 import org.enrollcheck.core.model.Citation;
 import org.enrollcheck.core.model.EventType;
-import org.enrollcheck.core.model.Evidence;
+import org.enrollcheck.api.model.Evidence;
 import org.enrollcheck.core.model.Finding;
 import org.enrollcheck.core.model.FindingStatus;
-import org.enrollcheck.core.model.FindingType;
+import org.enrollcheck.api.model.FindingType;
 import org.enrollcheck.core.model.Origin;
-import org.enrollcheck.core.model.Packet;
+import org.enrollcheck.api.model.Packet;
 import org.enrollcheck.core.model.Usage;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
-import org.enrollcheck.core.spi.ExtractedDocument;
-import org.enrollcheck.core.spi.ExtractedField;
+import org.enrollcheck.api.EnrollCheckPlugin;
+import org.enrollcheck.api.ExtractedDocument;
+import org.enrollcheck.api.ExtractedField;
 import org.enrollcheck.core.util.Json;
 
 /**

@@ -7,5 +7,5 @@ Synthetic packets for the `library-card` stub plugin. No real people or records.
 
 ```
 mvn -q -DskipTests package
-java -jar enrollcheck-app/target/enrollcheck.jar review samples/stub/missing-address --llm fake
+java -jar enrollcheck-cli/target/enrollcheck.jar review samples/stub/missing-address --llm fake
 ```

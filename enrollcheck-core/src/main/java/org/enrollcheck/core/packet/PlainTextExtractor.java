@@ -6,7 +6,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import org.enrollcheck.core.model.Page;
+import org.enrollcheck.api.model.Page;
 
 /** TXT and MD files. A form feed ({@code \f}) starts a new page; otherwise the file is one page. */
 public final class PlainTextExtractor implements DocumentTextExtractor {

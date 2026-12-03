@@ -1,5 +1,5 @@
 # Seeded synthetic test set for daycare-ma (SPEC section 9, D2). Every person, address and phone number
-# is made up. Regenerate with: java -jar enrollcheck-app/target/enrollcheck.jar generate \
+# is made up. Regenerate with: java -jar enrollcheck-cli/target/enrollcheck.jar generate \
 #   plugin-daycare-ma/testset/generator.yaml --out plugin-daycare-ma/testset/packets
 plugin: daycare-ma
 asOfDate: "2026-09-01"

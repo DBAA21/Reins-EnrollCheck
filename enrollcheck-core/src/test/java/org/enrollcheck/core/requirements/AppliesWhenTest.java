@@ -3,11 +3,11 @@ package org.enrollcheck.core.requirements;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.List;
-import org.enrollcheck.core.model.Evidence;
-import org.enrollcheck.core.model.FindingType;
-import org.enrollcheck.core.spi.CandidateFinding;
-import org.enrollcheck.core.spi.PacketFacts;
-import org.enrollcheck.core.spi.ReviewRule;
+import org.enrollcheck.api.model.Evidence;
+import org.enrollcheck.api.model.FindingType;
+import org.enrollcheck.api.CandidateFinding;
+import org.enrollcheck.api.PacketFacts;
+import org.enrollcheck.api.ReviewRule;
 import org.enrollcheck.core.testkit.FakePlugin;
 import org.enrollcheck.core.testkit.TestPackets;
 import org.junit.jupiter.api.Test;

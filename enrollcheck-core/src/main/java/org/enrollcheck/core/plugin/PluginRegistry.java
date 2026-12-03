@@ -8,9 +8,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.ServiceLoader;
 import java.util.Set;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
-import org.enrollcheck.core.spi.Requirement;
-import org.enrollcheck.core.spi.ReviewRule;
+import org.enrollcheck.api.EnrollCheckPlugin;
+import org.enrollcheck.api.Requirement;
+import org.enrollcheck.api.ReviewRule;
 
 /**
  * Finds plugins on the classpath with ServiceLoader (FR-02) and checks each one is consistent: its

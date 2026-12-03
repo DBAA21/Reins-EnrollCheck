@@ -1,5 +1,6 @@
 package org.enrollcheck.core.requirements;
 
+import org.enrollcheck.api.internal.RequirementsLoader;
 import java.text.Normalizer;
 import java.time.LocalDate;
 import java.util.ArrayList;
@@ -9,19 +10,19 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
-import org.enrollcheck.core.model.Document;
-import org.enrollcheck.core.model.Evidence;
-import org.enrollcheck.core.model.FindingType;
-import org.enrollcheck.core.spi.BusinessCalendar;
-import org.enrollcheck.core.spi.CandidateFinding;
-import org.enrollcheck.core.spi.CheckSpec;
-import org.enrollcheck.core.spi.DateValues;
-import org.enrollcheck.core.spi.DocumentTypeDef;
-import org.enrollcheck.core.spi.ExtractedDocument;
-import org.enrollcheck.core.spi.ExtractedField;
-import org.enrollcheck.core.spi.PacketFacts;
-import org.enrollcheck.core.spi.Requirement;
-import org.enrollcheck.core.spi.RequirementSet;
+import org.enrollcheck.api.model.Document;
+import org.enrollcheck.api.model.Evidence;
+import org.enrollcheck.api.model.FindingType;
+import org.enrollcheck.api.BusinessCalendar;
+import org.enrollcheck.api.CandidateFinding;
+import org.enrollcheck.api.CheckSpec;
+import org.enrollcheck.api.DateValues;
+import org.enrollcheck.api.DocumentTypeDef;
+import org.enrollcheck.api.ExtractedDocument;
+import org.enrollcheck.api.ExtractedField;
+import org.enrollcheck.api.PacketFacts;
+import org.enrollcheck.api.Requirement;
+import org.enrollcheck.api.RequirementSet;
 
 /**
  * The standard, domain-free checks declared in requirements.yaml (FR-11). Parameters are validated

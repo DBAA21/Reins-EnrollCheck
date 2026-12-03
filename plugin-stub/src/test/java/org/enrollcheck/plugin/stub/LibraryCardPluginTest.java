@@ -5,14 +5,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
-import org.enrollcheck.core.model.Document;
-import org.enrollcheck.core.model.FindingType;
-import org.enrollcheck.core.model.Packet;
-import org.enrollcheck.core.model.Page;
+import org.enrollcheck.api.model.Document;
+import org.enrollcheck.api.model.FindingType;
+import org.enrollcheck.api.model.Packet;
+import org.enrollcheck.api.model.Page;
 import org.enrollcheck.core.plugin.PluginRegistry;
 import org.enrollcheck.core.requirements.RuleEngine;
 import org.enrollcheck.core.requirements.RuleOutcome;
-import org.enrollcheck.core.spi.PacketFacts;
+import org.enrollcheck.api.PacketFacts;
 import org.junit.jupiter.api.Test;
 
 /** The stub plugin is consistent, discoverable, and its one rule has a passing and a failing case. */

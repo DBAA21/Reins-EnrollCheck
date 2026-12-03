@@ -7,7 +7,7 @@ import org.enrollcheck.core.llm.LlmMessage;
 import org.enrollcheck.core.llm.LlmRequest;
 import org.enrollcheck.core.llm.LlmResponse;
 import org.enrollcheck.core.llm.Purpose;
-import org.enrollcheck.core.model.Packet;
+import org.enrollcheck.api.model.Packet;
 
 /** Ready-made fake Reviewer behaviour for the fake-permit domain. */
 public final class ReviewerScripts {
