@@ -1,6 +1,7 @@
 package org.enrollcheck.api;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -9,7 +10,7 @@ import java.util.Optional;
  * requirements.yaml. {@code displayName} is what staff see for the domain; it defaults to the plugin id.
  */
 public record RequirementSet(String pluginId, String displayName, List<ApplicantField> applicantFields,
-    List<DocumentTypeDef> documentTypes, List<Requirement> requirements) {
+    List<DocumentTypeDef> documentTypes, List<Requirement> requirements, Map<String, SensitiveKind> sensitiveFields) {
 
   public RequirementSet {
     Objects.requireNonNull(pluginId, "pluginId");
@@ -17,11 +18,23 @@ public record RequirementSet(String pluginId, String displayName, List<Applicant
     applicantFields = List.copyOf(applicantFields);
     documentTypes = List.copyOf(documentTypes);
     requirements = List.copyOf(requirements);
+    sensitiveFields = sensitiveFields == null ? Map.of() : Map.copyOf(sensitiveFields);
+  }
+
+  /** Without sensitive-field marks (api 1.2 shape). */
+  public RequirementSet(String pluginId, String displayName, List<ApplicantField> applicantFields,
+      List<DocumentTypeDef> documentTypes, List<Requirement> requirements) {
+    this(pluginId, displayName, applicantFields, documentTypes, requirements, Map.of());
+  }
+
+  /** FR-29: the kind of personal data in this applicant or document field, if the plugin marked it. */
+  public Optional<SensitiveKind> sensitivity(String fieldId) {
+    return Optional.ofNullable(sensitiveFields.get(fieldId));
   }
 
   /** Without a display name or applicant form (api 1.0 shape): the display name is the plugin id. */
   public RequirementSet(String pluginId, List<DocumentTypeDef> documentTypes, List<Requirement> requirements) {
-    this(pluginId, pluginId, List.of(), documentTypes, requirements);
+    this(pluginId, pluginId, List.of(), documentTypes, requirements, Map.of());
   }
 
   /**

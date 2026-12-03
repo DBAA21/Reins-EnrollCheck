@@ -51,7 +51,8 @@ public class ApprovalController {
       var name = ApiViews.applicantName(s, plugin);
       for (var a : report.get().actions()) {
         decided.add(ApiViews.action(a, s, name, ApiViews.email(s, plugin.get()), report.get().finishedAt(), 0,
-            maxReminders(), null, store.decisions(s.packetId()).get(a.actionId())));
+            maxReminders(), null, store.decisions(s.packetId()).get(a.actionId()))
+            .flagged(store.sensitive(s.packetId(), plugin.get())));
       }
     }
     decided.sort(Comparator.comparing(ApiViews.ActionView::createdAt).reversed());
@@ -71,7 +72,8 @@ public class ApprovalController {
       var a = w.action().withStatus(w.escalated() ? org.enrollcheck.core.model.ActionStatus.ESCALATED
           : org.enrollcheck.core.model.ActionStatus.PENDING_APPROVAL, w.escalated() ? "timer:escalation" : null);
       out.add(ApiViews.action(a, s.get(), ApiViews.applicantName(s.get(), plugin), ApiViews.email(s.get(), plugin.get()),
-          w.requestedAt(), w.reminders(), maxReminders(), escalatesAt(w.requestedAt())));
+          w.requestedAt(), w.reminders(), maxReminders(), escalatesAt(w.requestedAt()))
+          .flagged(store.sensitive(s.get().packetId(), plugin.get())));
     }
     return out;
   }

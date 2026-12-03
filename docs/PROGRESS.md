@@ -19,6 +19,16 @@ Milestones are defined in docs/SPEC.md section 13 (v0.2, 2026-12-02). M1–M3 we
 - Next:
 -->
 
+### 2026-12-03 — Owner decisions: D11a, business days, sensitive fields (branch `owner-decisions`)
+- Owner answers:
+  - D11a: keep the 12-month immunization expiry.
+  - Download the M-274 handbook.
+  - Mark what is normally sensitive.
+- Done:
+  - `sources/onboarding-ma/uscis-m-274-handbook.html`: the USCIS M-274 full-book HTML export (curl, 2026-12-03, SHA-256 in sources/README.md). It defines no business day and lists no holidays, so OB-02 keeps Monday to Friday (DECISIONS, now settled).
+  - FR-29: plugin API 1.3.0 `sensitiveFields` (ssn, dob, health), marked in all three plugins. The web flags and masks the marked values (DECISIONS "Sensitive fields").
+- Evidence: `mvn -q test`; see the commit. New: `RequirementsLoaderTest.sensitiveFieldsAreMarkedByKind`; `SensitiveValuesTest` (2); `PacketApiTest.aSensitiveValueIsFlaggedAndMaskedInTheAuditLog` (the daycare form marks the date of birth; the audit API and its download never contain it; the log on disk still does); plugin tests check their marks.
+
 ### 2026-12-03 — M4 onboarding-ma (branch `m4-v02`)
 - Done:
   - `plugin-onboarding-ma`: requirements OB-01..07 per SPEC section 6. Section 1 is due within 0 days after `startDate`, Section 2 within 3 business days, the PFML notice within 30 days, the new-hire report within 14; signatures and presence; consistency of name and date of birth. The custom rule `OB-05:signed-or-declined` accepts a signature or a recorded decline, and a negated decline is not one. A `document_request` template, and the applicant form per SPEC section 6. Standalone pom (BOM, api, testkit), ArchUnit and extraction tests.

@@ -9,6 +9,11 @@ applicantFields:
   - { id: enrollmentStartDate, label: First day of enrollment, type: date, required: true }
   - { id: parentName, label: Parent or guardian name, type: text, required: true }
   - { id: parentEmail, label: Parent or guardian email, type: email, required: true }
+# FR-29: values the app masks until a person reveals them (a reveal is logged, FR-30).
+sensitiveFields:
+  childDateOfBirth: dob
+  doseDates: health          # the child's immunization history
+  exemptionType: health      # religious or medical exemption
 documentTypes:
   - id: immunization-record
     label: Immunization record

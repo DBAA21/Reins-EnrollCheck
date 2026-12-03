@@ -5,6 +5,8 @@ applicantFields:
   - { id: applicantName, label: Applicant name, type: text, required: true }
   - { id: residency, label: Residency, type: choice, options: [ "local", "nonlocal" ], required: true }
   - { id: email, label: Applicant email, type: email, required: true }
+sensitiveFields:
+  dateOfBirth: dob
 documentTypes:
   - id: application_form
     label: Library card application

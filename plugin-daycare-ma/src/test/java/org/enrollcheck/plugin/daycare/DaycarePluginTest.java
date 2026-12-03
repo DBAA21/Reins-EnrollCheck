@@ -34,6 +34,7 @@ class DaycarePluginTest {
             tuple("enrollmentStartDate", ApplicantField.Type.DATE, true),
             tuple("parentName", ApplicantField.Type.TEXT, true),
             tuple("parentEmail", ApplicantField.Type.EMAIL, true));
+    assertThat(plugin.requirements().sensitiveFields()).containsOnlyKeys("childDateOfBirth", "doseDates", "exemptionType");
     assertThat(plugin.actionsRequiringApproval()).singleElement()
         .satisfies(a -> assertThat(a.draftTemplate()).contains("{{findings}}").contains("{{packetId}}"));
   }

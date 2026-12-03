@@ -301,4 +301,46 @@ class PacketApiTest {
         .andExpect(status().isUnsupportedMediaType()));
     assertThat(e.get("message").asText()).isEqualTo("Send the upload as a multipart form.");
   }
+
+  /** FR-29: the daycare form marks the date of birth; the audit API and its download never show it. */
+  @Test
+  void aSensitiveValueIsFlaggedAndMaskedInTheAuditLog() throws Exception {
+    JsonNode plugins = json(mvc.perform(get("/api/plugins")));
+    JsonNode dobField = null;
+    for (JsonNode p : plugins) {
+      for (JsonNode f : p.get("applicantFields")) {
+        if (p.get("id").asText().equals("daycare-ma") && f.get("id").asText().equals("childDateOfBirth")) {
+          dobField = f;
+        }
+      }
+    }
+    assertThat(dobField.get("sensitive").asText()).isEqualTo("dob");
+
+    var dir = Path.of("..", "plugin-daycare-ma", "samples", "missing-exam");
+    var b = upload("daycare-ma", "{\"childName\":\"Jordan Avery Sample\",\"childDateOfBirth\":\"2023-05-17\","
+        + "\"enrollmentStartDate\":\"2026-09-08\",\"parentName\":\"Casey Sample\",\"parentEmail\":\"casey@example.org\"}");
+    b.file(file(dir.resolve("face_sheet.md"))).file(file(dir.resolve("immunization_record.md")))
+        .file(file(dir.resolve("enrollment_agreement.md")))
+        .param("documentTypes", "{\"face_sheet.md\":\"emergency-contacts\",\"immunization_record.md\":"
+            + "\"immunization-record\",\"enrollment_agreement.md\":\"enrollment-agreement\"}");
+    String id = json(mvc.perform(b).andExpect(status().isAccepted())).get("packetId").asText();
+    JsonNode p = awaitReport(id);
+    JsonNode dob = null;
+    for (JsonNode v : p.get("applicant")) {
+      if (v.get("fieldId").asText().equals("childDateOfBirth")) {
+        dob = v;
+      }
+    }
+    assertThat(dob.get("sensitive").asText()).isEqualTo("dob");
+
+    String audit = mvc.perform(get("/api/packets/" + id + "/audit")).andReturn().getResponse().getContentAsString();
+    String raw = mvc.perform(get("/api/packets/" + id + "/audit?format=jsonl")).andReturn().getResponse()
+        .getContentAsString();
+    assertThat(audit).contains("••••").doesNotContain("2023-05-17");
+    assertThat(raw).doesNotContain("2023-05-17");
+    // The unmasked audit log stays on disk for the operator.
+    String sessionId = Json.mapper().readTree(raw.lines().findFirst().orElseThrow()).get("sessionId").asText();
+    assertThat(Files.readString(data.resolve("sessions").resolve("trajectories").resolve(sessionId + ".jsonl")))
+        .contains("2023-05-17");
+  }
 }

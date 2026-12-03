@@ -159,6 +159,20 @@ public class PacketStore {
     return out;
   }
 
+  private final Map<String, SensitiveValues> sensitive = new ConcurrentHashMap<>();
+
+  /** FR-29: the packet's sensitive values; cached once its review has a report (its audit log is then final). */
+  public SensitiveValues sensitive(String packetId, org.enrollcheck.api.EnrollCheckPlugin plugin) {
+    var s = find(packetId);
+    if (s.isEmpty()) {
+      return SensitiveValues.NONE;
+    }
+    if (report(packetId).isEmpty()) {
+      return SensitiveValues.of(s.get(), plugin);
+    }
+    return sensitive.computeIfAbsent(packetId, k -> SensitiveValues.of(s.get(), plugin));
+  }
+
   public List<Annotation> annotations(String packetId) {
     return annotations.getOrDefault(packetId, List.of());
   }

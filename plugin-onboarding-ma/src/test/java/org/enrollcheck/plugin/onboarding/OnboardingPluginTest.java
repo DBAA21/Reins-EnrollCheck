@@ -33,6 +33,7 @@ class OnboardingPluginTest {
         tuple("startDate", ApplicantField.Type.DATE), tuple("residency", ApplicantField.Type.CHOICE),
         tuple("email", ApplicantField.Type.EMAIL));
     assertThat(found.rules()).extracting(r -> r.ruleId()).containsExactly("OB-05:signed-or-declined");
+    assertThat(set.sensitivity("dateOfBirth")).contains(org.enrollcheck.api.SensitiveKind.DOB);
     assertThat(found.actionsRequiringApproval()).singleElement().satisfies(a -> {
       assertThat(a.id()).isEqualTo("document_request");
       assertThat(a.draftTemplate()).contains("{{findings}}").contains("{{packetId}}");
