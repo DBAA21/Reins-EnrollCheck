@@ -19,6 +19,57 @@ Milestones are defined in docs/SPEC.md section 13 (v0.2, 2026-12-02). M1–M3 we
 - Next:
 -->
 
+### 2026-12-03 — Reopened M2 and M3: spec review and fixes
+- Spec review (spec-reviewer subagent, `git diff 88ca1b4..HEAD`): 11 findings. Fixed:
+  - Approval races (escalation, backstop): new core hook `Approver.cancelled`; escalated requests stay listed and refuse decisions; a finished review clears its requests. The remaining millisecond window is in DECISIONS.
+  - A cut-off review lost its audit-log link: `sessionId` and `trajectoryPath` are kept.
+  - CSRF across localhost ports: `OriginCheck`.
+  - The progress listener is now a sealed protocol (`Progress.Event`, `Progress.Stop`) with a message adapter.
+  - Two concurrent marks could both pass; marking is now serialized.
+  - Actions gained `decidedAt` and `reason` (UI-08), read once from the audit log.
+  - An untagged document's label is null, not the raw id (UI-11).
+  - New tests: escalated and cancelled requests (`WebApproverTest`); reason and time on a rejection; 409 for marks before the review has finished; nothing in the outbox before a decision; origin check; a Needs-approval packet cut off by a restart keeps its audit-log link.
+- Left open: masking of sensitive values in API payloads (plugins don't mark sensitive fields). Extra fields and event types beyond `frontend/src/api/types.ts` (`supported`, `dismissedBy`, `dismissReason`, `rerunOf`, `decidedAt`, `reason`, `FINDING_DISMISSED`) are additive, for the frontend session to pick up. FR-27 to FR-30 live in the SPEC changes the other session has not committed yet.
+- Note: `WebApproverTest.anEscalatedRequestCanNoLongerBeApproved` changed with the behaviour: an escalated request now stays listed and answers ESCALATED (it was UNKNOWN). The guarantee that it can't be approved is unchanged.
+- Evidence: `caffeinate -i mvn -q clean test`, exit 0: 380 tests (cli 79, core 200, plugin-api 19, testkit 11, web 36, daycare 30, stub 5), 0 failures. The machine was heavily loaded (load average about 15, another session busy), so a full run took about 50 min. One earlier run failed a 30 s wall-clock wait in `ApprovalApiTest` after the Mac slept mid-run; the rerun kept awake was green.
+- Next: tag `m4-baseline`, merge reopened M2 and M3 to main, then M4.
+
+### 2026-12-03 — M3-3 audit log, outbox, dismiss, review mark, reveal (reopened M3, sub-slice 3)
+- Done:
+  - UI-10: `GET /api/packets/{id}/audit` gives every event in order, each with a plain line (`AuditLines`, staff words) and the person behind it, plus tokens, latency, model and the raw payload. `after` and `limit` page it, and `format=jsonl` downloads the raw log.
+  - UI-07: `POST /api/packets/{id}/findings/{findingId}/dismiss` needs a reason. FR-28: `.../review` works only for a finding whose citation doesn't resolve; the view's `supported` and each citation's `resolves` use the code pre-check's rule. FR-30: `POST /api/packets/{id}/reveals`. Each mark goes into the session's audit log (`TrajectoryAppender`, new event types FINDING_DISMISSED, FINDING_REVIEWED, VALUE_REVEALED) under the signed-in user, and into `annotations.json`. Dismissed findings no longer count. `GET /api/outbox` lists the saved document requests.
+- Fixed on the way: `RestartAndRerunTest` stopped waiting while a packet passed through Needs approval (a timing bug in the test's wait; three repeat runs green).
+- Evidence: `mvn -q clean test`, exit 0: 378 tests (cli 79, core 200, plugin-api 19, testkit 11, web 34, daycare 30, stub 5), 0 failures. New: `AuditApiTest` (3: a readable line for every event with names, paging and download, outbox; dismiss, refused review mark, reveal; an unsupported finding marked reviewed), `TrajectoryAppenderTest`.
+- Next: offline config 1–3 eval, spec review of reopened M3, `m4-baseline`.
+
+### 2026-12-03 — M3-2 persistence, restart and rerun (reopened M3, sub-slice 2)
+- Done:
+  - FR-25: on start `PacketStore` reads every `packet.json` and its report. A review the restart cut off (no report while Uploaded, Reviewing or Needs approval) is marked Failed: "The server restarted during the review. Try again."
+  - FR-26: `POST /api/packets/{id}/rerun` reviews the packet again as a new entry with the same files, form and document types (`rerunOf` names the first). Each run keeps its own report and audit log. A packet still under review gets 409.
+- Evidence: `mvn -q clean test`, exit 0: 374 tests (web 31), 0 failures. New: `RestartAndRerunTest`: a finished packet survives a restart with its report; a cut-off one is Failed on disk; its rerun completes as a second entry with a new session; a running packet can't be rerun. `PacketApiTest` checks the rerun endpoint (202, the link, 404).
+- Next: M3-3, the audit log, outbox, dismiss, review mark and reveal endpoints.
+
+### 2026-12-03 — M3-1 sign-in, named-user approvals, edited drafts (reopened M3, sub-slice 1)
+- Done (branch `m3-v02`, stacked on `m2-v02`):
+  - UI-13 / D15 (b): Spring Security with local Staff and Admin accounts (bcrypt), JSON sign-in and a strict session cookie. Signed-out API calls get 401 "Sign in to continue."
+  - FR-16 / UI-08: `WebApprover` (the core's Approver interface) keeps a queue of waiting document requests. `GET /api/approvals` lists the waiting ones first (age, reminder count, `escalatesAt` for UI-09), then the decided ones. `POST /api/approvals/{actionId}` approves, rejects (optional reason) or approves an edited draft, recorded under the signed-in user. Packets show Needs approval while a request waits, with their findings rebuilt from the audit log.
+  - FR-19 (core): `Decision.editedDraft` → `ApprovalDecision.editedDraft` → logged in APPROVAL_DECIDED. The session executes the edited text, so the executed draft equals the last logged one. An edit sent with a rejection is dropped.
+- Changed tests: three `PacketApiTest` cases asserted M1's auto-reject (DONE). With the web approver the packet now waits (NEEDS_APPROVAL), and the upload test goes on to approve and check that the action runs (EXECUTED, `decidedBy` dana, outbox file). No assertion was removed.
+- Evidence: `mvn -q clean test`, exit 0: 373 tests (cli 79, core 199, plugin-api 19, testkit 11, web 30, daycare 30, stub 5), 0 failures.
+  - New: `ApprovalApiTest` (4: sign-in, rejection, edited approval, refusals), `WebApproverTest` (3), `SessionExecutionTest.anEditedDraftIsLoggedAndIsWhatRuns` and `anEditWithARejectionIsIgnored`.
+- Next: M3-2, persistence and rerun (FR-25, FR-26), then the audit log, outbox, dismiss and review-mark endpoints.
+
+### 2026-12-03 — M2-2 live progress and untagged documents (reopened M2, sub-slice 2)
+- Done:
+  - UI-04: an optional progress listener on `SubmitPacket`, told each trajectory event after it is written. The web maps events to plain, forward-only phases (`ReviewPhases`) and keeps each packet's phase (`PacketProgress`). It serves them on `GET /api/packets/{id}/events` (server-sent events `phase`, from a dedicated sender thread) and shows the live phase in `GET /api/packets/{id}` while reviewing.
+  - UI-03: plugin-api 1.2.0 adds `Document.UNTAGGED`. `PacketFacts.documentsOfType` uses the Reviewer's recorded type for untagged documents (a declared type wins). The supervisor accepts them, and the web no longer asks for a type for every file.
+- Evidence:
+  - `mvn -q clean test`, exit 0: 364 tests (cli 79, core 197, plugin-api 19, testkit 11, web 23, daycare 30, stub 5), 0 failures.
+  - New: `LiveProgressTest`. On a real HTTP connection, with the Judge held back, the stream shows DOUBLE_CHECKING; after the release it shows DONE in under 2 s and ends.
+  - New: `ReviewPhasesTest` (2), `TrajectoryLoggerTest.aProgressListenerGetsEveryEventAfterItIsWritten`, `UntaggedDocumentsTest` (2: classified satisfies, unclassified counts as nothing), `PacketFactsTest`, `PacketApiTest.anUntaggedFileStillReviews`.
+- Left: the graph sees untagged documents as untagged (DECISIONS). With the offline `fake` LLM, which classifies nothing, an untagged document never counts.
+- Next: reopened M3 backend: named-user approvals, persistence and rerun, sign-in, audit log, outbox, dismiss, FR-27/FR-28.
+
 ### 2026-12-02 — M2-1 FR-11: checks and rules as Reviewer tools (reopened M2, sub-slice 1)
 - Done (branch `m2-v02`, stacked on `m1-v02`):
   - `check_requirement` (applicable requirements only) runs one requirement's standard checks and plugin rules in code (`RuleEngine.runRequirement`). It logs RULE_RESULT with `invokedBy: reviewer` and returns each check's outcome, notes and findings with their summary; a repeat call returns the first result. Its findings are code results that the model can't change or drop.

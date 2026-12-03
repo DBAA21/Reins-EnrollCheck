@@ -21,6 +21,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.enrollcheck.api.ApplicantField;
 import org.enrollcheck.api.EnrollCheckPlugin;
+import org.enrollcheck.api.model.Document;
 import org.enrollcheck.api.model.Packet;
 import org.enrollcheck.core.actors.ReviewSupervisor;
 import org.enrollcheck.core.model.ActionStatus;
@@ -49,6 +50,8 @@ public class PacketService implements DisposableBean {
 
   private final ReviewService reviews;
   private final PacketStore store;
+  private final PacketProgress progress;
+  private final WebApprover approver;
   private final WebSettings web;
   private final Clock clock;
   /** Report reading and packet.json writes happen here, never on an Akka thread (NFR-05). */
@@ -59,13 +62,22 @@ public class PacketService implements DisposableBean {
   });
 
   @Autowired
-  public PacketService(ReviewService reviews, PacketStore store, WebSettings web) {
-    this(reviews, store, web, Clock.systemDefaultZone());
+  public PacketService(ReviewService reviews, PacketStore store, WebSettings web, PacketProgress progress,
+      WebApprover approver) {
+    this(reviews, store, web, progress, approver, Clock.systemDefaultZone());
   }
 
-  PacketService(ReviewService reviews, PacketStore store, WebSettings web, Clock clock) {
+  /** Without live progress or a web approver (tests). */
+  PacketService(ReviewService reviews, PacketStore store, WebSettings web) {
+    this(reviews, store, web, new PacketProgress(), new WebApprover(), Clock.systemDefaultZone());
+  }
+
+  PacketService(ReviewService reviews, PacketStore store, WebSettings web, PacketProgress progress,
+      WebApprover approver, Clock clock) {
     this.reviews = reviews;
     this.store = store;
+    this.progress = progress;
+    this.approver = approver;
     this.web = web;
     this.clock = clock;
   }
@@ -77,10 +89,48 @@ public class PacketService implements DisposableBean {
    * Checks the upload, writes {@code upload/} with manifest.json, and starts the review. Returns the new packet
    * at once (status Reviewing); the review finishes in the background.
    *
-   * @param documentTypes the document type of each file, by file name (UI-03's untagged files: reopened M2)
+   * @param documentTypes the document type of each file, by file name; a file left out is untagged and the
+   *     Reviewer classifies it (UI-03)
    */
   public StoredPacket create(String pluginId, Map<String, String> applicant, Map<String, String> documentTypes,
       List<Upload> uploads) {
+    return create(pluginId, applicant, documentTypes, uploads, null);
+  }
+
+  /**
+   * FR-25, FR-26: reviews a packet again, as a new entry with the same files, form and document types. Each run keeps
+   * its own report and audit log; the new one records which packet it repeats. A packet still under review can't be
+   * run again yet.
+   */
+  public StoredPacket rerun(String packetId) {
+    StoredPacket old = store.find(packetId)
+        .orElseThrow(() -> new NotFoundException("There is no packet " + packetId + "."));
+    if (old.status() == PacketStatus.UPLOADED || old.status() == PacketStatus.REVIEWING
+        || old.status() == PacketStatus.NEEDS_APPROVAL) {
+      throw new ConflictException("This packet is still being reviewed. Wait until its review has finished.");
+    }
+    List<Upload> uploads = new ArrayList<>();
+    Map<String, String> types = new LinkedHashMap<>();
+    try {
+      var manifest = Json.mapper().readTree(store.uploadFolder(packetId).resolve(ManifestLoader.MANIFEST).toFile());
+      var docs = manifest.path("documents");
+      for (int i = 0; i < old.documents().size(); i++) {
+        var d = old.documents().get(i);
+        byte[] bytes = Files.readAllBytes(store.uploadFolder(packetId).resolve(docs.get(i).path("file").asText()));
+        uploads.add(new Upload(d.fileName(), bytes));
+        if (!d.typeId().equals(Document.UNTAGGED)) {
+          types.put(d.fileName(), d.typeId());
+        }
+      }
+    } catch (IOException | RuntimeException e) {
+      log.warn("Can't read the files of {} for a new review: {}", packetId, e.toString());
+      throw new UploadException("The files of this packet can't be read any more. Upload them again.");
+    }
+    return create(old.pluginId(), old.applicant(), types, uploads, packetId);
+  }
+
+  private StoredPacket create(String pluginId, Map<String, String> applicant, Map<String, String> documentTypes,
+      List<Upload> uploads, String rerunOf) {
     EnrollCheckPlugin plugin = reviews.registry().find(pluginId == null ? "" : pluginId)
         .orElseThrow(() -> new UploadException("Choose one of the installed domains."));
     List<String> problems = new ArrayList<>();
@@ -101,13 +151,6 @@ public class PacketService implements DisposableBean {
     if (files.isEmpty() && problems.isEmpty()) {
       problems.add("Add at least one document.");
     }
-    // UI-03 (untagged documents classified by the Reviewer) needs the checks to use the Reviewer's document
-    // type, which is the reopened M2. Until then every file needs a type.
-    for (Upload f : files) {
-      if (!types.containsKey(f.fileName())) {
-        problems.add("Choose a document type for " + f.fileName() + ".");
-      }
-    }
     if (!problems.isEmpty()) {
       throw new UploadException(problems);
     }
@@ -123,7 +166,7 @@ public class PacketService implements DisposableBean {
       for (Upload f : files) {
         String name = String.format(Locale.ROOT, "%02d-%s", n, safeName(f.fileName()));
         Files.write(dir.resolve(name), f.bytes());
-        docs.add(Map.of("documentId", "d" + n, "type", types.get(f.fileName()), "file", name));
+        docs.add(Map.of("documentId", "d" + n, "type", types.getOrDefault(f.fileName(), Document.UNTAGGED), "file", name));
         n++;
       }
       Map<String, Object> manifest = new LinkedHashMap<>();
@@ -150,9 +193,17 @@ public class PacketService implements DisposableBean {
           d.pages().size()));
     }
     StoredPacket created = new StoredPacket(packetId, pluginId, answers, asOf, stored, now, PacketStatus.UPLOADED,
-        null, null, null, null, Map.of()).reviewing(now);
+        null, null, null, null, Map.of(), rerunOf).reviewing(now);
     store.save(created);
-    reviews.submit(packet).whenCompleteAsync((result, failure) -> finish(created, result, failure), io);
+    progress.start(packetId);
+    reviews.submit(packet, e -> {
+          progress.onEvent(packetId, e);
+          if (e.eventType() == org.enrollcheck.core.model.EventType.APPROVAL_REQUESTED) {
+            String sessionId = e.sessionId();
+            io.execute(() -> waitingForApproval(packetId, sessionId));
+          }
+        })
+        .whenCompleteAsync((result, failure) -> finish(created, result, failure), io);
     return created;
   }
 
@@ -163,12 +214,65 @@ public class PacketService implements DisposableBean {
   static final String NOT_STARTED = "The review could not start. Try again.";
   static final String SERVER_STOPPED = "The server stopped during the review. Try again.";
 
+  /** SPEC section 2: Reviewing → Needs approval once a document request waits for sign-off. Runs on the io thread. */
+  private void waitingForApproval(String packetId, String sessionId) {
+    var found = store.find(packetId).filter(p -> p.status() == PacketStatus.REVIEWING);
+    if (found.isEmpty()) {
+      return;
+    }
+    String trajectory = org.enrollcheck.core.report.ReportWriter
+        .trajectoryPath(reviews.settings().outputDir(), sessionId).toString();
+    store.saveInterim(packetId, interimFindings(trajectory));
+    store.save(found.get().waitingForApproval(sessionId, trajectory, ruleOutcomes(trajectory)));
+  }
+
+  /**
+   * The findings as the session holds them once every verdict is in: each finding's last FINDING_PROPOSED, with its
+   * final VERDICT applied. Document requests are only built after the last verdict, so this is complete while a
+   * request waits.
+   */
+  static List<org.enrollcheck.core.model.Finding> interimFindings(String trajectoryPath) {
+    Map<String, org.enrollcheck.core.model.Finding> byId = new LinkedHashMap<>();
+    try (var lines = Files.lines(Path.of(trajectoryPath))) {
+      lines.forEach(line -> {
+        try {
+          var e = Json.mapper().readTree(line);
+          var p = e.path("payload");
+          switch (e.path("eventType").asText()) {
+            case "FINDING_PROPOSED" -> {
+              var f = Json.mapper().treeToValue(p.path("finding"), org.enrollcheck.core.model.Finding.class);
+              byId.put(f.findingId(), f);
+            }
+            case "VERDICT" -> {
+              var f = byId.get(p.path("findingId").asText());
+              if (f != null && p.path("final").asBoolean(false)) {
+                byId.put(f.findingId(), f.withVerdict(
+                    org.enrollcheck.core.model.FindingStatus.valueOf(p.path("status").asText()),
+                    p.path("reason").asText(null)));
+              }
+            }
+            default -> { }
+          }
+        } catch (IOException | IllegalArgumentException ignored) {
+          // a line cut off, or a payload this view doesn't need
+        }
+      });
+    } catch (IOException | UncheckedIOException e) {
+      log.warn("Can't read the audit log {}: {}", trajectoryPath, e.toString());
+    }
+    return List.copyOf(byId.values());
+  }
+
   /** Records the end of a review. Runs on the io thread, never an Akka thread. */
   void finish(StoredPacket stored, ReviewSupervisor.SubmitResult result, Throwable failure) {
+    approver.forget(stored.packetId());
     try {
+      progress.ended(stored.packetId(), failure == null && result instanceof ReviewSupervisor.ReviewDone done
+          && done.report().status() == SessionStatus.COMPLETED);
       if (failure != null) {
         log.warn("Review of {} did not finish: {}", stored.packetId(), failure.toString());
-        store.save(stored.finished(PacketStatus.FAILED, null, null, STOPPED, Map.of()));
+        var now = store.find(stored.packetId()).orElse(stored);
+        store.save(now.finished(PacketStatus.FAILED, now.sessionId(), now.trajectoryPath(), STOPPED, Map.of()));
       } else if (result instanceof ReviewSupervisor.Rejected rejected) {
         log.warn("Review of {} was rejected: {}", stored.packetId(), rejected.reason());
         store.save(stored.finished(PacketStatus.FAILED, null, null, NOT_STARTED, Map.of()));
@@ -395,8 +499,9 @@ public class PacketService implements DisposableBean {
     // Completions already queued are recorded first, so a finished review is never overwritten below.
     io.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS);
     for (StoredPacket p : store.all()) {
-      if (p.status() == PacketStatus.REVIEWING) {
-        store.save(p.finished(PacketStatus.FAILED, null, null, SERVER_STOPPED, Map.of()));
+      if (p.status() == PacketStatus.REVIEWING || p.status() == PacketStatus.NEEDS_APPROVAL && store.report(p.packetId()).isEmpty()) {
+        store.save(p.finished(PacketStatus.FAILED, p.sessionId(), p.trajectoryPath(), SERVER_STOPPED, Map.of()));
+        progress.ended(p.packetId(), false);
       }
     }
   }

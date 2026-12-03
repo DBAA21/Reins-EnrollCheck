@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.enrollcheck.api.ApplicantField;
@@ -12,7 +13,9 @@ import org.enrollcheck.api.EnrollCheckPlugin;
 import org.enrollcheck.api.Requirement;
 import org.enrollcheck.api.model.Evidence;
 import org.enrollcheck.api.model.FindingType;
+import org.enrollcheck.core.knowledge.PluginGraph;
 import org.enrollcheck.core.model.Action;
+import org.enrollcheck.core.model.Citation;
 import org.enrollcheck.core.model.Finding;
 import org.enrollcheck.core.model.FindingStatus;
 import org.enrollcheck.core.model.ReviewReport;
@@ -65,9 +68,13 @@ public final class ApiViews {
       int needsApplicant, int needsStaff, Instant createdAt) {}
 
   public static PacketSummary summary(StoredPacket s, Optional<ReviewReport> report, Optional<EnrollCheckPlugin> p) {
+    return summary(s, report.map(ReviewReport::findings).orElse(List.of()), p);
+  }
+
+  public static PacketSummary summary(StoredPacket s, List<Finding> findings, Optional<EnrollCheckPlugin> p) {
     int applicant = 0;
     int staff = 0;
-    for (Finding f : report.map(ReviewReport::findings).orElse(List.of())) {
+    for (Finding f : findings) {
       if (f.status() == FindingStatus.VERIFIED && APPLICANT_ACTS.contains(f.type())) {
         applicant++;
       } else if (f.status() == FindingStatus.VERIFIED || f.status() == FindingStatus.UNVERIFIED) {
@@ -105,7 +112,7 @@ public final class ApiViews {
   public record FindingView(String findingId, String requirementId, FindingType type, FindingStatus status,
       String summary, @JsonInclude(JsonInclude.Include.ALWAYS) String documentId, List<CitationView> citations,
       List<EvidenceView> evidence,
-      String verdictReason) {}
+      String verdictReason, boolean supported, String reviewedBy, String dismissedBy, String dismissReason) {}
 
   public record RequirementResult(String requirementId, String name, String status, List<String> findingIds,
       List<String> documentIds) {}
@@ -114,18 +121,38 @@ public final class ApiViews {
   public record ActionView(String actionId, String packetId, String pluginId, String applicantName,
       String actionType, String recipientRole, String recipientName, String recipientEmail, String subject,
       String body, List<String> findingIds, String status, Instant createdAt, int approvalReminders,
-      int maxApprovalReminders, String decidedBy, String outboxFile) {}
+      int maxApprovalReminders, Instant escalatesAt, String decidedBy, Instant decidedAt, String reason,
+      String outboxFile) {}
 
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record PacketView(String packetId, String pluginId, String applicantName, PacketStatus status,
       int needsApplicant, int needsStaff, Instant createdAt,
       @JsonInclude(JsonInclude.Include.ALWAYS) String sessionId, String asOfDate,
       List<ApplicantValue> applicant, List<PacketDocument> documents, List<RequirementResult> requirements,
-      List<FindingView> findings, List<ActionView> actions, String phase, Instant reviewStartedAt, String error) {}
+      List<FindingView> findings, List<ActionView> actions, String phase, Instant reviewStartedAt, String error,
+      String rerunOf) {}
 
   public static PacketView packet(StoredPacket s, Optional<ReviewReport> report, EnrollCheckPlugin p,
-      int maxReminders) {
-    PacketSummary sum = summary(s, report, Optional.of(p));
+      int maxReminders, Optional<String> livePhase) {
+    return packet(s, report, p, maxReminders, livePhase, List.of(), List.of(), List.of());
+  }
+
+  /**
+   * {@code waiting} and {@code interim}: the packet's actions waiting for a decision and its findings so far, shown
+   * while its review has no report yet.
+   */
+  public static PacketView packet(StoredPacket s, Optional<ReviewReport> report, EnrollCheckPlugin p,
+      int maxReminders, Optional<String> livePhase, List<ActionView> waiting, List<Finding> interim,
+      List<Annotation> marks) {
+    return packet(s, report, p, maxReminders, livePhase, waiting, interim, marks, Map.of());
+  }
+
+  public static PacketView packet(StoredPacket s, Optional<ReviewReport> report, EnrollCheckPlugin p,
+      int maxReminders, Optional<String> livePhase, List<ActionView> waiting, List<Finding> interim,
+      List<Annotation> marks, Map<String, PacketStore.Decided> decisions) {
+    List<Finding> findings = report.map(ReviewReport::findings).orElse(interim);
+    List<Finding> counted = notDismissed(findings, marks);
+    PacketSummary sum = summary(s, counted, Optional.of(p));
     var set = p.requirements();
     List<ApplicantValue> applicant = new ArrayList<>();
     for (ApplicantField f : set.applicantFields()) {
@@ -135,39 +162,70 @@ public final class ApiViews {
       }
     }
     List<PacketDocument> docs = s.documents().stream().map(d -> new PacketDocument(d.documentId(), d.typeId(),
-        set.documentType(d.typeId()).map(t -> t.label()).orElse(d.typeId()), d.fileName(), d.pages())).toList();
-    List<Finding> findings = report.map(ReviewReport::findings).orElse(List.of());
-    List<FindingView> findingViews = findings.stream().map(f -> finding(f, p)).toList();
-    List<RequirementResult> reqs = set.requirements().stream().map(r -> requirement(r, s, findings)).toList();
+        set.documentType(d.typeId()).map(t -> t.label()).orElse(null), d.fileName(), d.pages())).toList();
+    List<FindingView> findingViews = findings.stream().map(f -> finding(f, p, marks)).toList();
+    List<RequirementResult> reqs = set.requirements().stream().map(r -> requirement(r, s, counted)).toList();
     String email = set.applicantFields().stream().filter(f -> f.type() == ApplicantField.Type.EMAIL).findFirst()
         .map(f -> s.applicant().getOrDefault(f.id(), "")).orElse("");
     Instant created = report.map(ReviewReport::finishedAt).orElse(s.createdAt());
-    List<ActionView> actions = report.map(ReviewReport::actions).orElse(List.of()).stream()
-        .map(a -> action(a, s, sum.applicantName(), email, created, maxReminders)).toList();
+    List<ActionView> actions = report.isPresent()
+        ? report.get().actions().stream().map(a -> action(a, s, sum.applicantName(), email, created, 0, maxReminders,
+            null, decisions.get(a.actionId()))).toList()
+        : waiting;
     return new PacketView(sum.packetId(), sum.pluginId(), sum.applicantName(), sum.status(), sum.needsApplicant(),
         sum.needsStaff(), sum.createdAt(), s.sessionId(), s.asOfDate().toString(), applicant, docs, reqs,
-        findingViews, actions, phase(s.status()), s.reviewStartedAt(), s.error());
+        findingViews, actions, report.isEmpty() && !ReviewPhases.isFinal(phase(s.status()))
+            ? livePhase.orElse(phase(s.status())) : phase(s.status()), s.reviewStartedAt(), s.error(), s.rerunOf());
   }
 
-  /** UI-04's plain phases. Live phases come with the event stream (reopened M2). */
+  /** UI-04's plain phase from the packet status; while reviewing, the live phase (PacketProgress) wins. */
   static String phase(PacketStatus status) {
     return switch (status) {
       case UPLOADED, REVIEWING -> "READING";
-      case NEEDS_APPROVAL, DONE -> "DONE";
+      case NEEDS_APPROVAL -> "PREPARING";
+      case DONE -> "DONE";
       case FAILED -> "FAILED";
     };
   }
 
-  private static FindingView finding(Finding f, EnrollCheckPlugin p) {
+  /**
+   * FR-28: a citation resolves when its rule checks the finding's requirement (or it is the Reviewer's own) and its
+   * passage is in the plugin's corpus, as in the core's code pre-check.
+   */
+  static boolean resolves(Citation c, Finding f, EnrollCheckPlugin p) {
+    var req = p.requirements().requirement(f.requirementId());
+    boolean rule = req.isPresent() && (c.ruleId().equals("llm:" + f.requirementId())
+        || PluginGraph.ruleIds(p, req.get()).contains(c.ruleId()));
+    return rule && p.corpus().passage(c.chunkId()).isPresent();
+  }
+
+  /** Every citation resolves, and there is at least one (FR-10, FR-28). */
+  static boolean supported(Finding f, EnrollCheckPlugin p) {
+    return !f.citations().isEmpty() && f.citations().stream().allMatch(c -> resolves(c, f, p));
+  }
+
+  private static FindingView finding(Finding f, EnrollCheckPlugin p, List<Annotation> marks) {
     String ruleName = p.requirements().requirement(f.requirementId()).map(Requirement::description)
         .orElse(f.requirementId());
     List<CitationView> citations = f.citations().stream().map(c -> new CitationView(c.ruleId(), ruleName,
-        c.chunkId(), c.section(), p.corpus().passage(c.chunkId()).isPresent())).toList();
+        c.chunkId(), c.section(), resolves(c, f, p))).toList();
+    Annotation reviewed = mark(marks, Annotation.Kind.REVIEWED, f.findingId());
+    Annotation dismissed = mark(marks, Annotation.Kind.DISMISSED, f.findingId());
     List<EvidenceView> evidence = f.evidence().stream().map(ApiViews::evidence).toList();
     String documentId = f.evidence().stream().map(Evidence::documentId).filter(d -> d != null).findFirst()
         .orElse(null);
     return new FindingView(f.findingId(), f.requirementId(), f.type(), f.status(), f.summary(), documentId,
-        citations, evidence, f.verdictReason());
+        citations, evidence, f.verdictReason(), supported(f, p), reviewed == null ? null : reviewed.user(),
+        dismissed == null ? null : dismissed.user(), dismissed == null ? null : dismissed.reason());
+  }
+
+  private static Annotation mark(List<Annotation> marks, Annotation.Kind kind, String findingId) {
+    return marks.stream().filter(a -> a.kind() == kind && a.findingId().equals(findingId)).findFirst().orElse(null);
+  }
+
+  /** Findings minus the ones a person dismissed as wrong (UI-07): they count for nothing. */
+  static List<Finding> notDismissed(List<Finding> findings, List<Annotation> marks) {
+    return findings.stream().filter(f -> mark(marks, Annotation.Kind.DISMISSED, f.findingId()) == null).toList();
   }
 
   private static EvidenceView evidence(Evidence e) {
@@ -211,8 +269,30 @@ public final class ApiViews {
    */
   private static ActionView action(Action a, StoredPacket s, String applicantName, String email, Instant created,
       int maxReminders) {
-    return new ActionView(a.actionId(), s.packetId(), s.pluginId(), applicantName, a.actionType(), a.recipientRole(),
-        "", email, "", a.draft(), a.findingIds(), a.status().name(), created, 0, maxReminders,
-        a.decidedBy(), a.outboxFile());
+    return action(a, s, applicantName, email, created, 0, maxReminders, null);
+  }
+
+  /**
+   * {@code actionId} is the web's id ({@link WebApprover#key}): action ids repeat across packets. While an action
+   * waits, {@code reminders} and {@code escalatesAt} come from the approver (UI-09).
+   */
+  static ActionView action(Action a, StoredPacket s, String applicantName, String email, Instant created,
+      int reminders, int maxReminders, Instant escalatesAt) {
+    return action(a, s, applicantName, email, created, reminders, maxReminders, escalatesAt, null);
+  }
+
+  /** {@code decided}: when and why the action was decided (UI-08), from the audit log; null while it waits. */
+  static ActionView action(Action a, StoredPacket s, String applicantName, String email, Instant created,
+      int reminders, int maxReminders, Instant escalatesAt, PacketStore.Decided decided) {
+    return new ActionView(WebApprover.key(s.packetId(), a.actionId()), s.packetId(), s.pluginId(), applicantName,
+        a.actionType(), a.recipientRole(), "", email, "", a.draft(), a.findingIds(), a.status().name(), created,
+        reminders, maxReminders, escalatesAt, a.decidedBy(), decided == null ? null : decided.at(),
+        decided == null ? null : decided.reason(), a.outboxFile());
+  }
+
+  /** The applicant form's first email field: where a document request would go. */
+  static String email(StoredPacket s, EnrollCheckPlugin p) {
+    return p.requirements().applicantFields().stream().filter(f -> f.type() == ApplicantField.Type.EMAIL)
+        .findFirst().map(f -> s.applicant().getOrDefault(f.id(), "")).orElse("");
   }
 }

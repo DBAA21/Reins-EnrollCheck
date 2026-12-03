@@ -46,17 +46,25 @@ public final class TrajectoryLogger extends AbstractBehavior<TrajectoryLogger.Co
   public record Flush(ActorRef<Done> replyTo) implements Command {}
 
   public static Behavior<Command> create(String sessionId, Path file, Clock clock) {
-    return Behaviors.setup(ctx -> new TrajectoryLogger(ctx, sessionId, file, clock));
+    return create(sessionId, file, clock, null);
+  }
+
+  /** {@code progress}, if not null, is told each event after it is written (fire-and-forget, UI-04). */
+  public static Behavior<Command> create(String sessionId, Path file, Clock clock, ActorRef<TrajectoryEvent> progress) {
+    return Behaviors.setup(ctx -> new TrajectoryLogger(ctx, sessionId, file, clock, progress));
   }
 
   private final String sessionId;
   private final Path file;
   private final Clock clock;
+  private final ActorRef<TrajectoryEvent> progress;
   private BufferedWriter writer;
   private long seq;
 
-  private TrajectoryLogger(ActorContext<Command> ctx, String sessionId, Path file, Clock clock) {
+  private TrajectoryLogger(ActorContext<Command> ctx, String sessionId, Path file, Clock clock,
+      ActorRef<TrajectoryEvent> progress) {
     super(ctx);
+    this.progress = progress;
     this.sessionId = sessionId;
     this.file = file;
     this.clock = clock;
@@ -93,6 +101,9 @@ public final class TrajectoryLogger extends AbstractBehavior<TrajectoryLogger.Co
       }
     } catch (IOException e) {
       getContext().getLog().error("could not write trajectory event {} to {}", event.seq(), file, e);
+    }
+    if (progress != null) {
+      progress.tell(event);
     }
     return this;
   }

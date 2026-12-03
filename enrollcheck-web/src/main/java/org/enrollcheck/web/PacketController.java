@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /** The packet endpoints of SPEC section 4 that M1 needs: upload (starts a review), list and report. */
 @RestController
@@ -24,11 +25,16 @@ public class PacketController {
   private final PacketService packets;
   private final PacketStore store;
   private final ReviewService reviews;
+  private final PacketProgress progress;
+  private final ApprovalController approvals;
 
-  public PacketController(PacketService packets, PacketStore store, ReviewService reviews) {
+  public PacketController(PacketService packets, PacketStore store, ReviewService reviews, PacketProgress progress,
+      ApprovalController approvals) {
     this.packets = packets;
     this.store = store;
     this.reviews = reviews;
+    this.progress = progress;
+    this.approvals = approvals;
   }
 
   public record Created(String packetId) {}
@@ -52,10 +58,18 @@ public class PacketController {
     return new Created(created.packetId());
   }
 
+  /** FR-26: a new review of the same packet; answers the new packet's id. */
+  @PostMapping("/{packetId}/rerun")
+  @ResponseStatus(HttpStatus.ACCEPTED)
+  public Created rerun(@PathVariable("packetId") String packetId) {
+    return new Created(packets.rerun(packetId).packetId());
+  }
+
   @GetMapping
   public List<ApiViews.PacketSummary> list() {
     return store.all().stream()
-        .map(s -> ApiViews.summary(s, store.report(s.packetId()), reviews.registry().find(s.pluginId())))
+        .map(s -> ApiViews.summary(s, ApiViews.notDismissed(store.report(s.packetId()).map(r -> r.findings())
+            .orElse(store.interim(s.packetId())), store.annotations(s.packetId())), reviews.registry().find(s.pluginId())))
         .toList();
   }
 
@@ -64,7 +78,19 @@ public class PacketController {
     var s = store.find(packetId).orElseThrow(() -> new NotFoundException("There is no packet " + packetId + "."));
     var plugin = reviews.registry().find(s.pluginId())
         .orElseThrow(() -> new NotFoundException("The domain of packet " + packetId + " is no longer installed."));
-    return ApiViews.packet(s, store.report(packetId), plugin, reviews.settings().approvalTiming().maxReminders());
+    return ApiViews.packet(s, store.report(packetId), plugin, reviews.settings().approvalTiming().maxReminders(),
+        progress.phase(packetId), approvals.waitingFor(packetId), store.interim(packetId), store.annotations(packetId),
+        store.decisions(packetId));
+  }
+
+  /**
+   * UI-04: live progress as server-sent events. Each message is {@code event: phase} with {@code {"phase": ...}}
+   * (READING, LOOKING_UP, CHECKING, DOUBLE_CHECKING, PREPARING, DONE, FAILED); the stream ends after DONE or FAILED.
+   */
+  @GetMapping(path = "/{packetId}/events", produces = "text/event-stream")
+  public SseEmitter events(@PathVariable("packetId") String packetId) {
+    var s = store.find(packetId).orElseThrow(() -> new NotFoundException("There is no packet " + packetId + "."));
+    return progress.follow(packetId, ApiViews.phase(s.status()));
   }
 
   private static Map<String, String> jsonMap(String json, String name) {

@@ -1,0 +1,202 @@
+package org.enrollcheck.web;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.Principal;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import org.enrollcheck.core.model.EventType;
+import org.enrollcheck.core.model.Finding;
+import org.enrollcheck.core.model.TrajectoryEvent;
+import org.enrollcheck.core.report.TrajectoryAppender;
+import org.enrollcheck.core.util.Json;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * The audit log and what people do after a review (SPEC section 4): GET /api/packets/{id}/audit (UI-10, with a raw
+ * JSONL download), dismissing a finding (UI-07), marking an unsupported finding reviewed (FR-28), recording a
+ * reveal of a masked value (FR-30), and GET /api/outbox. Every mark is logged in the audit log under the signed-in
+ * user, so the audit log stays the one record.
+ */
+@RestController
+public class AuditController {
+
+  private final PacketStore store;
+  private final ReviewService reviews;
+  private final Clock clock = Clock.systemUTC();
+
+  public AuditController(PacketStore store, ReviewService reviews) {
+    this.store = store;
+    this.reviews = reviews;
+  }
+
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record AuditEvent(long seq, Instant timestamp, String actor, EventType eventType, String summary, String user,
+      Long latencyMs, Long inputTokens, Long outputTokens, String model, Map<String, Object> payload) {}
+
+  public record Note(String reason) {}
+
+  public record Reveal(String field, String label) {}
+
+  /**
+   * UI-10: every event with a plain line, in order. {@code after} and {@code limit} page through it; {@code
+   * format=jsonl} downloads the raw audit log.
+   */
+  @GetMapping("/api/packets/{packetId}/audit")
+  public ResponseEntity<?> audit(@PathVariable("packetId") String packetId,
+      @RequestParam(name = "format", required = false) String format,
+      @RequestParam(name = "after", required = false, defaultValue = "0") long after,
+      @RequestParam(name = "limit", required = false, defaultValue = "10000") int limit) throws IOException {
+    StoredPacket s = packet(packetId);
+    Path file = s.trajectoryPath() == null ? null : Path.of(s.trajectoryPath());
+    if (file == null || !Files.exists(file)) {
+      return ResponseEntity.ok(List.of());
+    }
+    if ("jsonl".equals(format)) {
+      return ResponseEntity.ok()
+          .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"audit-" + packetId + ".jsonl\"")
+          .contentType(MediaType.parseMediaType("application/x-ndjson"))
+          .body(Files.readString(file, StandardCharsets.UTF_8));
+    }
+    List<AuditEvent> out = new ArrayList<>();
+    for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+      TrajectoryEvent e;
+      try {
+        e = Json.mapper().readValue(line, TrajectoryEvent.class);
+      } catch (IOException bad) {
+        continue; // a line cut off at a crash
+      }
+      if (e.seq() <= after) {
+        continue;
+      }
+      Object model = e.payload() == null ? null : e.payload().get("model");
+      out.add(new AuditEvent(e.seq(), e.timestamp(), e.actor(), e.eventType(), AuditLines.summary(e),
+          AuditLines.user(e), e.latencyMs(), e.inputTokens(), e.outputTokens(), model == null ? null : model.toString(),
+          e.payload()));
+      if (out.size() >= limit) {
+        break;
+      }
+    }
+    return ResponseEntity.ok(out);
+  }
+
+  /** UI-07: a person says a finding is wrong. The reason is required and logged. */
+  @PostMapping("/api/packets/{packetId}/findings/{findingId}/dismiss")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void dismiss(@PathVariable("packetId") String packetId, @PathVariable("findingId") String findingId,
+      @RequestBody(required = false) Note note, Principal principal) throws IOException {
+    String reason = note == null || note.reason() == null ? "" : note.reason().strip();
+    if (reason.isEmpty()) {
+      throw new UploadException("Say why this issue is wrong.");
+    }
+    Finding f = finding(packetId, findingId);
+    mark(packetId, f, Annotation.Kind.DISMISSED, reason, principal, EventType.FINDING_DISMISSED);
+  }
+
+  /**
+   * FR-28: a person checked a finding whose citation doesn't resolve. Only for such findings. D16 (b): the mark
+   * clears the warning; the finding still can't go into a document request.
+   */
+  @PostMapping("/api/packets/{packetId}/findings/{findingId}/review")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void review(@PathVariable("packetId") String packetId, @PathVariable("findingId") String findingId,
+      @RequestBody(required = false) Note note, Principal principal) throws IOException {
+    Finding f = finding(packetId, findingId);
+    var plugin = reviews.registry().find(packet(packetId).pluginId()).orElseThrow();
+    if (ApiViews.supported(f, plugin)) {
+      throw new ConflictException("This issue's sources check out, so there is nothing to mark as reviewed.");
+    }
+    String reason = note == null || note.reason() == null ? null : note.reason().strip();
+    mark(packetId, f, Annotation.Kind.REVIEWED, reason, principal, EventType.FINDING_REVIEWED);
+  }
+
+  /** FR-30: a person revealed a masked value; the audit log names them and the field. */
+  @PostMapping("/api/packets/{packetId}/reveals")
+  @ResponseStatus(HttpStatus.NO_CONTENT)
+  public void reveal(@PathVariable("packetId") String packetId, @RequestBody Reveal reveal, Principal principal)
+      throws IOException {
+    StoredPacket s = finished(packetId);
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("user", SessionController.name(principal));
+    payload.put("field", reveal == null || reveal.field() == null ? "" : reveal.field());
+    payload.put("label", reveal == null || reveal.label() == null ? "" : reveal.label());
+    TrajectoryAppender.append(Path.of(s.trajectoryPath()), "web", EventType.VALUE_REVEALED, payload, clock);
+  }
+
+  /** Approved document requests that were saved to the outbox (FR-18): nothing is sent. */
+  @GetMapping("/api/outbox")
+  public List<ApiViews.ActionView> outbox() {
+    List<ApiViews.ActionView> out = new ArrayList<>();
+    for (StoredPacket s : store.all()) {
+      var report = store.report(s.packetId());
+      var plugin = reviews.registry().find(s.pluginId());
+      if (report.isEmpty() || plugin.isEmpty()) {
+        continue;
+      }
+      for (var a : report.get().actions()) {
+        if (a.status() == org.enrollcheck.core.model.ActionStatus.EXECUTED) {
+          out.add(ApiViews.action(a, s, ApiViews.applicantName(s, plugin), ApiViews.email(s, plugin.get()),
+              report.get().finishedAt(), 0, reviews.settings().approvalTiming().maxReminders(), null));
+        }
+      }
+    }
+    return out;
+  }
+
+  /** Synchronized: two people marking the same issue at once must not both get through (one mark, one event). */
+  private synchronized void mark(String packetId, Finding f, Annotation.Kind kind, String reason, Principal principal,
+      EventType type) throws IOException {
+    StoredPacket s = finished(packetId);
+    String user = SessionController.name(principal);
+    if (store.annotations(packetId).stream().anyMatch(a -> a.kind() == kind && a.findingId().equals(f.findingId()))) {
+      throw new ConflictException(kind == Annotation.Kind.DISMISSED
+          ? "This issue was already dismissed." : "This issue was already marked as reviewed.");
+    }
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("findingId", f.findingId());
+    payload.put("user", user);
+    if (reason != null) {
+      payload.put("reason", reason);
+    }
+    var event = TrajectoryAppender.append(Path.of(s.trajectoryPath()), "web", type, payload, clock);
+    store.annotate(packetId, new Annotation(kind, f.findingId(), user, event.timestamp(), reason));
+  }
+
+  private StoredPacket packet(String packetId) {
+    return store.find(packetId).orElseThrow(() -> new NotFoundException("There is no packet " + packetId + "."));
+  }
+
+  /** Marks go into the audit log, which only takes them once the review's own logging has finished. */
+  private StoredPacket finished(String packetId) {
+    StoredPacket s = packet(packetId);
+    if (store.report(packetId).isEmpty() || s.trajectoryPath() == null) {
+      throw new ConflictException("Wait until the review has finished.");
+    }
+    return s;
+  }
+
+  private Finding finding(String packetId, String findingId) {
+    finished(packetId);
+    Optional<Finding> f = store.report(packetId).orElseThrow().findings().stream()
+        .filter(x -> x.findingId().equals(findingId)).findFirst();
+    return f.orElseThrow(() -> new NotFoundException("Packet " + packetId + " has no issue " + findingId + "."));
+  }
+}
