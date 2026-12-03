@@ -1,6 +1,6 @@
 # EnrollCheck staff web app
 
-React + TypeScript + Vite + Tailwind v4 + shadcn/ui (SPEC section 4, D13). Until the `enrollcheck-web` REST API exists, the app runs on synthetic mock data (`src/mocks/`). Every person, document and email in it is made up.
+React + TypeScript + Vite + Tailwind v4 + shadcn/ui (SPEC section 4, D13). It runs either on synthetic mock data (`src/mocks/`; every person, document and email in it is made up) or on the `enrollcheck-web` REST API.
 
 ## Run
 
@@ -9,8 +9,18 @@ Requires Node 22 or later.
 ```sh
 cd frontend
 npm ci
-npm run dev          # http://127.0.0.1:5173 (the /design route shows every token and component)
+npm run dev          # mock data: http://127.0.0.1:5173 (the /design route shows every token and component)
 ```
+
+Against the real API (offline LLM unless the web app is started with `--enrollcheck.web.llm=claude`):
+
+```sh
+mvn -q -DskipTests package                              # from the repo root
+java -jar enrollcheck-web/target/enrollcheck-web.jar    # http://127.0.0.1:8080
+cd frontend && npm run dev:api                          # http://127.0.0.1:5173, /api proxied to :8080
+```
+
+Sign in with a demo account from `enrollcheck-web/src/main/resources/application.yml`. The proxy keeps the browser's Host header, so the web app's origin check treats the dev server's requests as same-origin. The regulation passage endpoint (`getPassage`) doesn't exist on the server yet, so the citation panel shows its error state there.
 
 ## Checks (the same steps the CI `frontend` job runs)
 
@@ -28,7 +38,7 @@ npm run test:a11y    # axe (WCAG 2.1 A/AA) on every page, in the system Chrome
 
 ## Layout
 
-- `src/api/`: domain-free types and the `ApiClient` interface. Each method names its REST endpoint.
+- `src/api/`: domain-free types, the `ApiClient` interface (each method names its REST endpoint) and `HttpApiClient`.
 - `src/mocks/`: `MockApiClient`, plus `fixtures/`, which stands in for plugin content and is the only place with domain words.
 - `src/components/ui/`: shadcn/ui primitives (added with `shadcn@4.23.0`), restyled to DESIGN.md tokens.
 - `src/components/`: EnrollCheck components (StatusTag, FindingRow, CitationPanel, ApprovalCard, AuditTimeline, PluginBadge, MaskedValue, FileDropzone, states).

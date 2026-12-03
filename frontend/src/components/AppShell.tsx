@@ -2,10 +2,13 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { Menu } from "lucide-react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import type { Plugin } from "@/api/types";
-import { useLoad } from "@/api/context";
+import { useApi } from "@/api/context";
+import { useAuth } from "@/components/Auth";
 import { PluginBadge } from "@/components/PluginBadge";
+import { ErrorState, LoadingRows } from "@/components/States";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { SignInPage } from "@/pages/SignInPage";
 
 // DESIGN.md app-header: 60px, "EnrollCheck" as plain text, nav, plugin badge (always visible), user.
 const ActivePlugin = createContext<(p: Plugin | null) => void>(() => {});
@@ -27,7 +30,9 @@ const NAV = [
 export function AppShell() {
   const [plugin, setPlugin] = useState<Plugin | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const user = useLoad((api) => api.currentUser(), []);
+  const api = useApi();
+  const { auth } = useAuth();
+  const signedIn = auth.state === "signedIn";
   const location = useLocation();
   useEffect(() => setMenuOpen(false), [location.pathname]);
 
@@ -42,7 +47,7 @@ export function AppShell() {
       <header className="sticky top-0 z-30 border-b border-hairline bg-canvas">
         <div className="mx-auto flex min-h-15 max-w-[1280px] flex-wrap items-center gap-x-xl gap-y-xs px-xl lg:px-xxl">
           <span className="text-heading-sm">EnrollCheck</span>
-          <Button
+          {signedIn && <Button
             variant="ghost"
             size="icon"
             className="lg:hidden"
@@ -52,8 +57,8 @@ export function AppShell() {
             onClick={() => setMenuOpen((o) => !o)}
           >
             <Menu aria-hidden="true" />
-          </Button>
-          <nav id="main-nav" aria-label="Main" className={cn("order-last w-full lg:order-none lg:w-auto", !menuOpen && "hidden lg:block")}>
+          </Button>}
+          {signedIn && <nav id="main-nav" aria-label="Main" className={cn("order-last w-full lg:order-none lg:w-auto", !menuOpen && "hidden lg:block")}>
             <ul className="flex flex-col lg:flex-row lg:gap-xs">
               {NAV.map((n) => (
                 <li key={n.to}>
@@ -72,20 +77,39 @@ export function AppShell() {
                 </li>
               ))}
             </ul>
-          </nav>
+          </nav>}
           <div className="ml-auto flex items-center gap-md">
             <PluginBadge plugin={plugin} fallback="All checklists" />
-            {user.state === "ready" && <span className="text-body-sm text-ink-muted">{user.data.name}</span>}
+            {auth.state === "signedIn" && (
+              <>
+                <span className="text-body-sm text-ink-muted">{auth.user.name}</span>
+                <Button variant="ghost" type="button" onClick={() => void auth.signOut()}>
+                  Sign out
+                </Button>
+              </>
+            )}
           </div>
         </div>
       </header>
-      <div className="border-b border-hairline bg-info-bg">
-        <p className="mx-auto max-w-[1280px] px-xl py-xs text-body-sm text-info-fg lg:px-xxl">
-          Demo data: every person, document and email here is made up.
-        </p>
-      </div>
+      {api.demo && (
+        <div className="border-b border-hairline bg-info-bg">
+          <p className="mx-auto max-w-[1280px] px-xl py-xs text-body-sm text-info-fg lg:px-xxl">
+            Demo data: every person, document and email here is made up.
+          </p>
+        </div>
+      )}
       <main id="main" tabIndex={-1} className="mx-auto max-w-[1280px] px-xl pb-section-sm outline-none lg:px-xxl">
-        <Outlet />
+        {auth.state === "signedIn" ? (
+          <Outlet />
+        ) : auth.state === "signedOut" ? (
+          <SignInPage />
+        ) : auth.state === "unreachable" ? (
+          <ErrorState title="We couldn't reach EnrollCheck." action={<Button onClick={auth.retry}>Try again</Button>}>
+            Check that it is running, then try again.
+          </ErrorState>
+        ) : (
+          <div className="pt-xxl"><LoadingRows rows={2} label="Loading" /></div>
+        )}
       </main>
     </ActivePlugin.Provider>
   );

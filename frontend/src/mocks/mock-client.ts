@@ -10,6 +10,7 @@ const clone = <T,>(v: T): T => structuredClone(v);
 const wait = (ms = 150) => new Promise((r) => setTimeout(r, ms));
 
 export class MockApiClient implements ApiClient {
+  readonly demo = true;
   private packets = clone(fixtures.packets);
   private actions = clone(fixtures.actions);
   private audit = clone(fixtures.audit);
@@ -17,6 +18,16 @@ export class MockApiClient implements ApiClient {
 
   async currentUser() {
     return { name: "Sam Rivera", role: "STAFF" as const };
+  }
+
+  async signIn() {
+    return this.currentUser();
+  }
+
+  async signOut() {}
+
+  onSignedOut() {
+    return () => {};
   }
 
   async listPlugins() {
@@ -102,6 +113,7 @@ export class MockApiClient implements ApiClient {
       p.error = undefined;
       p.reviewStartedAt = new Date().toISOString();
     }
+    return { packetId };
   }
 
   async getPassage(_pluginId: string, chunkId: string) {

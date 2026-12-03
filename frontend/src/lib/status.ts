@@ -41,10 +41,12 @@ export function findingStatus(f: Finding): StatusInfo {
   return f.status === "UNVERIFIED" ? NEEDS_REVIEW : FINDING_TYPE[f.type];
 }
 
-export const shown = (f: Finding) => f.status !== "REJECTED";
+/** Shown to staff: not rejected during the revise rounds, and not dismissed by a person (UI-07). */
+export const shown = (f: Finding) => f.status !== "REJECTED" && !f.dismissedBy;
 
-/** A finding is unsupported when none of its citations resolves (FR-28). */
-export const unsupported = (f: Finding) => f.citations.length === 0 || f.citations.every((c) => !c.resolves);
+/** A finding is unsupported when its citation doesn't resolve (FR-28). The server decides when it says so. */
+export const unsupported = (f: Finding) =>
+  f.supported !== undefined ? !f.supported : f.citations.length === 0 || f.citations.every((c) => !c.resolves);
 
 export interface SecondCheckInfo {
   label: string;

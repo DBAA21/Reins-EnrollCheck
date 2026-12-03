@@ -1,0 +1,125 @@
+import type { ApiClient } from "./client";
+import type { Action, AuditEvent, CurrentUser, Decision, NewPacket, Packet, PacketSummary, Passage, Plugin, ReviewPhase, SensitiveKind } from "./types";
+
+/** A failed request. `message` is the server's plain sentence (its `{message, problems}` body), safe to show. */
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string, readonly problems: string[] = [message]) {
+    super(message);
+  }
+}
+
+const FINAL: ReviewPhase[] = ["DONE", "FAILED"];
+const enc = encodeURIComponent;
+
+/**
+ * The enrollcheck-web REST API (SPEC section 4) on the same origin. In development, Vite proxies /api to the web
+ * app (vite.config.ts). The session cookie is SameSite=Strict and HttpOnly, so the browser sends it; nothing here
+ * stores credentials.
+ */
+export class HttpApiClient implements ApiClient {
+  private signedOut = new Set<() => void>();
+
+  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const init: RequestInit = { method, credentials: "same-origin", headers: { Accept: "application/json" } };
+    if (body instanceof FormData) init.body = body;
+    else if (body !== undefined) {
+      init.body = JSON.stringify(body);
+      init.headers = { ...init.headers, "Content-Type": "application/json" };
+    }
+    let res: Response;
+    try {
+      res = await fetch(path, init);
+    } catch {
+      throw new ApiError(0, "We couldn't reach EnrollCheck. Check that it is running, then try again.");
+    }
+    if (res.status === 401 && path !== "/api/login") this.signedOut.forEach((cb) => cb());
+    if (!res.ok) {
+      const err = (await res.json().catch(() => null)) as { message?: string; problems?: string[] } | null;
+      throw new ApiError(res.status, err?.message ?? "Something went wrong. Try again.", err?.problems);
+    }
+    if (res.status === 204) return undefined as T;
+    return (await res.json()) as T;
+  }
+
+  currentUser() {
+    return this.request<CurrentUser>("GET", "/api/me");
+  }
+
+  signIn(name: string, password: string) {
+    return this.request<CurrentUser>("POST", "/api/login", { name, password });
+  }
+
+  signOut() {
+    return this.request<void>("POST", "/api/logout");
+  }
+
+  onSignedOut(cb: () => void) {
+    this.signedOut.add(cb);
+    return () => void this.signedOut.delete(cb);
+  }
+
+  listPlugins() {
+    return this.request<Plugin[]>("GET", "/api/plugins");
+  }
+
+  listPackets() {
+    return this.request<PacketSummary[]>("GET", "/api/packets");
+  }
+
+  createPacket(input: NewPacket) {
+    const form = new FormData();
+    form.append("pluginId", input.pluginId);
+    form.append("applicant", JSON.stringify(input.applicant));
+    // A file with no chosen type stays untagged (UI-03); the server's Reviewer records one for it.
+    form.append("documentTypes", JSON.stringify(Object.fromEntries(Object.entries(input.documentTypes).filter(([, t]) => t))));
+    for (const f of input.files) form.append("files", f, f.name);
+    return this.request<{ packetId: string }>("POST", "/api/packets", form);
+  }
+
+  getPacket(packetId: string) {
+    return this.request<Packet>("GET", `/api/packets/${enc(packetId)}`);
+  }
+
+  /** Server-sent events, each `event: phase` with `{"phase": ...}`; the stream ends after DONE or FAILED. */
+  watchReview(packetId: string, onPhase: (phase: ReviewPhase) => void) {
+    const es = new EventSource(`/api/packets/${enc(packetId)}/events`);
+    es.addEventListener("phase", (e) => {
+      const phase = (JSON.parse((e as MessageEvent<string>).data) as { phase: ReviewPhase }).phase;
+      if (FINAL.includes(phase)) es.close();
+      onPhase(phase);
+    });
+    return () => es.close();
+  }
+
+  rerun(packetId: string) {
+    return this.request<{ packetId: string }>("POST", `/api/packets/${enc(packetId)}/rerun`);
+  }
+
+  getPassage(pluginId: string, chunkId: string) {
+    return this.request<Passage>("GET", `/api/plugins/${enc(pluginId)}/passages/${enc(chunkId)}`);
+  }
+
+  markReviewed(packetId: string, findingId: string, note: string) {
+    return this.request<void>("POST", `/api/packets/${enc(packetId)}/findings/${enc(findingId)}/review`, note ? { reason: note } : {});
+  }
+
+  getAudit(packetId: string) {
+    return this.request<AuditEvent[]>("GET", `/api/packets/${enc(packetId)}/audit`);
+  }
+
+  auditDownloadUrl(packetId: string) {
+    return `/api/packets/${enc(packetId)}/audit?format=jsonl`;
+  }
+
+  logReveal(packetId: string, field: SensitiveKind, label: string) {
+    return this.request<void>("POST", `/api/packets/${enc(packetId)}/reveals`, { field, label });
+  }
+
+  listApprovals() {
+    return this.request<Action[]>("GET", "/api/approvals");
+  }
+
+  decide(actionId: string, d: Decision) {
+    return this.request<Action>("POST", `/api/approvals/${enc(actionId)}`, d);
+  }
+}

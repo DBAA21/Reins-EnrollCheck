@@ -88,8 +88,13 @@ export interface Finding {
   citations: Citation[];
   evidence: Evidence[];
   verdictReason?: string;
+  /** FR-28: false when a citation doesn't resolve (computed by the server; the UI falls back to `resolves`). */
+  supported?: boolean;
   /** FR-28: set when a person marked an unsupported finding as reviewed. */
   reviewedBy?: string;
+  /** UI-07: set when a person dismissed the finding as wrong. A dismissed finding counts for nothing. */
+  dismissedBy?: string;
+  dismissReason?: string;
 }
 
 export interface RequirementResult {
@@ -118,6 +123,8 @@ export interface Packet extends PacketSummary {
   phase: ReviewPhase;
   reviewStartedAt?: string;
   error?: string;
+  /** FR-26: the packet this one re-runs. */
+  rerunOf?: string;
 }
 
 export interface Passage {
@@ -160,6 +167,7 @@ export interface Action {
 export type AuditEventType =
   | "SESSION_STARTED"
   | "PACKET_LOADED"
+  | "GRAPH_LOADED"
   | "RETRIEVAL"
   | "LLM_REQUEST"
   | "LLM_RESPONSE"
@@ -176,7 +184,9 @@ export type AuditEventType =
   | "FINDING_REVIEWED"
   | "VALUE_REVEALED"
   | "ERROR"
-  | "SESSION_COMPLETED";
+  | "BUDGET_EXCEEDED"
+  | "SESSION_COMPLETED"
+  | "FINDING_DISMISSED";
 
 export interface AuditEvent {
   seq: number;

@@ -13,12 +13,20 @@ import type {
 } from "./types";
 
 /**
- * Everything the pages need from the server. The HTTP implementation will call the enrollcheck-web REST API
- * (SPEC section 4); until it exists, the app runs on MockApiClient. Each method names its endpoint.
+ * Everything the pages need from the server. HttpApiClient calls the enrollcheck-web REST API (SPEC section 4);
+ * MockApiClient stands in for it with synthetic data. Each method names its endpoint.
  */
 export interface ApiClient {
-  /** GET /api/me */
+  /** True for the synthetic mock data, so the page can say so. */
+  readonly demo?: boolean;
+  /** GET /api/me; fails with ApiError status 401 when signed out (UI-13) */
   currentUser(): Promise<CurrentUser>;
+  /** POST /api/login */
+  signIn(name: string, password: string): Promise<CurrentUser>;
+  /** POST /api/logout */
+  signOut(): Promise<void>;
+  /** Calls `onSignedOut` whenever a request finds the session gone. Returns an unsubscribe function. */
+  onSignedOut(onSignedOut: () => void): () => void;
   /** GET /api/plugins */
   listPlugins(): Promise<Plugin[]>;
   /** GET /api/packets */
@@ -29,9 +37,9 @@ export interface ApiClient {
   getPacket(packetId: string): Promise<Packet>;
   /** GET /api/packets/{id}/events (server-sent events). Returns an unsubscribe function. */
   watchReview(packetId: string, onPhase: (phase: ReviewPhase) => void): () => void;
-  /** POST /api/packets/{id}/rerun */
-  rerun(packetId: string): Promise<void>;
-  /** GET /api/plugins/{pluginId}/passages/{chunkId} (not in SPEC v0.2 yet) */
+  /** POST /api/packets/{id}/rerun; FR-26: the re-run is a new packet with its own id */
+  rerun(packetId: string): Promise<{ packetId: string }>;
+  /** GET /api/plugins/{pluginId}/passages/{chunkId} (not in SPEC v0.2 or enrollcheck-web yet) */
   getPassage(pluginId: string, chunkId: string): Promise<Passage>;
   /** POST /api/packets/{id}/findings/{findingId}/review (FR-28; not in SPEC v0.2 yet) */
   markReviewed(packetId: string, findingId: string, note: string): Promise<void>;
@@ -41,7 +49,7 @@ export interface ApiClient {
   auditDownloadUrl(packetId: string): string;
   /** POST /api/packets/{id}/reveals (FR-30, Could; not in SPEC v0.2 yet) */
   logReveal(packetId: string, field: SensitiveKind, label: string): Promise<void>;
-  /** GET /api/approvals?state=all (SPEC v0.2 lists only waiting actions) */
+  /** GET /api/approvals: waiting ones first, then decided ones (SPEC v0.2 lists only waiting actions) */
   listApprovals(): Promise<Action[]>;
   /** POST /api/approvals/{actionId}; the server records the signed-in user */
   decide(actionId: string, decision: Decision): Promise<Action>;
