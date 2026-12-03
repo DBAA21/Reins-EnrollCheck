@@ -7,10 +7,10 @@ import java.util.List;
 import java.util.stream.Collectors;
 import org.enrollcheck.core.llm.ToolDef;
 import org.enrollcheck.core.model.Citation;
-import org.enrollcheck.core.model.Evidence;
+import org.enrollcheck.api.model.Evidence;
 import org.enrollcheck.core.model.Finding;
-import org.enrollcheck.core.model.Packet;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
+import org.enrollcheck.api.model.Packet;
+import org.enrollcheck.api.EnrollCheckPlugin;
 import org.enrollcheck.core.util.Json;
 
 /** Domain-free prompt and tool for the Judge (FR-13). All domain content comes from the plugin and the packet. */

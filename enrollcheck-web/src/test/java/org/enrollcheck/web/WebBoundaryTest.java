@@ -1,0 +1,50 @@
+package org.enrollcheck.web;
+
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static org.assertj.core.api.Assertions.assertThat;
+
+import com.tngtech.archunit.core.importer.ClassFileImporter;
+import com.tngtech.archunit.core.importer.ImportOption;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+
+/** NFR-10 and UI-11 for the web layer: no plugin dependency and no domain vocabulary, like the core. */
+class WebBoundaryTest {
+
+  /** The same deny-list as the core's CoreBoundaryTest. */
+  static final Pattern DOMAIN_TERMS = Pattern.compile(
+      "daycare|childcare|child care|\\bchild\\b|immuniz|vaccin|\\bEEC\\b|\\bCMR\\b|\\bI-9\\b|\\bW-4\\b|\\bM-4\\b"
+          + "|PFML|DFML|onboarding|employee|employer|physician|pediatric|clinician|USCIS",
+      Pattern.CASE_INSENSITIVE);
+
+  @Test
+  void webDoesNotDependOnPlugins() {
+    noClasses().that().resideInAPackage("org.enrollcheck.web..")
+        .should().dependOnClassesThat().resideInAPackage("org.enrollcheck.plugin..")
+        .check(new ClassFileImporter().withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .importPackages("org.enrollcheck.web"));
+  }
+
+  @Test
+  void webSourceHasNoDomainVocabulary() throws Exception {
+    Path src = Path.of("src/main");
+    List<String> hits = new ArrayList<>();
+    try (Stream<Path> files = Files.walk(src)) {
+      for (Path f : files.filter(Files::isRegularFile).toList()) {
+        List<String> lines = Files.readAllLines(f);
+        for (int i = 0; i < lines.size(); i++) {
+          var m = DOMAIN_TERMS.matcher(lines.get(i));
+          if (m.find()) {
+            hits.add(src.relativize(f) + ":" + (i + 1) + ": " + m.group());
+          }
+        }
+      }
+    }
+    assertThat(hits).as("domain terms in enrollcheck-web/src/main").isEmpty();
+  }
+}

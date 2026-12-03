@@ -1,0 +1,47 @@
+{
+  "d1" : {
+    "documentType" : "form-i9",
+    "fields" : {
+      "employeeName" : "Nadia Testwood",
+      "dateOfBirth" : "1997-02-08",
+      "section1Date" : "2026-09-07",
+      "employeeSignature" : "Nadia Testwood",
+      "section2Date" : "2026-09-14",
+      "employerSignature" : "Kim Hiring"
+    }
+  },
+  "d2" : {
+    "documentType" : "form-w4",
+    "fields" : {
+      "employeeName" : "Nadia Testwood",
+      "employeeSignature" : "Nadia Testwood",
+      "signatureDate" : "9/12/2026"
+    }
+  },
+  "d3" : {
+    "documentType" : "form-m4",
+    "fields" : {
+      "employeeName" : "Nadia Testwood",
+      "employeeSignature" : "Nadia Testwood",
+      "signatureDate" : "9/11/2026"
+    }
+  },
+  "d4" : {
+    "documentType" : "pfml-acknowledgment",
+    "fields" : {
+      "employeeName" : "Nadia Testwood",
+      "noticeDate" : "September 24, 2026",
+      "acknowledgment" : "I accept receipt of this notice",
+      "employeeSignature" : "Nadia Testwood"
+    }
+  },
+  "d5" : {
+    "documentType" : "new-hire-report",
+    "fields" : {
+      "employeeName" : "Nadia Testwood",
+      "dateOfBirth" : "2/8/1997",
+      "firstDayOfWork" : "9/13/2026",
+      "filingDate" : "9/21/2026"
+    }
+  }
+}

@@ -5,10 +5,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.enrollcheck.core.model.Document;
-import org.enrollcheck.core.model.Packet;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
-import org.enrollcheck.core.spi.Passage;
+import org.enrollcheck.api.model.Document;
+import org.enrollcheck.api.model.Packet;
+import org.enrollcheck.api.EnrollCheckPlugin;
+import org.enrollcheck.api.Passage;
 import org.enrollcheck.core.util.Json;
 
 /**

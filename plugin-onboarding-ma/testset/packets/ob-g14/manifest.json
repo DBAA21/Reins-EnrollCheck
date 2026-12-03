@@ -1,0 +1,33 @@
+{
+  "packetId" : "ob-g14",
+  "pluginId" : "onboarding-ma",
+  "asOfDate" : "2026-11-30",
+  "applicant" : {
+    "employeeName" : "Owen Example",
+    "dateOfBirth" : "1990-11-13",
+    "startDate" : "2026-09-26",
+    "residency" : "resident",
+    "email" : "Owen.Example@example.org"
+  },
+  "documents" : [ {
+    "documentId" : "d1",
+    "type" : "form-i9",
+    "file" : "form_i9.md"
+  }, {
+    "documentId" : "d2",
+    "type" : "form-w4",
+    "file" : "form_w4.md"
+  }, {
+    "documentId" : "d3",
+    "type" : "form-m4",
+    "file" : "form_m4.md"
+  }, {
+    "documentId" : "d4",
+    "type" : "pfml-acknowledgment",
+    "file" : "pfml_notice.md"
+  }, {
+    "documentId" : "d5",
+    "type" : "new-hire-report",
+    "file" : "new_hire_report.md"
+  } ]
+}

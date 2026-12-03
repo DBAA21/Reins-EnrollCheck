@@ -9,11 +9,11 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
-import org.enrollcheck.core.model.Packet;
-import org.enrollcheck.core.spi.DocumentTypeDef;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
-import org.enrollcheck.core.spi.Passage;
-import org.enrollcheck.core.spi.Requirement;
+import org.enrollcheck.api.model.Packet;
+import org.enrollcheck.api.DocumentTypeDef;
+import org.enrollcheck.api.EnrollCheckPlugin;
+import org.enrollcheck.api.Passage;
+import org.enrollcheck.api.Requirement;
 
 /**
  * Keeps one plugin's corpus and the loaded packets in memory, answering the same named queries as

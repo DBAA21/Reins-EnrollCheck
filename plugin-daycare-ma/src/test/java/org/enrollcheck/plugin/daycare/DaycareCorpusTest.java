@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import org.enrollcheck.core.spi.Passage;
+import org.enrollcheck.api.Passage;
 import org.junit.jupiter.api.Test;
 
 /** The regulation corpus: seven verbatim sources, unique stable chunk ids, DC citations into 606 CMR 7.00. */

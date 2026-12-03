@@ -5,9 +5,9 @@ import static org.enrollcheck.core.testkit.ChecksPlugin.doc;
 import static org.enrollcheck.core.testkit.ChecksPlugin.facts;
 
 import java.time.LocalDate;
-import org.enrollcheck.core.model.Evidence;
-import org.enrollcheck.core.model.FindingType;
-import org.enrollcheck.core.model.Packet;
+import org.enrollcheck.api.model.Evidence;
+import org.enrollcheck.api.model.FindingType;
+import org.enrollcheck.api.model.Packet;
 import org.enrollcheck.core.testkit.ChecksPlugin;
 import org.junit.jupiter.api.Test;
 

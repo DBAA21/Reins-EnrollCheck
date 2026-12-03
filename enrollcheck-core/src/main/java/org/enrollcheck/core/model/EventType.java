@@ -23,5 +23,11 @@ public enum EventType {
   ACTION_EXECUTED,
   ERROR,
   BUDGET_EXCEEDED,
-  SESSION_COMPLETED
+  SESSION_COMPLETED,
+  /** After the review: a person dismissed a finding as wrong, with a reason (UI-07). */
+  FINDING_DISMISSED,
+  /** After the review: a person marked a finding without a valid citation as reviewed (FR-28). */
+  FINDING_REVIEWED,
+  /** A person revealed a masked value (FR-30). */
+  VALUE_REVEALED
 }

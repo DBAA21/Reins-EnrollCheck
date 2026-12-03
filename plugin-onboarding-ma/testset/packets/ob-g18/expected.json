@@ -1,0 +1,9 @@
+{
+  "packetId" : "ob-g18",
+  "source" : "generated",
+  "defects" : [ "misspell-name-w4" ],
+  "issues" : [ {
+    "requirementId" : "OB-07",
+    "type" : "INCONSISTENT"
+  } ]
+}

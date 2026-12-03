@@ -24,9 +24,10 @@ import org.enrollcheck.core.model.Action;
 import org.enrollcheck.core.model.ActionStatus;
 import org.enrollcheck.core.model.EventType;
 import org.enrollcheck.core.model.Finding;
+import org.enrollcheck.core.model.Origin;
 import org.enrollcheck.core.model.FindingStatus;
-import org.enrollcheck.core.model.FindingType;
-import org.enrollcheck.core.model.Packet;
+import org.enrollcheck.api.model.FindingType;
+import org.enrollcheck.api.model.Packet;
 import org.enrollcheck.core.model.ReviewConfig;
 import org.enrollcheck.core.model.ReviewReport;
 import org.enrollcheck.core.model.SessionStatus;
@@ -34,11 +35,11 @@ import org.enrollcheck.core.model.Usage;
 import org.enrollcheck.core.report.ReportWriter;
 import org.enrollcheck.core.requirements.RuleEngine;
 import org.enrollcheck.core.requirements.RuleResult;
-import org.enrollcheck.core.spi.ActionType;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
-import org.enrollcheck.core.spi.ExtractedDocument;
-import org.enrollcheck.core.spi.PacketFacts;
-import org.enrollcheck.core.spi.Requirement;
+import org.enrollcheck.api.ActionType;
+import org.enrollcheck.api.EnrollCheckPlugin;
+import org.enrollcheck.api.ExtractedDocument;
+import org.enrollcheck.api.PacketFacts;
+import org.enrollcheck.api.Requirement;
 import org.enrollcheck.core.config.EnrollCheckSettings;
 
 /**
@@ -99,8 +100,16 @@ public final class SessionActor {
   public static Behavior<Command> create(
       String sessionId, Packet packet, ReviewConfig config, EnrollCheckPlugin plugin, SessionDeps deps,
       ActorRef<ApprovalActor.Command> approvals, ActorRef<Finished> replyTo) {
+    return create(sessionId, packet, config, plugin, deps, approvals, replyTo, null);
+  }
+
+  /** {@code progress}, if not null, is told every trajectory event as it is written (UI-04). */
+  public static Behavior<Command> create(
+      String sessionId, Packet packet, ReviewConfig config, EnrollCheckPlugin plugin, SessionDeps deps,
+      ActorRef<ApprovalActor.Command> approvals, ActorRef<Finished> replyTo,
+      ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress) {
     return Behaviors.setup(ctx -> Behaviors.withTimers(timers ->
-        new SessionActor(ctx, timers, sessionId, packet, config, plugin, deps, approvals, replyTo).start()));
+        new SessionActor(ctx, timers, sessionId, packet, config, plugin, deps, approvals, replyTo, progress).start()));
   }
 
   private final ActorContext<Command> ctx;
@@ -133,7 +142,7 @@ public final class SessionActor {
   private SessionActor(
       ActorContext<Command> ctx, TimerScheduler<Command> timers, String sessionId, Packet packet, ReviewConfig config,
       EnrollCheckPlugin plugin, SessionDeps deps, ActorRef<ApprovalActor.Command> approvals,
-      ActorRef<Finished> replyTo) {
+      ActorRef<Finished> replyTo, ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress) {
     this.ctx = ctx;
     this.timers = timers;
     this.sessionId = sessionId;
@@ -148,7 +157,7 @@ public final class SessionActor {
     this.trajectoryFile = ReportWriter.trajectoryPath(settings.outputDir(), sessionId);
     var blockingSelector = DispatcherSelector.fromConfig(EnrollCheckSettings.BLOCKING_DISPATCHER);
     this.blocking = ctx.getSystem().dispatchers().lookup(blockingSelector);
-    this.logger = ctx.spawn(TrajectoryLogger.create(sessionId, trajectoryFile, deps.clock()), "trajectory", blockingSelector);
+    this.logger = ctx.spawn(TrajectoryLogger.create(sessionId, trajectoryFile, deps.clock(), progress), "trajectory", blockingSelector);
     this.trajectory = new Trajectory(logger, "session");
     this.retriever = ctx.spawn(
         RetrieverActor.create(plugin.id(), deps.knowledge().apply(plugin), trajectory.as("retriever")), "retriever");
@@ -230,12 +239,16 @@ public final class SessionActor {
 
   /** Configs 1 and 2 end here: findings stay PROPOSED, and with nothing VERIFIED no action is built. */
   private Behavior<Command> unverified(State s, Proposed m) {
+    return unverified(s, m.proposals().findings(), m.proposals().usage());
+  }
+
+  private Behavior<Command> unverified(State s, List<Finding> proposed, Usage usage) {
     List<Finding> all = new ArrayList<>(s.findings());
-    all.addAll(m.proposals().findings());
+    all.addAll(proposed);
     for (Finding f : all) {
       trajectory.log(EventType.FINDING_PROPOSED, Map.of("finding", f));
     }
-    return reporting(s.plusUsage(m.proposals().usage()).withFindings(all), SessionStatus.COMPLETED, null);
+    return reporting(s.plusUsage(usage).withFindings(all), SessionStatus.COMPLETED, null);
   }
 
   // ---- configs 2 and 3 ------------------------------------------------------------------------
@@ -269,51 +282,92 @@ public final class SessionActor {
     return Behaviors.receive(Command.class)
         .onMessage(Extracted.class, m -> {
           State next = s.plusUsage(m.extraction().usage()).withExtracted(m.extraction().documents());
-          List<Finding> ruleFindings;
-          try {
-            ruleFindings = runRules(next);
-          } catch (RuntimeException e) {
-            // A broken plugin rule must still give a FAILED partial report, not a dead session (FR-23).
-            return failed(next, new StepFailed("rules", e));
-          }
-          State withRules = next.withFindings(ruleFindings);
           if (applicable.isEmpty()) {
             ctx.getSelf().tell(new Proposed(new ReviewerActor.Proposals(List.of(), Usage.NONE)));
           } else {
+            // FR-11: the Reviewer runs the deterministic checks as its check_requirement tool.
             ctx.askWithStatus(ReviewerActor.Proposals.class, reviewer, settings.reviewerTimeout(),
-                r -> new ReviewerActor.ProposeFindings(packet, applicable, withRules.extracted(), ruleFindings,
-                    withRules.passages(), true, settings.caps(), withRules.usage(), r),
+                r -> new ReviewerActor.ProposeFindings(packet, applicable, next.extracted(), next.passages(), true,
+                    settings.caps(), next.usage(), r),
                 (res, err) -> err != null ? new StepFailed("proposal", err) : new Proposed(res));
           }
-          return proposing(withRules);
+          return proposing(next);
         })
         .onMessage(StepFailed.class, m -> failed(s, m))
         .build();
   }
 
-  private List<Finding> runRules(State s) {
-    List<Finding> out = new ArrayList<>();
-    for (RuleResult r : new RuleEngine(plugin).run(new PacketFacts(packet, s.extracted()))) {
-      Map<String, Object> payload = new LinkedHashMap<>();
-      payload.put("ruleId", r.ruleId());
-      payload.put("requirementId", r.requirementId());
-      payload.put("outcome", r.outcome().name());
-      payload.put("findingIds", r.findings().stream().map(Finding::findingId).toList());
-      if (!r.notes().isEmpty()) {
-        payload.put("notes", r.notes());
+  /**
+   * FR-11 coverage: every requirement the Reviewer did not check with its tool (including those that don't apply)
+   * is checked here, logged with {@code invokedBy: session}, so recall never depends on the model remembering a
+   * tool. Rule findings come first, in requirements.yaml order, then the Reviewer's own findings.
+   */
+  /** The findings of completeChecks, and the first error a plugin rule threw (null if none). */
+  private record Checks(List<Finding> findings, RuntimeException error) {}
+
+  private Checks completeChecks(State s, ReviewerActor.Proposals proposals) {
+    Map<String, List<Finding>> ruleFindings = new LinkedHashMap<>();
+    List<Finding> own = new ArrayList<>();
+    for (Finding f : proposals.findings()) {
+      if (f.origin() == Origin.RULE) {
+        ruleFindings.computeIfAbsent(f.requirementId(), k -> new ArrayList<>()).add(f);
+      } else {
+        own.add(f);
       }
-      trajectory.as("rules").log(EventType.RULE_RESULT, payload);
-      out.addAll(r.findings());
     }
-    return out;
+    var engine = new RuleEngine(plugin);
+    var facts = new PacketFacts(packet, s.extracted());
+    List<Finding> out = new ArrayList<>();
+    RuntimeException error = null;
+    for (var req : plugin.requirements().requirements()) {
+      if (!proposals.checkedRequirements().contains(req.id())) {
+        List<RuleResult> results;
+        try {
+          results = engine.runRequirement(facts, req.id());
+        } catch (RuntimeException e) {
+          // One broken rule fails the session (FR-23), but every other requirement is still checked and reported.
+          error = error == null ? e : error;
+          results = List.of();
+        }
+        for (RuleResult r : results) {
+          Map<String, Object> payload = new LinkedHashMap<>();
+          payload.put("ruleId", r.ruleId());
+          payload.put("requirementId", r.requirementId());
+          payload.put("outcome", r.outcome().name());
+          payload.put("findingIds", r.findings().stream().map(Finding::findingId).toList());
+          if (!r.notes().isEmpty()) {
+            payload.put("notes", r.notes());
+          }
+          payload.put("invokedBy", "session");
+          trajectory.as("rules").log(EventType.RULE_RESULT, payload);
+          ruleFindings.computeIfAbsent(req.id(), k -> new ArrayList<>()).addAll(r.findings());
+        }
+      }
+      out.addAll(ruleFindings.getOrDefault(req.id(), List.of()));
+    }
+    out.addAll(own);
+    return new Checks(out, error);
   }
 
   private Behavior<Command> proposing(State s) {
     return Behaviors.receive(Command.class)
-        .onMessage(Proposed.class, m -> !config.verifies(), m -> unverified(s, m))
+        .onMessage(Proposed.class, m -> !config.verifies(), m -> {
+          Checks checks = completeChecks(s, m.proposals());
+          if (checks.error() != null) {
+            // A broken plugin rule still gives a FAILED partial report, not a dead session (FR-23).
+            return failed(s.plusUsage(m.proposals().usage()).withFindings(checks.findings()),
+                new StepFailed("rules", checks.error()));
+          }
+          return unverified(s, checks.findings(), m.proposals().usage());
+        })
         .onMessage(Proposed.class, m -> {
+          Checks checks = completeChecks(s, m.proposals());
+          if (checks.error() != null) {
+            return failed(s.plusUsage(m.proposals().usage()).withFindings(checks.findings()),
+                new StepFailed("rules", checks.error()));
+          }
           List<Finding> all = new ArrayList<>(s.findings());
-          all.addAll(m.proposals().findings());
+          all.addAll(checks.findings());
           State next = s.plusUsage(m.proposals().usage()).withFindings(all);
           for (Finding f : all) {
             trajectory.log(EventType.FINDING_PROPOSED, Map.of("finding", f));
@@ -321,7 +375,18 @@ public final class SessionActor {
           askJudge(all, 0, next);
           return judging(next, 0);
         })
-        .onMessage(StepFailed.class, m -> failed(s, m))
+        .onMessage(StepFailed.class, m -> {
+          // FR-23: a failed proposal still reports the deterministic findings: the Reviewer's own checks (carried
+          // by its failure) plus the session's checks of the rest. A rule error here is logged; the proposal's
+          // failure stays the session's error.
+          var partial = m.cause() instanceof ReviewFailure rf && rf.partial() != null
+              ? rf.partial() : new ReviewerActor.Proposals(List.of(), Usage.NONE);
+          Checks checks = completeChecks(s, partial);
+          if (checks.error() != null) {
+            trajectory.log(EventType.ERROR, Map.of("step", "rules", "cause", String.valueOf(checks.error())));
+          }
+          return failed(s.withFindings(checks.findings()), m);
+        })
         .build();
   }
 
@@ -462,6 +527,9 @@ public final class SessionActor {
             case ESCALATED -> ActionStatus.ESCALATED;
           };
           Action decided = pending.withStatus(status, d.decidedBy());
+          if (d.editedDraft() != null) {
+            decided = decided.withDraft(d.editedDraft());  // FR-19: the executed draft is the last logged one
+          }
           State next = replaceAction(withPending, index, decided);
           // NFR-01: the only way to the executor is an APPROVED decision for this action, of a listed type.
           if (d.outcome() == ApprovalActor.ApprovalDecision.Outcome.APPROVED && listed.contains(decided.actionType())) {

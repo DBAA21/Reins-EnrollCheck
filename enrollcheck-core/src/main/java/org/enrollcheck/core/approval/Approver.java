@@ -16,4 +16,10 @@ public interface Approver {
 
   /** FR-17: nobody decided in time; the action is escalated and will not run. Must not block. */
   default void escalated(String packetId, Action action) {}
+
+  /**
+   * The request was withdrawn without a decision (the session's backstop timer, or the session stopped): any
+   * answer given now is ignored, and the action will not run. Must not block.
+   */
+  default void cancelled(String packetId, Action action) {}
 }

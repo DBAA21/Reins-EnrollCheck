@@ -4,14 +4,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.enrollcheck.core.knowledge.ScoredPassage;
-import org.enrollcheck.core.model.Document;
+import org.enrollcheck.api.model.Document;
 import org.enrollcheck.core.model.Finding;
-import org.enrollcheck.core.model.Packet;
-import org.enrollcheck.core.model.Page;
-import org.enrollcheck.core.spi.DocumentTypeDef;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
-import org.enrollcheck.core.spi.ExtractedDocument;
-import org.enrollcheck.core.spi.Requirement;
+import org.enrollcheck.api.model.Packet;
+import org.enrollcheck.api.model.Page;
+import org.enrollcheck.api.DocumentTypeDef;
+import org.enrollcheck.api.EnrollCheckPlugin;
+import org.enrollcheck.api.ExtractedDocument;
+import org.enrollcheck.api.Requirement;
 
 /** Domain-free prompts for the Reviewer. All domain content comes from the plugin and the packet. */
 final class ReviewerPrompts {
@@ -27,11 +27,14 @@ final class ReviewerPrompts {
       line, or null if the line is blank. Do not guess or infer values that are not on the page.""";
 
   static final String PROPOSE_SYSTEM = """
-      You review one packet after deterministic checks have already run. Those checks are listed below; do not repeat \
-      them. Report only problems they cannot express: information that disagrees across documents in a way that \
-      matters for one of the requirements.
+      You review one packet. The deterministic checks (presence, signature, expiry, deadline, consistency and the \
+      domain's own rules) are a tool: call check_requirement once for every requirement listed below. Its findings \
+      are reported as they are; do not submit them again. Then report only problems the checks cannot express: \
+      information that disagrees across documents in a way that matters for one of the requirements.
       Every finding needs the requirementId it affects, at least one verbatim evidence quote with its page number, and \
       at least one citation chunkId taken from the passages below or from search_regulations.
+      Give every finding a summary: one plain sentence a staff member understands, with no ids, codes or \
+      regulation numbers. Put the technical detail in description.
       When you are done, call submit_findings exactly once. Submit an empty list if you found nothing.""";
 
   /** Added to PROPOSE_SYSTEM when the graph tools are available (configs 2 and 3). */
@@ -42,6 +45,8 @@ final class ReviewerPrompts {
   static final String BASELINE_SYSTEM = """
       You review one submitted packet against a list of requirements. Read every document and report each       requirement the packet does not meet: a required document that is missing (MISSING), a document past its       validity period (EXPIRED), a record dated after its deadline (LATE), a missing signature (UNSIGNED), or       information that disagrees across documents (INCONSISTENT). Use the packet's as-of date for all date logic.
       Every finding needs the requirementId it affects and at least one citation chunkId from that requirement's       citations below. Every finding except MISSING needs at least one verbatim evidence quote with its page number.
+      Give every finding a summary: one plain sentence a staff member understands, with no ids, codes or \
+      regulation numbers. Put the technical detail in description.
       Call submit_findings exactly once. Submit an empty list if the packet meets every requirement.""";
 
   /** FR-14: a second check rejected some of your findings; correct or withdraw each one. */
@@ -91,7 +96,7 @@ final class ReviewerPrompts {
 
   static String proposeUser(
       EnrollCheckPlugin plugin, Packet packet, java.util.Set<String> requirementIds,
-      Map<String, ExtractedDocument> extracted, List<Finding> ruleFindings, List<ScoredPassage> passages) {
+      Map<String, ExtractedDocument> extracted, List<ScoredPassage> passages) {
     StringBuilder sb = new StringBuilder();
     sb.append("Requirements that apply to this packet:\n");
     for (Requirement r : plugin.requirements().requirements()) {
@@ -100,14 +105,6 @@ final class ReviewerPrompts {
       }
       sb.append("- ").append(r.id()).append(": ").append(r.description())
           .append(" (document type ").append(r.documentType()).append(")\n");
-    }
-    sb.append("\nFindings from the deterministic checks:\n");
-    if (ruleFindings.isEmpty()) {
-      sb.append("(none)\n");
-    }
-    for (Finding f : ruleFindings) {
-      sb.append("- ").append(f.findingId()).append(' ').append(f.type()).append(' ').append(f.requirementId())
-          .append(": ").append(f.description()).append('\n');
     }
     sb.append("\nRegulation passages:\n");
     for (ScoredPassage sp : passages) {

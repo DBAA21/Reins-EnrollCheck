@@ -1,6 +1,18 @@
 # Reins-EnrollCheck
 CSYE7374 Final Project
 
+## Web app (staff)
+
+```sh
+mvn -q -DskipTests package
+java -jar enrollcheck-web/target/enrollcheck-web.jar          # http://127.0.0.1:8080, offline LLM
+```
+
+It listens on localhost only and keeps packets, reports and audit logs in the git-ignored `data/` folder. With
+`--enrollcheck.web.llm=claude` it uses Claude; load the key first (`set -a; source .env; set +a`).
+The REST API (SPEC section 4) so far: `GET /api/plugins`, `POST /api/packets` (multipart: `pluginId`,
+`applicant` and `documentTypes` as JSON, `files`), `GET /api/packets`, `GET /api/packets/{id}`.
+
 ## Report page
 
 Every `review` writes a static, read-only report page next to its report.json:
@@ -9,8 +21,8 @@ Every `review` writes a static, read-only report page next to its report.json:
 To write pages for existing reports, such as an eval run's:
 
 ```sh
-java -jar enrollcheck-app/target/enrollcheck.jar report eval/results/<run>/predictions/reports --out /tmp/pages
+java -jar enrollcheck-cli/target/enrollcheck.jar report eval/results/<run>/predictions/reports --out /tmp/pages
 ```
 
 The page follows DESIGN.md pattern j. Evidence quotes and raw payloads are hidden until shown, one item at a time.
-Bundled third-party files: Inter and JetBrains Mono (SIL OFL 1.1, Latin subsets from @fontsource 5.3.0) and Lucide icons (ISC, lucide-static 1.70.0); their licenses are in `enrollcheck-app/src/main/resources/report/`.
+Bundled third-party files: Inter and JetBrains Mono (SIL OFL 1.1, Latin subsets from @fontsource 5.3.0) and Lucide icons (ISC, lucide-static 1.70.0); their licenses are in `enrollcheck-cli/src/main/resources/report/`.

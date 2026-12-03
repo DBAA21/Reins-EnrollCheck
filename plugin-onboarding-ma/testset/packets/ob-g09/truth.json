@@ -1,0 +1,47 @@
+{
+  "d1" : {
+    "documentType" : "form-i9",
+    "fields" : {
+      "employeeName" : "Arjun Specimen",
+      "dateOfBirth" : "1984-05-08",
+      "section1Date" : "2026-09-13",
+      "employeeSignature" : "Arjun Specimen",
+      "section2Date" : "2026-09-15",
+      "employerSignature" : "Lee Manager"
+    }
+  },
+  "d2" : {
+    "documentType" : "form-w4",
+    "fields" : {
+      "employeeName" : "Arjun Specimen",
+      "employeeSignature" : null,
+      "signatureDate" : "9/11/2026"
+    }
+  },
+  "d3" : {
+    "documentType" : "form-m4",
+    "fields" : {
+      "employeeName" : "Arjun Specimen",
+      "employeeSignature" : "Arjun Specimen",
+      "signatureDate" : "9/11/2026"
+    }
+  },
+  "d4" : {
+    "documentType" : "pfml-acknowledgment",
+    "fields" : {
+      "employeeName" : "Arjun Specimen",
+      "noticeDate" : "October 28, 2026",
+      "acknowledgment" : "I acknowledge receipt of this notice",
+      "employeeSignature" : "Arjun Specimen"
+    }
+  },
+  "d5" : {
+    "documentType" : "new-hire-report",
+    "fields" : {
+      "employeeName" : "Arjun Specimen",
+      "dateOfBirth" : "5/8/1984",
+      "firstDayOfWork" : "9/15/2026",
+      "filingDate" : "9/19/2026"
+    }
+  }
+}

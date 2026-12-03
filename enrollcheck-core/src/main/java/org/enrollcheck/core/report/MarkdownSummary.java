@@ -2,7 +2,7 @@ package org.enrollcheck.core.report;
 
 import java.util.stream.Collectors;
 import org.enrollcheck.core.model.Action;
-import org.enrollcheck.core.model.Evidence;
+import org.enrollcheck.api.model.Evidence;
 import org.enrollcheck.core.model.Finding;
 import org.enrollcheck.core.model.ReviewReport;
 

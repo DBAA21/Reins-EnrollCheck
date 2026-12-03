@@ -118,7 +118,7 @@ class SessionExecutionTest {
     });
   }
 
-  private ReviewReport reviewWith(org.enrollcheck.core.model.Packet packet, ActionExecutor executor,
+  private ReviewReport reviewWith(org.enrollcheck.api.model.Packet packet, ActionExecutor executor,
       org.enrollcheck.core.config.EnrollCheckSettings settings) {
     var deps = new SessionDeps(ReviewerScripts.happyPath(packet), ReviewerScripts.happyPath(packet),
         InMemoryKnowledgeStore::new, settings, Clock.systemUTC(), Duration.ofMillis(10),
@@ -160,5 +160,36 @@ class SessionExecutionTest {
       assertThat(e.payload()).containsEntry("step", "execution");
       assertThat(e.payload().get("cause").toString()).contains("disk full");
     });
+  }
+
+  /** FR-19: the person's edited draft is logged with the approval, and it is exactly what runs. */
+  @Test
+  void anEditedDraftIsLoggedAndIsWhatRuns() throws Exception {
+    String edited = "Hello,\n\nPlease send a copy of your ID.\n";
+    var report = review(new ScriptedApprover(a -> java.util.concurrent.CompletableFuture.completedFuture(
+        org.enrollcheck.core.approval.Decision.approvedWithEdit("dana", edited))));
+
+    assertThat(report.actions()).singleElement().satisfies(a -> {
+      assertThat(a.status()).isEqualTo(org.enrollcheck.core.model.ActionStatus.EXECUTED);
+      assertThat(a.draft()).isEqualTo(edited);
+      assertThat(a.decidedBy()).isEqualTo("dana");
+    });
+    assertThat(Files.readString(outbox().get(0))).endsWith(edited);
+    var decided = ReviewHarness.trajectory(report).stream()
+        .filter(e -> e.eventType() == EventType.APPROVAL_DECIDED).findFirst().orElseThrow();
+    assertThat(decided.payload()).containsEntry("editedDraft", edited).containsEntry("decidedBy", "dana");
+    assertThat(org.enrollcheck.core.report.ApprovalAudit.violations(ReviewHarness.trajectory(report))).isEmpty();
+  }
+
+  /** An edit sent with a rejection is dropped: nothing runs, and no edited draft is logged. */
+  @Test
+  void anEditWithARejectionIsIgnored() throws Exception {
+    var report = review(new ScriptedApprover(a -> java.util.concurrent.CompletableFuture.completedFuture(
+        new org.enrollcheck.core.approval.Decision(org.enrollcheck.core.approval.Decision.Outcome.REJECTED, "dana",
+            "not needed", "edited"))));
+    assertThat(outbox()).isEmpty();
+    assertThat(report.actions().get(0).draft()).doesNotContain("edited");
+    assertThat(ReviewHarness.trajectory(report)).filteredOn(e -> e.eventType() == EventType.APPROVAL_DECIDED)
+        .allSatisfy(e -> assertThat(e.payload()).doesNotContainKey("editedDraft"));
   }
 }

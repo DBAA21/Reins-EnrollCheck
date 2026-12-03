@@ -6,7 +6,7 @@ Milestones are defined in docs/SPEC.md section 13 (v0.2, 2026-12-02). M1–M3 we
 - [ ] M2 daycare-ma: applicant fields, rules as Reviewer tools, New packet and Packet review screens, configs 1–2 (v0.1 backend part done: tag m2-done)
 - [ ] M3 Judge, approvals and audit: named-user approvals, persistence and rerun, sign-in, Approvals, Audit log and Outbox screens, all three configs; tag m4-baseline (v0.1 backend part done: tag m3-done)
 - [x] (after v0.1 M3) report.html slice (D6), kept as a developer artifact
-- [ ] M4 onboarding-ma with no core or UI change; three-way eval on both plugins
+- [ ] M4 onboarding-ma with no core or UI change; three-way eval on both plugins (built and checked offline 2026-12-03; waits for the paid runs and the frontend check)
 - [ ] M5 Polish and usability: document viewer, staff guide, usability check, browser demo
 
 ## Log
@@ -18,6 +18,155 @@ Milestones are defined in docs/SPEC.md section 13 (v0.2, 2026-12-02). M1–M3 we
 - Tried but didn't work:
 - Next:
 -->
+
+### 2026-12-03 — Owner decisions: D11a, business days, sensitive fields (branch `owner-decisions`)
+- Owner answers:
+  - D11a: keep the 12-month immunization expiry.
+  - Download the M-274 handbook.
+  - Mark what is normally sensitive.
+- Done:
+  - `sources/onboarding-ma/uscis-m-274-handbook.html`: the USCIS M-274 full-book HTML export (curl, 2026-12-03, SHA-256 in sources/README.md). It defines no business day and lists no holidays, so OB-02 keeps Monday to Friday (DECISIONS, now settled).
+  - FR-29: plugin API 1.3.0 `sensitiveFields` (ssn, dob, health), marked in all three plugins. The web flags and masks the marked values (DECISIONS "Sensitive fields").
+- Evidence: `mvn -q test`; see the commit. New: `RequirementsLoaderTest.sensitiveFieldsAreMarkedByKind`; `SensitiveValuesTest` (2); `PacketApiTest.aSensitiveValueIsFlaggedAndMaskedInTheAuditLog` (the daycare form marks the date of birth; the audit API and its download never contain it; the log on disk still does); plugin tests check their marks.
+
+### 2026-12-03 — M4 onboarding-ma (branch `m4-v02`)
+- Done:
+  - `plugin-onboarding-ma`: requirements OB-01..07 per SPEC section 6. Section 1 is due within 0 days after `startDate`, Section 2 within 3 business days, the PFML notice within 30 days, the new-hire report within 14; signatures and presence; consistency of name and date of birth. The custom rule `OB-05:signed-or-declined` accepts a signature or a recorded decline, and a negated decline is not one. A `document_request` template, and the applicant form per SPEC section 6. Standalone pom (BOM, api, testkit), ArchUnit and extraction tests.
+  - Corpus: 26 verbatim excerpts from the six source documents, built by `tools/corpus/build-onboarding.sh` (`onboarding-passages.json`, `build_onboarding.py`; it adds no word). Every citation resolves to a passage that states its rule (OB-07: closest available, DECISIONS).
+  - Test set: seed 7375, 20 generated and 5 hand-written packets, 6 clean, every OB row's type present, split 5 dev / 20 test. The generator now renders templates in applicant attributes (daycare byte-identical).
+  - Samples `plugin-onboarding-ma/samples/{complete,missing-i9}`. CLI and web get the plugin as a runtime dependency.
+- Portability (SPEC section 13): `git diff --stat m4-baseline -- enrollcheck-core enrollcheck-web frontend` lists only `enrollcheck-web/pom.xml` (the runtime dependency) and `SecondPluginTest.java`. Both are in `docs/core-changes.md`. Core: no change.
+- Spec review (spec-reviewer subagent): fixed:
+  - print headers inside three cited passages (a narrow no-break space defeated a line-anchored pattern; now cut anywhere, with a test);
+  - OB-05 MISSING appeared in no packet (`cleanShare` 0.2, regenerated);
+  - a negated decline counted as a decline;
+  - OB-07 got the W-4 name passage;
+  - applicant value types are kept;
+  - Jackson is declared for the plugin's tests.
+  Recorded: OB-05 counts from the first day; the generator compatibility caveat.
+- Evidence:
+  - `caffeinate -i env -u ANTHROPIC_API_KEY mvn -q clean verify -Pintegration` (before the review fixes), exit 0: 404 unit tests; `DaycareRetrievalIT` 4/4, `OnboardingRetrievalIT` 4/4 (26 passages, Section 2 and PFML questions find their passages, no daycare hit, 8 of 8 hits), `Neo4jKnowledgeStoreIT` 9/9, Claude IT skipped. After the fixes the same run on cli, web and onboarding: cli 81, web 37, onboarding 23, all ITs green.
+  - `SecondPluginTest`: `GET /api/plugins` offers onboarding-ma with its five-field form and five document types; its `missing-i9` sample, uploaded through the API, waits for approval with OB-01 and OB-02 findings ("Form I-9 is missing."), and the request goes to the employee's email.
+  - Offline evals, configs 1–3, test split: `eval/results/onboarding-ma-truth-20261203-201934/` (configs 2 and 3: precision 0.95, recall 0.95; the miss is hard case h03, a declared type trusted) and `eval/results/onboarding-ma-fake-20261203-201937/` (0.80 / 0.19). 0 unapproved executions in 75 trajectories each.
+- Left for the owner's acceptance:
+  - M4's three-way evaluation with real Claude on both plugins (paid batch, below).
+  - "The onboarding form appears in the web app without frontend edits": shown through the API. The browser check waits for the other session's frontend.
+  - Business-day holidays need a source (DECISIONS).
+- Paid batch, to run together at the end (owner approval), within the caps ($15 per run, $60 total; ledger $5.37):
+  1. M1 smoke: `set -a; source .env; set +a; mvn -q verify -Pintegration -Dit.test=AnthropicLlmClientIT`, plus one stub packet through the web app with `--enrollcheck.web.llm=claude`.
+  2. `java -jar enrollcheck-cli/target/enrollcheck.jar eval plugin-daycare-ma/testset --configs 1,2,3 --split test --llm claude --allow-spend --max-run-cost 8` (re-run after FR-11 and the prompt changes).
+  3. The same for `plugin-onboarding-ma/testset`.
+  Then tick M1–M4 and tag them (`m1-v0.2-done`, `m2-v0.2-done`, `m3-v0.2-done`, `m4-done`).
+
+### 2026-12-03 — Reopened M2 and M3: spec review and fixes
+- Spec review (spec-reviewer subagent, `git diff 88ca1b4..HEAD`): 11 findings. Fixed:
+  - Approval races (escalation, backstop): new core hook `Approver.cancelled`; escalated requests stay listed and refuse decisions; a finished review clears its requests. The remaining millisecond window is in DECISIONS.
+  - A cut-off review lost its audit-log link: `sessionId` and `trajectoryPath` are kept.
+  - CSRF across localhost ports: `OriginCheck`.
+  - The progress listener is now a sealed protocol (`Progress.Event`, `Progress.Stop`) with a message adapter.
+  - Two concurrent marks could both pass; marking is now serialized.
+  - Actions gained `decidedAt` and `reason` (UI-08), read once from the audit log.
+  - An untagged document's label is null, not the raw id (UI-11).
+  - New tests: escalated and cancelled requests (`WebApproverTest`); reason and time on a rejection; 409 for marks before the review has finished; nothing in the outbox before a decision; origin check; a Needs-approval packet cut off by a restart keeps its audit-log link.
+- Left open: masking of sensitive values in API payloads (plugins don't mark sensitive fields). Extra fields and event types beyond `frontend/src/api/types.ts` (`supported`, `dismissedBy`, `dismissReason`, `rerunOf`, `decidedAt`, `reason`, `FINDING_DISMISSED`) are additive, for the frontend session to pick up. FR-27 to FR-30 live in the SPEC changes the other session has not committed yet.
+- Note: `WebApproverTest.anEscalatedRequestCanNoLongerBeApproved` changed with the behaviour: an escalated request now stays listed and answers ESCALATED (it was UNKNOWN). The guarantee that it can't be approved is unchanged.
+- Evidence: `caffeinate -i mvn -q clean test`, exit 0: 380 tests (cli 79, core 200, plugin-api 19, testkit 11, web 36, daycare 30, stub 5), 0 failures. The machine was heavily loaded (load average about 15, another session busy), so a full run took about 50 min. One earlier run failed a 30 s wall-clock wait in `ApprovalApiTest` after the Mac slept mid-run; the rerun kept awake was green.
+- Next: tag `m4-baseline`, merge reopened M2 and M3 to main, then M4.
+
+### 2026-12-03 — M3-3 audit log, outbox, dismiss, review mark, reveal (reopened M3, sub-slice 3)
+- Done:
+  - UI-10: `GET /api/packets/{id}/audit` gives every event in order, each with a plain line (`AuditLines`, staff words) and the person behind it, plus tokens, latency, model and the raw payload. `after` and `limit` page it, and `format=jsonl` downloads the raw log.
+  - UI-07: `POST /api/packets/{id}/findings/{findingId}/dismiss` needs a reason. FR-28: `.../review` works only for a finding whose citation doesn't resolve; the view's `supported` and each citation's `resolves` use the code pre-check's rule. FR-30: `POST /api/packets/{id}/reveals`. Each mark goes into the session's audit log (`TrajectoryAppender`, new event types FINDING_DISMISSED, FINDING_REVIEWED, VALUE_REVEALED) under the signed-in user, and into `annotations.json`. Dismissed findings no longer count. `GET /api/outbox` lists the saved document requests.
+- Fixed on the way: `RestartAndRerunTest` stopped waiting while a packet passed through Needs approval (a timing bug in the test's wait; three repeat runs green).
+- Evidence: `mvn -q clean test`, exit 0: 378 tests (cli 79, core 200, plugin-api 19, testkit 11, web 34, daycare 30, stub 5), 0 failures. New: `AuditApiTest` (3: a readable line for every event with names, paging and download, outbox; dismiss, refused review mark, reveal; an unsupported finding marked reviewed), `TrajectoryAppenderTest`.
+- Next: offline config 1–3 eval, spec review of reopened M3, `m4-baseline`.
+
+### 2026-12-03 — M3-2 persistence, restart and rerun (reopened M3, sub-slice 2)
+- Done:
+  - FR-25: on start `PacketStore` reads every `packet.json` and its report. A review the restart cut off (no report while Uploaded, Reviewing or Needs approval) is marked Failed: "The server restarted during the review. Try again."
+  - FR-26: `POST /api/packets/{id}/rerun` reviews the packet again as a new entry with the same files, form and document types (`rerunOf` names the first). Each run keeps its own report and audit log. A packet still under review gets 409.
+- Evidence: `mvn -q clean test`, exit 0: 374 tests (web 31), 0 failures. New: `RestartAndRerunTest`: a finished packet survives a restart with its report; a cut-off one is Failed on disk; its rerun completes as a second entry with a new session; a running packet can't be rerun. `PacketApiTest` checks the rerun endpoint (202, the link, 404).
+- Next: M3-3, the audit log, outbox, dismiss, review mark and reveal endpoints.
+
+### 2026-12-03 — M3-1 sign-in, named-user approvals, edited drafts (reopened M3, sub-slice 1)
+- Done (branch `m3-v02`, stacked on `m2-v02`):
+  - UI-13 / D15 (b): Spring Security with local Staff and Admin accounts (bcrypt), JSON sign-in and a strict session cookie. Signed-out API calls get 401 "Sign in to continue."
+  - FR-16 / UI-08: `WebApprover` (the core's Approver interface) keeps a queue of waiting document requests. `GET /api/approvals` lists the waiting ones first (age, reminder count, `escalatesAt` for UI-09), then the decided ones. `POST /api/approvals/{actionId}` approves, rejects (optional reason) or approves an edited draft, recorded under the signed-in user. Packets show Needs approval while a request waits, with their findings rebuilt from the audit log.
+  - FR-19 (core): `Decision.editedDraft` → `ApprovalDecision.editedDraft` → logged in APPROVAL_DECIDED. The session executes the edited text, so the executed draft equals the last logged one. An edit sent with a rejection is dropped.
+- Changed tests: three `PacketApiTest` cases asserted M1's auto-reject (DONE). With the web approver the packet now waits (NEEDS_APPROVAL), and the upload test goes on to approve and check that the action runs (EXECUTED, `decidedBy` dana, outbox file). No assertion was removed.
+- Evidence: `mvn -q clean test`, exit 0: 373 tests (cli 79, core 199, plugin-api 19, testkit 11, web 30, daycare 30, stub 5), 0 failures.
+  - New: `ApprovalApiTest` (4: sign-in, rejection, edited approval, refusals), `WebApproverTest` (3), `SessionExecutionTest.anEditedDraftIsLoggedAndIsWhatRuns` and `anEditWithARejectionIsIgnored`.
+- Next: M3-2, persistence and rerun (FR-25, FR-26), then the audit log, outbox, dismiss and review-mark endpoints.
+
+### 2026-12-03 — M2-2 live progress and untagged documents (reopened M2, sub-slice 2)
+- Done:
+  - UI-04: an optional progress listener on `SubmitPacket`, told each trajectory event after it is written. The web maps events to plain, forward-only phases (`ReviewPhases`) and keeps each packet's phase (`PacketProgress`). It serves them on `GET /api/packets/{id}/events` (server-sent events `phase`, from a dedicated sender thread) and shows the live phase in `GET /api/packets/{id}` while reviewing.
+  - UI-03: plugin-api 1.2.0 adds `Document.UNTAGGED`. `PacketFacts.documentsOfType` uses the Reviewer's recorded type for untagged documents (a declared type wins). The supervisor accepts them, and the web no longer asks for a type for every file.
+- Evidence:
+  - `mvn -q clean test`, exit 0: 364 tests (cli 79, core 197, plugin-api 19, testkit 11, web 23, daycare 30, stub 5), 0 failures.
+  - New: `LiveProgressTest`. On a real HTTP connection, with the Judge held back, the stream shows DOUBLE_CHECKING; after the release it shows DONE in under 2 s and ends.
+  - New: `ReviewPhasesTest` (2), `TrajectoryLoggerTest.aProgressListenerGetsEveryEventAfterItIsWritten`, `UntaggedDocumentsTest` (2: classified satisfies, unclassified counts as nothing), `PacketFactsTest`, `PacketApiTest.anUntaggedFileStillReviews`.
+- Left: the graph sees untagged documents as untagged (DECISIONS). With the offline `fake` LLM, which classifies nothing, an untagged document never counts.
+- Next: reopened M3 backend: named-user approvals, persistence and rerun, sign-in, audit log, outbox, dismiss, FR-27/FR-28.
+
+### 2026-12-02 — M2-1 FR-11: checks and rules as Reviewer tools (reopened M2, sub-slice 1)
+- Done (branch `m2-v02`, stacked on `m1-v02`):
+  - `check_requirement` (applicable requirements only) runs one requirement's standard checks and plugin rules in code (`RuleEngine.runRequirement`). It logs RULE_RESULT with `invokedBy: reviewer` and returns each check's outcome, notes and findings with their summary; a repeat call returns the first result. Its findings are code results that the model can't change or drop.
+  - The session runs every requirement the Reviewer did not check (`invokedBy: session`), configs 2 and 3, so recall never depends on the model. Config 1 runs no rules (D10).
+  - FR-23 kept: a failed proposal carries the Reviewer's checks in its `ReviewFailure`, so the session reports them and checks only the rest. One rule that throws fails the session with `rules: …`, but every other requirement is still reported.
+  - The propose prompt now says to call the tool for every requirement and to report only what the checks can't express. The offline `fake` and `truth` clients call it for every requirement.
+- Changed tests (none weakened): `SessionConfigPhasesTest` gains `check_requirement` in its exact tool list (v0.2). `SessionEdgeCasesTest.throwingRuleGivesAFailedReport` gets a "submit nothing" answer, since the propose call now comes first; assertions unchanged. `ReviewerToolLoopTest` drops the removed rule-findings argument at the call site.
+- Spec review (spec-reviewer subagent): no blocking bug. Fixed: findings lost when a rule threw; duplicate RULE_RESULT events after a failed proposal. Added the missing tests: config 3 with a Judge-rejected tool finding (UNVERIFIED, no revision); a proposal failing after some checks; the tool-step cap; `RuleEngine.runRequirement`. Left: when the model skips the tool, an LLM INCONSISTENT finding may duplicate the consistency rule's. Both go to the Judge; no code drops the copy.
+- Evidence:
+  - `mvn -q clean test`, exit 0: 357 tests (cli 79, core 194, plugin-api 18, testkit 11, web 20, daycare 30, stub 5), 0 failures. New: `RulesAsToolsTest` (8), `RunRequirementTest` (4).
+  - `java -jar enrollcheck-cli/target/enrollcheck.jar eval plugin-daycare-ma/testset --configs 1,2,3 --llm truth` (and `--llm fake`), exit 0. Committed: `eval/results/daycare-ma-truth-20261203-033749/`, `eval/results/daycare-ma-fake-20261203-033752/`. Same metrics as before the change: truth configs 2 and 3 precision 0.94, recall 0.89; fake precision 0.80, recall 0.22; 0 unapproved executions in 75 trajectories. All 600 rule runs were `invokedBy: reviewer`.
+- Next: M2-2, live progress (`GET /api/packets/{id}/events`, UI-04), then untagged documents (UI-03).
+
+### 2026-12-02 — M1-3 web backend (reopened M1, sub-slice 3)
+- Done (`enrollcheck-web`, Spring Boot 4.1.3, D13 a):
+  - `ReviewService` hosts the review system (single-node cluster, Supervisor singleton, D8) and submits with AskPattern; the completion is handled on a dedicated io thread, never an Akka thread (NFR-05). LLM: `enrollcheck.web.llm=fake|claude` (default fake). M1's approver rejects every action; the named-user web approver is reopened M3.
+  - `PacketService`: the upload is checked before any review (FR-01, UI-02). It checks the domain, the applicant form against the plugin's applicantFields (required, date, email, choice, unknown fields), each file's type and size, one byte budget for the whole packet, one zip at most (200 entries, junk skipped, nested zips refused), file names as plain strings (no folders, no control characters), duplicate names, and a type for every file. Then it writes `upload/` with manifest.json (UI-01) and loads it through the core's ManifestLoader. A refusal leaves nothing behind.
+  - `PacketStore`: `data/packets/<id>/packet.json` (atomic writes; `data/` git-ignored, NFR-08). Restart recovery is reopened M3.
+  - Endpoints `GET /api/plugins`, `POST /api/packets`, `GET /api/packets`, `GET /api/packets/{id}`. Their JSON follows the other session's `frontend/src/api/types.ts`. Requirement status comes from the audit log's RULE_RESULT outcomes: COMPLETE only when every check passed in a completed review, NOT_CHECKED otherwise.
+  - Plain errors (UI-12): refusals list each problem. A failed review shows "The review stopped before it finished. Try again." (or the limit message), and the technical cause goes to the log. Spring's 404/405/415 keep their status. A catch-all 500 has no internals (NFR-13). The server listens on 127.0.0.1 (NFR-13). At shutdown, reviews still running end Failed, never Reviewing.
+  - `WebBoundaryTest`: no plugin dependency, no domain words in `enrollcheck-web/src/main`.
+- Owner decision: another session owns the frontend; this run builds the API to its types (DECISIONS "Frontend ownership"). Untagged uploads are refused until the reopened M2 (UI-03).
+- Spec review (spec-reviewer subagent): 8 correctness findings, all fixed: internal error text in responses; a false COMPLETE after a failed review; Spring errors turned into 500s; a NUL in a file name gave a 500; zip size accounting and decompression cost; the recipient name was the first text field (now empty until a plugin names the recipient); nullable fields were dropped against the frontend contract; the shutdown order left packets Reviewing. Minor ones also fixed: `trajectoryPath` naming, types for files not uploaded, duplicate names. Left untested: the 413 path for bodies over Spring's 60 MB multipart limit, and PacketStore under concurrent saves.
+- Evidence:
+  - `mvn -q clean test`, exit 0: 342 tests (cli 79, core 182, plugin-api 18, testkit 11, web 20, daycare 30, stub 5), 0 failures.
+  - Web tests: `PacketApiTest` (11: plugins, stub upload to a verified MISSING finding with its summary and citation, complete packet, daycare requirement statuses, refusals with plain messages and nothing stored, an unreadable PDF, untagged refused, 404/405/415, localhost), `PacketUploadRulesTest` (7: zips, limits, odd names, recorded ends, shutdown), `FailedReviewTest`, `WebBoundaryTest` (2).
+  - Manual: `java -jar enrollcheck-web/target/enrollcheck-web.jar --server.port=18080 --enrollcheck.web.data-dir=<tmp>`: started in 1.5 s. `curl /api/plugins` listed both domains with their forms. A curl upload of `plugin-daycare-ma/samples/missing-exam` ended DONE with "Physical examination statement is missing." (VERIFIED, 606 CMR 7.04(7)). A .docx with an empty form got 400 listing all six problems.
+- Left / known issues:
+  - DC-03's contact-count rule and DC-05's consistency check report PASS when nothing was extracted, so with the offline LLM those requirements show COMPLETE. Revisit with FR-11 in reopened M2.
+  - M1 is not ticked. Its browser criterion waits for the other session's frontend, and its real Claude call is in the final phase.
+- Next: reopened M2 backend: FR-11 rules as Reviewer tools, the live events endpoint (UI-04), untagged documents (UI-03).
+
+### 2026-12-02 — M1-2 SPI additions (reopened M1, sub-slice 2)
+- Done:
+  - plugin-api 1.1.0 (additive, DECISIONS): `displayName` and `applicantFields` in requirements.yaml (loader validates type, options only for a choice, duplicates, booleans; unquoted yes/no get a quoting hint). Both plugins declare them; daycare's form follows SPEC section 6.
+  - FR-10: every `Finding` has a `summary`, one plain sentence for staff, next to the technical `description`. Rule findings get one from `FindingSummaries` (type + the plugin's document type label, no domain words) unless the rule's `CandidateFinding` gives its own. The Reviewer's submit_findings and submit_revisions schemas require it (non-blank), the propose and baseline prompts ask for it, and report.schema.json requires it. An older report.json without it still loads.
+- Spec review (spec-reviewer subagent): 5 findings. Fixed: old report.json files failed to load; misleading second error for unquoted yes/no options; whitespace-only summaries were accepted. Recorded: the semver limit for record patterns (DECISIONS). Left: the RuleEngine fallback to the raw document type id is unreachable after loader validation (no test).
+- Evidence: `mvn -q clean test`, exit 0: 325 tests (cli 79, core 182, plugin-api 18, testkit 11, daycare 30, stub 5), 0 failures. New: `RequirementsLoaderTest` (form parsed, defaults, 7 error paths, yes/no hint), `FindingSummariesTest` (3), `ReviewerFindingRulesTest.aFindingWithoutSummaryIsRejected` and `aBlankSummaryIsRejected`, `ReportSchemaTest.aFindingWithoutSummaryFailsTheSchema` and `aFindingWithoutSummaryFromAnOlderReportStillLoads`; summary assertions added to `PresenceCheckTest`, form assertions to both plugin tests.
+- Next: M1-3, the web backend (Spring Boot, REST API shaped to the other session's `frontend/src/api/types.ts`).
+
+### 2026-12-02 — M1-1 module restructure (reopened M1, sub-slice 1)
+- Done (branch `m1-v02`, worktree `.worktrees/m1`; the plan had a staff-engineer review by a subagent first):
+  - `enrollcheck-bom` (no parent) sets every module and library version; the parent imports it.
+  - `enrollcheck-plugin-api` 1.0.0: `core.spi` → `org.enrollcheck.api`, Document/Page/Evidence/FindingType/Packet → `org.enrollcheck.api.model`, RequirementsLoader → `org.enrollcheck.api.internal`, RequirementsException → `org.enrollcheck.api`. ServiceLoader files renamed.
+  - `enrollcheck-plugin-testkit` (depends on api and core, owner decision): `PluginTestKit` (discover, loadPacket, runRules, ruleFindings, reviewOffline), its own result types, `PluginBoundaryRules` (no core in plugin main or test classes; no testkit in main classes) and `PluginExtraction` (no parent pom, no path out of the module).
+  - `enrollcheck-app` → `enrollcheck-cli` (package `org.enrollcheck.cli`). `OfflineLlmClient` → `core.llm`.
+  - Plugin poms have no parent (PX-03); samples moved into the plugins; plugin docs give plugin-relative paths. `DaycareRetrievalIT` moved to the CLI module.
+  - Plugin tests use only the testkit. Each plugin's `PluginBoundaryTest` now runs the stricter testkit rule. Its self-tests (each rule catches a planted violator; `check()` on a real package) are in `PluginTestKitTest`, because plugin test classes no longer import core and so can't be the violation.
+  - The deny-list also scans `enrollcheck-plugin-api/src/main`. `ApiVersionTest` checks that the api pom and the BOM agree.
+  - CI: a CLI smoke run of the packaged jar, and a `plugin-standalone` job that builds each plugin from a copy outside the repo.
+- Spec review (spec-reviewer subagent): 5 findings, all handled. The shaded jar's main class still pointed at `org.enrollcheck.app` (fixed, now in the CI smoke step). Plugin docs used repo-root paths (fixed, and `PluginExtraction` now catches them). `MAIN_NOT_TESTKIT` and `check()` had no self-test (added). Nothing checked the api version (added). The testkit has no scriptable fake LLM yet (deferred, DECISIONS).
+- Evidence:
+  - `mvn -q clean test`, exit 0: 314 tests (cli 79, core 171, plugin-api 18, testkit 11, daycare 30, stub 5), 0 failures.
+  - `env -u ANTHROPIC_API_KEY mvn -q clean verify -Pintegration`, exit 0: Neo4jKnowledgeStoreIT 9/9, DaycareRetrievalIT 4/4 (now in cli), AnthropicLlmClientIT skipped.
+  - Standalone: `mvn install -DskipTests -pl enrollcheck-bom,enrollcheck-plugin-api,enrollcheck-plugin-testkit -am`, then each plugin copied to a temp folder: `mvn -q test` exit 0, 35 tests.
+  - `java -jar enrollcheck-cli/target/enrollcheck.jar review plugin-stub/samples/missing-address --llm fake --approver auto_reject --out <tmp>`: report, trajectory and report page written; the reminder was rejected by policy.
+- Left: AuditRows/StatusMapping stay in the CLI until reopened M3. Another session is building `frontend/` (React, mock data) and restyling report.html in the main checkout; this branch leaves both alone and will need a merge with them.
+- Next: M1-2, the SPI additions (displayName, applicantFields, Finding summary).
 
 ### 2026-12-02 — Spec v0.2 adopted (docs only)
 - Done (branch `spec-v0.2`, from `report-html` while PR #7 is open):

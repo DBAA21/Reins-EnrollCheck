@@ -5,13 +5,15 @@ verbatim text of Massachusetts EEC regulations, one Markdown file per regulation
 label>` passage per section intro and numbered subsection. Each passage becomes a regulation chunk
 (SPEC section 6, KR-01) and is ingested into the Neo4j vector index by `enrollcheck ingest`.
 
-mass.gov refuses automated downloads, so the owner downloads the official PDFs by hand. The PDFs are
-not committed.
+mass.gov refuses automated downloads, so the owner downloads the official PDFs by hand. Since
+2026-12-03 the originals are kept in `sources/daycare-ma/`, with their checksums in `sources/README.md`.
+The Westlaw export of 606 CMR 14.00 is not committed (the repository is public); copy it into
+`sources/daycare-ma/` before a rebuild.
 
 ## Rebuild
 
 ```bash
-tools/corpus/build-daycare.sh ~/Downloads /tmp/corpus-work
+tools/corpus/build-daycare.sh sources/daycare-ma /tmp/corpus-work
 ```
 
 Steps per file:
@@ -39,3 +41,15 @@ of one regulation would give conflicting passages.
 
 Only 606 CMR 7.00 is cited by daycare-ma's requirements. The other regulations are in the corpus so that
 retrieval has realistic neighbors to tell apart.
+
+## onboarding-ma
+
+```bash
+tools/corpus/build-onboarding.sh sources/onboarding-ma /tmp/onboarding-work
+```
+
+The onboarding corpus is verbatim excerpts, not full text (DECISIONS): `onboarding-passages.json` lists each passage
+by its source, section label, first phrase and last phrase. `build_onboarding.py` takes the source text between
+them after dropping page markers, running headers, bullet glyphs, link targets and the listed mid-sentence column
+headings of the printed web pages; it adds no word and prints what it dropped. A rebuild from the committed
+sources gives the committed corpus unchanged.

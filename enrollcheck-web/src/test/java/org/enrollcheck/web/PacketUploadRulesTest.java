@@ -1,0 +1,194 @@
+package org.enrollcheck.web;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+import org.enrollcheck.core.actors.ReviewSupervisor;
+import org.enrollcheck.core.approval.AutoRejectApprover;
+import org.enrollcheck.core.llm.LlmClient;
+import org.enrollcheck.core.llm.LlmRequest;
+import org.enrollcheck.core.llm.LlmResponse;
+import org.enrollcheck.core.plugin.PluginRegistry;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+/**
+ * UI-02 and FR-01 in detail, without Spring: small limits (1000 bytes per file, 2500 per packet), zips, odd names,
+ * and how a review's end is recorded. The LLM never answers, so no review here ever finishes on its own.
+ */
+class PacketUploadRulesTest {
+
+  @TempDir Path data;
+
+  private ReviewService reviews;
+  private PacketStore store;
+  private PacketService packets;
+
+  private static final Map<String, String> APPLICANT =
+      Map.of("applicantName", "Riley Sample", "residency", "local", "email", "riley@example.org");
+
+  @BeforeEach
+  void start() {
+    var web = new WebSettings(data, "fake", List.of(".pdf", ".txt", ".md", ".zip"), 1000, 2500);
+    LlmClient silent = new LlmClient() {
+      @Override
+      public CompletionStage<LlmResponse> complete(LlmRequest request) {
+        return new CompletableFuture<>();
+      }
+
+      @Override
+      public String model() {
+        return "silent-fake";
+      }
+    };
+    reviews = new ReviewService(web, PluginRegistry.fromClasspath(), silent, new AutoRejectApprover());
+    store = new PacketStore(web);
+    packets = new PacketService(reviews, store, web);
+  }
+
+  @AfterEach
+  void stop() throws Exception {
+    packets.destroy();
+    reviews.destroy();
+  }
+
+  private static PacketService.Upload text(String name, int bytes) {
+    return new PacketService.Upload(name, "x".repeat(bytes).getBytes(StandardCharsets.UTF_8));
+  }
+
+  private static PacketService.Upload zip(String name, Map<String, byte[]> entries) throws Exception {
+    var out = new ByteArrayOutputStream();
+    try (var z = new ZipOutputStream(out)) {
+      for (var e : entries.entrySet()) {
+        z.putNextEntry(new ZipEntry(e.getKey()));
+        z.write(e.getValue());
+        z.closeEntry();
+      }
+    }
+    return new PacketService.Upload(name, out.toByteArray());
+  }
+
+  private static byte[] bytes(int n) {
+    return "y".repeat(n).getBytes(StandardCharsets.UTF_8);
+  }
+
+  private List<String> refused(Map<String, String> types, PacketService.Upload... files) {
+    var before = store.all().size();
+    var e = org.assertj.core.api.Assertions.catchThrowableOfType(UploadException.class,
+        () -> packets.create("library-card", APPLICANT, types, List.of(files)));
+    assertThat(e).as("the upload should be refused").isNotNull();
+    assertThat(store.all()).hasSize(before);
+    return e.problems();
+  }
+
+  @Test
+  void aZipIsUnpackedIntoItsDocumentsAndJunkIsSkipped() throws Exception {
+    var entries = new LinkedHashMap<String, byte[]>();
+    entries.put("form.md", bytes(100));
+    entries.put("folder/proof.txt", bytes(100));
+    entries.put("__MACOSX/._form.md", bytes(10));
+    entries.put(".DS_Store", bytes(10));
+    entries.put("../../escape.txt", bytes(50));
+    var created = packets.create("library-card", APPLICANT,
+        Map.of("form.md", "application_form", "proof.txt", "proof_of_address", "escape.txt", "proof_of_address"),
+        List.of(zip("packet.zip", entries)));
+    assertThat(created.documents()).extracting(StoredPacket.StoredDocument::fileName)
+        .containsExactly("form.md", "proof.txt", "escape.txt");
+    try (var files = Files.list(store.uploadFolder(created.packetId()))) {
+      assertThat(files.map(f -> f.getFileName().toString()).sorted())
+          .containsExactly("01-form.md", "02-proof.txt", "03-escape.txt", "manifest.json");
+    }
+  }
+
+  @Test
+  void zipsThatAreNestedUnreadableTooBigOrTooManyAreRefused() throws Exception {
+    assertThat(refused(Map.of(), zip("a.zip", Map.of("inner.zip", bytes(10)))))
+        .containsExactly("inner.zip in a.zip can't be used: only PDF, TXT and MD files are read.");
+    assertThat(refused(Map.of(), new PacketService.Upload("broken.zip", bytes(20))))
+        .anyMatch(p -> p.equals("broken.zip is not a readable zip file.") || p.startsWith("Add at least one"));
+    assertThat(refused(Map.of("big.txt", "proof_of_address"), zip("a.zip", Map.of("big.txt", bytes(1001)))))
+        .containsExactly("big.txt in a.zip is too large: the limit is 1 KB per file.");
+    var unpacked = new LinkedHashMap<String, byte[]>();
+    for (int i = 0; i < 3; i++) {
+      unpacked.put("f" + i + ".txt", bytes(900));
+    }
+    assertThat(refused(Map.of(), zip("a.zip", unpacked))).contains("The packet is too large: the limit is 2 KB in all.");
+    assertThat(refused(Map.of(), zip("a.zip", Map.of("x.txt", bytes(1))), zip("b.zip", Map.of("y.txt", bytes(1)))))
+        .containsExactly("Upload one zip at a time, or the files themselves.");
+  }
+
+  @Test
+  void fileAndPacketLimitsAreEnforced() {
+    assertThat(refused(Map.of("big.txt", "proof_of_address"), text("big.txt", 1001)))
+        .containsExactly("big.txt is too large: the limit is 1 KB per file.");
+    assertThat(refused(Map.of("a.txt", "proof_of_address", "b.txt", "proof_of_address", "c.txt", "proof_of_address"),
+        text("a.txt", 900), text("b.txt", 900), text("c.txt", 900)))
+        .containsExactly("The packet is too large: the limit is 2 KB in all.");
+  }
+
+  @Test
+  void oddNamesAreCleanedOrRefusedPlainly() {
+    // A control character is dropped from the name, so a type given for the raw name names no uploaded file.
+    assertThat(refused(Map.of("a\u0000b.txt", "proof_of_address"), text("a\u0000b.txt", 10)))
+        .containsExactly("A document type was chosen for a\u0000b.txt, but no file of that name was uploaded.");
+    assertThat(refused(Map.of("x.txt", "proof_of_address"), text("x.txt", 10), text("dir/x.txt", 10)))
+        .containsExactly("Two files are named x.txt. Rename one so each can get its own type.");
+    assertThat(refused(Map.of("x.txt", "proof_of_address", "y.txt", "proof_of_address"), text("x.txt", 10)))
+        .containsExactly("A document type was chosen for y.txt, but no file of that name was uploaded.");
+  }
+
+  @Test
+  void theEndOfAReviewIsRecordedInPlainWords() {
+    var created = packets.create("library-card", APPLICANT, Map.of("x.txt", "proof_of_address"), List.of(text("x.txt", 10)));
+
+    packets.finish(created, null, new java.util.concurrent.TimeoutException("Ask timed out on [Actor[akka://x]]"));
+    assertThat(store.find(created.packetId()).orElseThrow().error()).isEqualTo(PacketService.STOPPED);
+
+    packets.finish(created, new ReviewSupervisor.Rejected("session abc: see the logs and its trajectory"), null);
+    var p = store.find(created.packetId()).orElseThrow();
+    assertThat(p.status()).isEqualTo(PacketStatus.FAILED);
+    assertThat(p.error()).isEqualTo(PacketService.NOT_STARTED);
+  }
+
+  @Test
+  void aReviewStillRunningAtShutdownEndsFailedNotReviewing() throws Exception {
+    var created = packets.create("library-card", APPLICANT, Map.of("x.txt", "proof_of_address"), List.of(text("x.txt", 10)));
+    assertThat(store.find(created.packetId()).orElseThrow().status()).isEqualTo(PacketStatus.REVIEWING);
+
+    packets.destroy();
+
+    var p = store.find(created.packetId()).orElseThrow();
+    assertThat(p.status()).isEqualTo(PacketStatus.FAILED);
+    assertThat(p.error()).isEqualTo(PacketService.SERVER_STOPPED);
+    assertThat(Files.readString(store.folder(created.packetId()).resolve("packet.json"))).contains("\"FAILED\"");
+  }
+
+  @Test
+  void aZipWithTooManyFilesIsRefused() throws Exception {
+    var roomy = new WebSettings(data.resolve("roomy"), "fake", List.of(".pdf", ".txt", ".md", ".zip"), 1_000_000, 2_500_000);
+    var roomyStore = new PacketStore(roomy);
+    var service = new PacketService(reviews, roomyStore, roomy);
+    var many = new LinkedHashMap<String, byte[]>();
+    for (int i = 0; i < PacketService.MAX_ZIP_ENTRIES + 1; i++) {
+      many.put("f" + i + ".txt", bytes(1));
+    }
+    var e = org.assertj.core.api.Assertions.catchThrowableOfType(UploadException.class,
+        () -> service.create("library-card", APPLICANT, Map.of(), List.of(zip("many.zip", many))));
+    assertThat(e.problems()).contains("many.zip holds too many files: the limit is 200.");
+    assertThat(roomyStore.all()).isEmpty();
+    service.destroy();
+  }
+}

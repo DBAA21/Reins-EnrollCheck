@@ -8,7 +8,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import org.enrollcheck.core.approval.Approver;
-import org.enrollcheck.core.model.Packet;
+import org.enrollcheck.api.model.Packet;
 import org.enrollcheck.core.model.ReviewReport;
 import org.enrollcheck.core.plugin.PluginRegistry;
 
@@ -25,8 +25,17 @@ public final class ReviewSupervisor {
   public sealed interface Command {}
 
   /** {@code config}: which evaluation configuration to run (SPEC section 9); FULL by default. */
+  /**
+   * {@code progress}, if not null, is told every trajectory event of the session as it is written: what a live
+   * progress view needs (UI-04). It is fire-and-forget; a slow listener never holds the session up.
+   */
   public record SubmitPacket(Packet packet, org.enrollcheck.core.model.ReviewConfig config,
-      ActorRef<SubmitResult> replyTo) implements Command {
+      ActorRef<SubmitResult> replyTo, ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress)
+      implements Command {
+    public SubmitPacket(Packet packet, org.enrollcheck.core.model.ReviewConfig config, ActorRef<SubmitResult> replyTo) {
+      this(packet, config, replyTo, null);
+    }
+
     public SubmitPacket(Packet packet, ActorRef<SubmitResult> replyTo) {
       this(packet, org.enrollcheck.core.model.ReviewConfig.FULL, replyTo);
     }
@@ -69,7 +78,8 @@ public final class ReviewSupervisor {
         var plugin = registry.find(next.packet().pluginId()).orElseThrow();
         String sessionId = UUID.randomUUID().toString();
         var session = ctx.spawn(
-            SessionActor.create(sessionId, next.packet(), next.config(), plugin, deps, approvals, finishedAdapter),
+            SessionActor.create(sessionId, next.packet(), next.config(), plugin, deps, approvals, finishedAdapter,
+                next.progress()),
             "session-" + sessionId);
         ctx.watchWith(session, new SessionEnded(sessionId));
         waiting.put(sessionId, next.replyTo());
@@ -85,9 +95,9 @@ public final class ReviewSupervisor {
             return Behaviors.same();
           }
           var known = plugin.get().requirements().documentTypes().stream()
-              .map(org.enrollcheck.core.spi.DocumentTypeDef::id).collect(java.util.stream.Collectors.toSet());
+              .map(org.enrollcheck.api.DocumentTypeDef::id).collect(java.util.stream.Collectors.toSet());
           var unknown = m.packet().documents().stream()
-              .filter(d -> !known.contains(d.declaredType()))
+              .filter(d -> !known.contains(d.declaredType()) && !d.isUntagged())
               .map(d -> d.documentId() + " has type '" + d.declaredType() + "'")
               .toList();
           if (!unknown.isEmpty()) {

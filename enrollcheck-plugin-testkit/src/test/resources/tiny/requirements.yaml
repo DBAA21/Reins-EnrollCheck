@@ -1,0 +1,16 @@
+# Testkit self-test domain: a made-up permit with one required attachment.
+plugin: tiny
+documentTypes:
+  - id: form
+    label: Request form
+    fields: [name]
+  - id: proof
+    label: Proof
+    fields: [name]
+requirements:
+  - id: T-01
+    description: A proof is on file
+    documentType: proof
+    appliesWhen: always
+    checks: [presence]
+    citations: [tiny-policy#1-proof]

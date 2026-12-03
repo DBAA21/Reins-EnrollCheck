@@ -25,9 +25,9 @@ import org.enrollcheck.core.model.Origin;
 import org.enrollcheck.core.model.SessionStatus;
 import org.enrollcheck.core.model.TrajectoryEvent;
 import org.enrollcheck.core.report.ReportWriter;
-import org.enrollcheck.core.spi.CandidateFinding;
-import org.enrollcheck.core.spi.PacketFacts;
-import org.enrollcheck.core.spi.ReviewRule;
+import org.enrollcheck.api.CandidateFinding;
+import org.enrollcheck.api.PacketFacts;
+import org.enrollcheck.api.ReviewRule;
 import org.enrollcheck.core.testkit.FakeLlmClient;
 import org.enrollcheck.core.testkit.FakePlugin;
 import org.enrollcheck.core.testkit.ReviewHarness;
@@ -61,7 +61,9 @@ class SessionEdgeCasesTest {
     };
     var packet = TestPackets.complete();
     var harness = new ReviewHarness(testKit, new FakePlugin(List.of(broken), Set.of(FakePlugin.REMINDER)),
-        new FakeLlmClient().thenRespond(ReviewerScripts.recordAll(packet)), ScriptedApprover.approving(),
+        // FR-11 (v0.2): the propose step comes before the checks the Reviewer skipped, so it needs an answer.
+        new FakeLlmClient().thenRespond(ReviewerScripts.recordAll(packet)).thenRespond(ReviewerScripts.submitNothing()),
+        ScriptedApprover.approving(),
         TestSettings.create(out));
 
     var report = harness.review(packet);
@@ -79,7 +81,7 @@ class SessionEdgeCasesTest {
         .document("d1", "request_form", "Holder: Alex Sample").document("d2", "id_proof", "Name: Alex Sample")
         .build();
     String fp02 = """
-        {"summary":"s","findings":[{"type":"INCONSISTENT","requirementId":"FP-02","description":"d",
+        {"summary":"s","findings":[{"type":"INCONSISTENT","requirementId":"FP-02","summary":"The documents disagree.","description":"d",
           "evidence":[{"documentId":"d1","page":1,"quote":"Holder: Alex Sample"}],
           "citations":["permit-rules#section-2-visitors"]}]}""";
     var llm = new FakeLlmClient()

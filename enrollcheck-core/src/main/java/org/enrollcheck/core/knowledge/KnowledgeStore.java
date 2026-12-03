@@ -3,7 +3,7 @@ package org.enrollcheck.core.knowledge;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.enrollcheck.core.model.Packet;
+import org.enrollcheck.api.model.Packet;
 
 /**
  * Regulation passages and graph facts for retrieval (FR-08, SPEC section 6). Every call is filtered

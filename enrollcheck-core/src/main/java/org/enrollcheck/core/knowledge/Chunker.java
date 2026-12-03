@@ -3,8 +3,8 @@ package org.enrollcheck.core.knowledge;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import org.enrollcheck.core.spi.Corpus;
-import org.enrollcheck.core.spi.Passage;
+import org.enrollcheck.api.Corpus;
+import org.enrollcheck.api.Passage;
 
 /**
  * Splits a corpus into chunks (KR-01). Each passage is one regulation section; it stays one chunk

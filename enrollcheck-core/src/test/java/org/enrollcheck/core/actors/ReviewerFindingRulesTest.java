@@ -6,7 +6,7 @@ import static org.enrollcheck.core.testkit.FakeLlmClient.toolUse;
 import akka.actor.testkit.typed.javadsl.ActorTestKit;
 import java.nio.file.Path;
 import org.enrollcheck.core.llm.Purpose;
-import org.enrollcheck.core.model.FindingType;
+import org.enrollcheck.api.model.FindingType;
 import org.enrollcheck.core.model.Origin;
 import org.enrollcheck.core.model.ReviewConfig;
 import org.enrollcheck.core.model.SessionStatus;
@@ -39,7 +39,7 @@ class ReviewerFindingRulesTest {
 
   private static String finding(String type, String evidence, String citation) {
     return """
-        {"summary":"s","findings":[{"type":"%s","requirementId":"FP-03","description":"d",
+        {"summary":"s","findings":[{"type":"%s","requirementId":"FP-03","summary":"The documents disagree.","description":"d",
           "evidence":%s,"citations":["%s"]}]}""".formatted(type, evidence, citation);
   }
 
@@ -85,7 +85,7 @@ class ReviewerFindingRulesTest {
         "[{\"documentId\":\"d1\",\"page\":1,\"quote\":\"Holder: Alex Sample\"}]", "permit-rules#section-3-requests"))));
     var report = harness(llm).review(packet, ReviewConfig.LLM_ONLY);
     assertThat(report.findings()).singleElement().satisfies(f -> assertThat(f.evidence())
-        .containsExactly(org.enrollcheck.core.model.Evidence.quote("d1", 1, "Holder: Alex Sample")));
+        .containsExactly(org.enrollcheck.api.model.Evidence.quote("d1", 1, "Holder: Alex Sample")));
   }
 
   @Test
@@ -101,5 +101,37 @@ class ReviewerFindingRulesTest {
     assertThat(report.findings()).isEmpty();
     assertThat(ReviewerScripts.toolResultsText(llm.requests().get(1)))
         .contains("citation made-up#section-9 is not a chunkId of this corpus");
+  }
+
+  /** FR-10: the schema rejects a finding without its plain-language summary; the model gets one correction. */
+  @Test
+  void aFindingWithoutSummaryIsRejected() throws Exception {
+    var packet = TestPackets.missingIdProof();
+    var llm = new FakeLlmClient()
+        .thenRespond(FakeLlmClient.tools(toolUse("submit_findings", finding("MISSING", "[]",
+            "permit-rules#section-1-identity").replace("\"summary\":\"The documents disagree.\",", ""))))
+        .thenRespond(ReviewerScripts.submitNothing());
+
+    var report = harness(llm).review(packet, ReviewConfig.LLM_ONLY);
+
+    assertThat(report.status()).isEqualTo(SessionStatus.COMPLETED);
+    assertThat(report.findings()).isEmpty();
+    assertThat(ReviewerScripts.toolResultsText(llm.requests().get(1))).startsWith("ERROR invalid input")
+        .contains("summary");
+  }
+
+  @Test
+  void aBlankSummaryIsRejected() throws Exception {
+    var packet = TestPackets.missingIdProof();
+    var llm = new FakeLlmClient()
+        .thenRespond(FakeLlmClient.tools(toolUse("submit_findings", finding("MISSING", "[]",
+            "permit-rules#section-1-identity").replace("\"summary\":\"The documents disagree.\"", "\"summary\":\"   \""))))
+        .thenRespond(ReviewerScripts.submitNothing());
+
+    var report = harness(llm).review(packet, ReviewConfig.LLM_ONLY);
+
+    assertThat(report.findings()).isEmpty();
+    assertThat(ReviewerScripts.toolResultsText(llm.requests().get(1))).startsWith("ERROR invalid input")
+        .contains("summary");
   }
 }

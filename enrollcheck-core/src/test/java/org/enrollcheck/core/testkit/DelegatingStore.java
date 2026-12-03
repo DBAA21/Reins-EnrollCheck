@@ -9,8 +9,8 @@ import org.enrollcheck.core.knowledge.InMemoryKnowledgeStore;
 import org.enrollcheck.core.knowledge.KnowledgeStore;
 import org.enrollcheck.core.knowledge.NamedQuery;
 import org.enrollcheck.core.knowledge.ScoredPassage;
-import org.enrollcheck.core.model.Packet;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
+import org.enrollcheck.api.model.Packet;
+import org.enrollcheck.api.EnrollCheckPlugin;
 
 /** An in-memory store whose packet load can fail and whose graph queries can be slow, for fault tests. */
 public final class DelegatingStore implements KnowledgeStore {

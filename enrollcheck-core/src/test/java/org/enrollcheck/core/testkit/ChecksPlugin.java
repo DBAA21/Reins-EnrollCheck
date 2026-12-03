@@ -9,17 +9,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.enrollcheck.core.model.Packet;
+import org.enrollcheck.api.model.Packet;
 import org.enrollcheck.core.requirements.RuleEngine;
 import org.enrollcheck.core.requirements.RuleResult;
-import org.enrollcheck.core.spi.ActionType;
-import org.enrollcheck.core.spi.Corpus;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
-import org.enrollcheck.core.spi.ExtractedDocument;
-import org.enrollcheck.core.spi.ExtractedField;
-import org.enrollcheck.core.spi.PacketFacts;
-import org.enrollcheck.core.spi.RequirementSet;
-import org.enrollcheck.core.spi.ReviewRule;
+import org.enrollcheck.api.ActionType;
+import org.enrollcheck.api.Corpus;
+import org.enrollcheck.api.EnrollCheckPlugin;
+import org.enrollcheck.api.ExtractedDocument;
+import org.enrollcheck.api.ExtractedField;
+import org.enrollcheck.api.PacketFacts;
+import org.enrollcheck.api.RequirementSet;
+import org.enrollcheck.api.ReviewRule;
 
 /**
  * A neutral domain with one requirement per standard check (test resources fake-checks/), plus

@@ -1,25 +1,50 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  A plugin pom with no parent (PX-03): every version comes from enrollcheck-bom, and the build settings
+  below are its own, so this module builds the same when copied out of the repo.
+-->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <parent>
-    <groupId>org.enrollcheck</groupId>
-    <artifactId>enrollcheck-parent</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
-  </parent>
-
+  <groupId>org.enrollcheck</groupId>
   <artifactId>plugin-stub</artifactId>
+  <version>0.1.0-SNAPSHOT</version>
   <name>EnrollCheck stub plugin (library-card)</name>
   <description>A neutral example domain with one presence rule, used to run the core end to end.</description>
+
+  <properties>
+    <maven.compiler.release>21</maven.compiler.release>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+    <enrollcheck.bom.version>0.1.0-SNAPSHOT</enrollcheck.bom.version>
+    <!-- Tests tagged "integration" run only with -Pintegration. -->
+    <surefire.excludedGroups>integration</surefire.excludedGroups>
+  </properties>
+
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>org.enrollcheck</groupId>
+        <artifactId>enrollcheck-bom</artifactId>
+        <version>${enrollcheck.bom.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
 
   <dependencies>
     <dependency>
       <groupId>org.enrollcheck</groupId>
-      <artifactId>enrollcheck-core</artifactId>
+      <artifactId>enrollcheck-plugin-api</artifactId>
     </dependency>
 
+    <dependency>
+      <groupId>org.enrollcheck</groupId>
+      <artifactId>enrollcheck-plugin-testkit</artifactId>
+      <scope>test</scope>
+    </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
@@ -35,10 +60,60 @@
       <artifactId>assertj-core</artifactId>
       <scope>test</scope>
     </dependency>
-    <dependency>
-      <groupId>com.tngtech.archunit</groupId>
-      <artifactId>archunit-junit5</artifactId>
-      <scope>test</scope>
-    </dependency>
   </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <version>3.16.0</version>
+        <configuration>
+          <release>${maven.compiler.release}</release>
+          <compilerArgs>
+            <arg>-Xlint:all,-serial,-processing</arg>
+          </compilerArgs>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <version>3.6.1</version>
+        <configuration>
+          <excludedGroups>${surefire.excludedGroups}</excludedGroups>
+        </configuration>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-jar-plugin</artifactId>
+        <version>3.5.1</version>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <profile>
+      <id>integration</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.apache.maven.plugins</groupId>
+            <artifactId>maven-failsafe-plugin</artifactId>
+            <version>3.6.1</version>
+            <configuration>
+              <groups>integration</groups>
+            </configuration>
+            <executions>
+              <execution>
+                <goals>
+                  <goal>integration-test</goal>
+                  <goal>verify</goal>
+                </goals>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

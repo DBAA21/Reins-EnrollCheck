@@ -2,7 +2,7 @@ package org.enrollcheck.plugin.daycare;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import org.enrollcheck.core.model.FindingType;
+import org.enrollcheck.api.model.FindingType;
 import org.junit.jupiter.api.Test;
 
 /** DC-03 contact count: at least one contact with a name and a phone (606 CMR 7.04(7)(a)1.d). */

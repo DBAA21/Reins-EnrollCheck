@@ -18,6 +18,8 @@ outbox/
 audit/
 eval/spend.json
 eval/results/*/predictions/
+# The web app's packets, uploads, reports and audit logs
+data/
 
 # Maven / Java
 target/
@@ -53,3 +55,6 @@ neo4j/logs/
 # OS
 .DS_Store
 Thumbs.db
+
+# Westlaw export: not redistributed in this public repo (sources/README.md)
+sources/daycare-ma/Chapter 14.00 Criminal Offender and Other Background Record Checks.pdf

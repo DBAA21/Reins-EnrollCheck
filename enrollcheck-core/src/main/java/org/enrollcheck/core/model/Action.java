@@ -33,6 +33,11 @@ public record Action(
     this(actionId, actionType, recipientRole, draft, findingIds, status, decidedBy, null);
   }
 
+  /** The same action with a person's edited draft (FR-19). */
+  public Action withDraft(String newDraft) {
+    return new Action(actionId, actionType, recipientRole, newDraft, findingIds, status, decidedBy, outboxFile);
+  }
+
   public Action withStatus(ActionStatus newStatus, String by) {
     return new Action(actionId, actionType, recipientRole, draft, findingIds, newStatus, by, outboxFile);
   }

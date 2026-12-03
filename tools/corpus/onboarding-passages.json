@@ -1,0 +1,216 @@
+{
+  "note": "Verbatim excerpts from the public USCIS, IRS, DOR and DFML documents in sources/onboarding-ma (downloaded 2026-12-02). Each passage is a contiguous run of the source's text between the given first and last words; only line wrapping, running page headers, bullet glyphs, link targets and the listed side headings of the printed web pages are removed. Not legal advice.",
+  "sources": {
+    "uscis-i9-instructions": {
+      "pdf": "i-9instr.pdf",
+      "title": "Instructions for Form I-9, Employment Eligibility Verification (USCIS, edition 01/20/25)",
+      "headers": [
+        "Page \\d+ of 8Form I-9 Instructions\\s+01/20/25"
+      ],
+      "web": false
+    },
+    "irs-form-w4": {
+      "pdf": "fw4.pdf",
+      "title": "Form W-4 (2026), Employee's Withholding Certificate (IRS)",
+      "headers": [
+        "Form W-4 \\(2026\\) Page \\d+"
+      ],
+      "web": false
+    },
+    "dor-form-m4": {
+      "pdf": "dor-withholding-form-m-4.pdf",
+      "title": "Form M-4, Massachusetts Employee's Withholding Exemption Certificate (DOR, Rev. 3/24)",
+      "headers": [],
+      "web": false
+    },
+    "dor-withholding-tax-guide": {
+      "pdf": "dor-withholding-tax-guide.pdf",
+      "title": "Withholding Tax Guide (Massachusetts DOR web page, printed 2026-12-02)",
+      "headers": [
+        "\\d+/\\d+/\\d+,\\s*\\d+:\\d+\\s*[AP]M[^|]*\\|\\s*Mass\\.gov",
+        "Page \\d+ of \\d+https?://\\S+"
+      ],
+      "web": true
+    },
+    "dor-new-hire-reporting": {
+      "pdf": "dor-report-new-hires.pdf",
+      "title": "Report New Hires (Massachusetts DOR web page, printed 2026-12-02)",
+      "headers": [
+        "\\d+/\\d+/\\d+,\\s*\\d+:\\d+\\s*[AP]M[^|]*\\|\\s*Mass\\.gov",
+        "Page \\d+ of \\d+https?://\\S+"
+      ],
+      "web": true
+    },
+    "dfml-pfml-notice": {
+      "pdf": "dfml-informing-your-workforce-pfml.pdf",
+      "title": "Informing your workforce about Paid Family and Medical Leave (Massachusetts DFML web page, printed 2026-12-02)",
+      "headers": [
+        "\\d+/\\d+/\\d+,\\s*\\d+:\\d+\\s*[AP]M[^|]*\\|\\s*Mass\\.gov",
+        "Page \\d+ of \\d+https?://\\S+"
+      ],
+      "web": true
+    }
+  },
+  "passages": [
+    {
+      "source": "uscis-i9-instructions",
+      "label": "Form I-9 Instructions: Purpose of Form I-9",
+      "start": "Employers and employees must complete their respective sections of Form I-9.",
+      "end": "hired after November 27, 2011."
+    },
+    {
+      "source": "uscis-i9-instructions",
+      "label": "Form I-9 Instructions: Employees complete Section 1 by the first day of employment",
+      "start": "Employees must complete and sign Section 1 of Form I-9 no later than the first day of employment",
+      "end": "before acceptance of an offer of employment."
+    },
+    {
+      "source": "uscis-i9-instructions",
+      "label": "Form I-9 Instructions: What all employers must do",
+      "start": "All employers must:",
+      "end": "Immigration and Customs Enforcement (ICE)."
+    },
+    {
+      "source": "uscis-i9-instructions",
+      "label": "Form I-9 Instructions: Section 1 Employee Information and Attestation",
+      "start": "Step 1: Employee completes Section 1 no later than the first day of employment.",
+      "end": "as your Social Security number."
+    },
+    {
+      "source": "uscis-i9-instructions",
+      "label": "Form I-9 Instructions: Section 1 signature and date",
+      "start": "Step 3: Sign and enter the date you signed Section 1.",
+      "end": "Do NOT back-date this field."
+    },
+    {
+      "source": "uscis-i9-instructions",
+      "label": "Form I-9 Instructions: Presenting documentation within three business days",
+      "start": "Within three business days after your first day of employment, you, the employee, must present",
+      "end": "no later than the first day of employment."
+    },
+    {
+      "source": "uscis-i9-instructions",
+      "label": "Form I-9 Instructions: Section 2 within three business days after the first day",
+      "start": "You or your authorized representative must complete Section 2 by physically examining",
+      "end": "Section 2 must be completed no later than the first day of employment."
+    },
+    {
+      "source": "uscis-i9-instructions",
+      "label": "Form I-9 Instructions: Section 2 Employer Review and Verification",
+      "start": "Before completing Section 2, you, the employer, should review Section 1.",
+      "end": "then initial and date the correction."
+    },
+    {
+      "source": "uscis-i9-instructions",
+      "label": "Form I-9 Instructions: Section 2 employer certification",
+      "start": "Step 4: Complete the employer certification.",
+      "end": "sign and date where indicated."
+    },
+    {
+      "source": "irs-form-w4",
+      "label": "Form W-4 (2026): Step 1 name matches the Social Security card",
+      "start": "Does your name match the name on your social security card?",
+      "end": "or go to www.ssa.gov."
+    },
+    {
+      "source": "irs-form-w4",
+      "label": "Form W-4 (2026): Purpose of Form",
+      "after": "Purpose of Form",
+      "start": "Complete Form W-4 so that your employer can withhold",
+      "end": "Tax Withholding and Estimated Tax."
+    },
+    {
+      "source": "irs-form-w4",
+      "label": "Form W-4 (2026): Step 5 Sign Here",
+      "start": "Under penalties of perjury, I declare that this certificate",
+      "end": "(This form is not valid unless you sign it.)"
+    },
+    {
+      "source": "irs-form-w4",
+      "label": "Form W-4 (2026): Exemption from withholding",
+      "start": "Exemption from withholding. You may claim exemption",
+      "end": "by February 16, 2027."
+    },
+    {
+      "source": "dor-form-m4",
+      "label": "Form M-4: Employee files it with the employer",
+      "start": "Employee: File this form with your employer.",
+      "end": "Revenue should be so advised."
+    },
+    {
+      "source": "dor-form-m4",
+      "label": "Form M-4: Number of exemptions and no certificate",
+      "start": "A. Number. The more exemptions you claim",
+      "end": "on the basis of no exemptions."
+    },
+    {
+      "source": "dor-form-m4",
+      "label": "Form M-4: Changes",
+      "start": "B. Changes.",
+      "end": "you must file a new certificate."
+    },
+    {
+      "source": "dor-form-m4",
+      "label": "Form M-4: Certification and signature",
+      "start": "I certify that the number of withholding exemptions claimed",
+      "end": "Signature Date"
+    },
+    {
+      "source": "dor-withholding-tax-guide",
+      "label": "Withholding Tax Guide: New employees complete Form W-4 and Form M-4",
+      "start": "To accurately determine the correct amount of Massachusetts withholding",
+      "end": "M-4to the employer."
+    },
+    {
+      "source": "dor-new-hire-reporting",
+      "label": "Report New Hires: within 14 days of the first day of work",
+      "start": "Employers must report newly hired employees and independent contractors",
+      "end": "within 14 days of their first day of work."
+    },
+    {
+      "source": "dor-new-hire-reporting",
+      "label": "Report New Hires: rehired seasonal employees",
+      "start": "Employers must report seasonal employees",
+      "end": "first day back on the job."
+    },
+    {
+      "source": "dor-new-hire-reporting",
+      "label": "Report New Hires: employees rehired after layoff",
+      "start": "If you rehire an employee after a layoff",
+      "end": "employee’s start date."
+    },
+    {
+      "source": "dor-new-hire-reporting",
+      "label": "Report New Hires: probation periods",
+      "start": "If your company has a probation period",
+      "end": "regardless of the probation period."
+    },
+    {
+      "source": "dfml-pfml-notice",
+      "label": "PFML notice: written notice to the workforce",
+      "start": "Employers are required to provide written notice to their current workforce",
+      "end": "updated annually."
+    },
+    {
+      "source": "dfml-pfml-notice",
+      "label": "PFML notice: new employees within 30 days of hire",
+      "start": "Employers must provide any new employee a notification form within 30 days of hire.",
+      "end": "these acknowledgments in paper form or electronically.",
+      "drop": [
+        "Written notice requirements"
+      ]
+    },
+    {
+      "source": "dfml-pfml-notice",
+      "label": "PFML notice: keep the signed forms",
+      "start": "Please retain these forms",
+      "end": "Department of Family and Medical Leave."
+    },
+    {
+      "source": "dfml-pfml-notice",
+      "label": "PFML notice: an employee who does not acknowledge receipt",
+      "start": "In the event that an employee or self-employed individual fails",
+      "end": "decline to acknowledge receipt."
+    }
+  ]
+}

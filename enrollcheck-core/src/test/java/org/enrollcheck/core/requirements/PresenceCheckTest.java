@@ -3,10 +3,10 @@ package org.enrollcheck.core.requirements;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import org.enrollcheck.core.model.Citation;
-import org.enrollcheck.core.model.Evidence;
-import org.enrollcheck.core.model.FindingType;
+import org.enrollcheck.api.model.Evidence;
+import org.enrollcheck.api.model.FindingType;
 import org.enrollcheck.core.model.Origin;
-import org.enrollcheck.core.spi.PacketFacts;
+import org.enrollcheck.api.PacketFacts;
 import org.enrollcheck.core.testkit.FakePlugin;
 import org.enrollcheck.core.testkit.TestPackets;
 import org.junit.jupiter.api.Test;
@@ -37,6 +37,7 @@ class PresenceCheckTest {
       assertThat(f.origin()).isEqualTo(Origin.RULE);
       assertThat(f.requirementId()).isEqualTo("FP-01");
       assertThat(f.findingId()).isEqualTo("FP-01:presence#1");
+      assertThat(f.summary()).isEqualTo("Proof of identity is missing.");
       assertThat(f.citations()).containsExactly(
           new Citation("FP-01:presence", "permit-rules#section-1-identity", "Section 1 Identity"));
       assertThat(f.evidence()).containsExactly(Evidence.absence(java.util.List.of("d1")));
@@ -65,11 +66,14 @@ class PresenceCheckTest {
   @Test
   void signatureFailsWithUnsignedWhenBlank() {
     var facts = new PacketFacts(TestPackets.complete(), java.util.Map.of("d1",
-        new org.enrollcheck.core.spi.ExtractedDocument("d1", "request_form", java.util.Map.of(
-            "holderSignature", new org.enrollcheck.core.spi.ExtractedField(null, null, null)))));
+        new org.enrollcheck.api.ExtractedDocument("d1", "request_form", java.util.Map.of(
+            "holderSignature", new org.enrollcheck.api.ExtractedField(null, null, null)))));
     var r = result(facts, "FP-03:signature");
     assertThat(r.outcome()).isEqualTo(RuleOutcome.FAIL);
     assertThat(r.findings()).singleElement()
-        .satisfies(f -> assertThat(f.type()).isEqualTo(FindingType.UNSIGNED));
+        .satisfies(f -> {
+          assertThat(f.type()).isEqualTo(FindingType.UNSIGNED);
+          assertThat(f.summary()).isEqualTo("Permit request form is not signed.");
+        });
   }
 }

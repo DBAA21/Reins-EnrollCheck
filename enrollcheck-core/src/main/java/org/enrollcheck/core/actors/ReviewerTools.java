@@ -7,10 +7,10 @@ import java.util.Collection;
 import java.util.List;
 import org.enrollcheck.core.knowledge.NamedQuery;
 import org.enrollcheck.core.llm.ToolDef;
-import org.enrollcheck.core.model.FindingType;
-import org.enrollcheck.core.spi.DocumentTypeDef;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
-import org.enrollcheck.core.spi.Requirement;
+import org.enrollcheck.api.model.FindingType;
+import org.enrollcheck.api.DocumentTypeDef;
+import org.enrollcheck.api.EnrollCheckPlugin;
+import org.enrollcheck.api.Requirement;
 import org.enrollcheck.core.util.Json;
 
 /**
@@ -32,6 +32,8 @@ final class ReviewerTools {
   static final String MISSING_DOCUMENTS = "missing_documents";
   static final String REQUIREMENTS_FOR = "requirements_for";
   static final String CITATIONS_FOR = "citations_for";
+  /** FR-11: the standard checks and plugin rules of one requirement, run in code on the extracted fields. */
+  static final String CHECK = "check_requirement";
 
   /** Graph tool name to its named query. */
   static final java.util.Map<String, NamedQuery> GRAPH_TOOLS = java.util.Map.of(
@@ -70,6 +72,19 @@ final class ReviewerTools {
     return new ToolDef(RECORD_FIELDS,
         "Record the fields of one document. Call once per document. Use null for a value that is absent or blank, "
             + "and give the page and a short verbatim quote for every non-null value.",
+        s);
+  }
+
+  /** FR-11: one applicable requirement's deterministic checks; the result lists each rule's outcome and findings. */
+  static ToolDef checkRequirement(Collection<String> requirementIds) {
+    ObjectNode s = object();
+    s.putObject("properties").set("requirementId", enumOf(requirementIds.stream().sorted().toList()));
+    required(s, "requirementId");
+    return new ToolDef(CHECK,
+        "Run the deterministic checks of one requirement (presence, signature, expiry, deadline, consistency and "
+            + "the domain's own rules) on the fields you recorded. Returns each check's outcome and the findings it "
+            + "produced; those findings are reported as they are, so don't submit them again. Call it once for "
+            + "every requirement that applies.",
         s);
   }
 
@@ -127,7 +142,10 @@ final class ReviewerTools {
         s);
   }
 
-  /** One finding: type, requirementId, description, evidence quotes and citation chunkIds. */
+  /**
+   * One finding: type, requirementId, a plain-language summary for staff (FR-10), the technical
+   * description, evidence quotes and citation chunkIds.
+   */
   private static ObjectNode findingSchema(EnrollCheckPlugin plugin, Collection<String> documentIds,
       Collection<String> requirementIds, List<FindingType> types) {
     ObjectNode evidence = object();
@@ -142,7 +160,11 @@ final class ReviewerTools {
     fp.set("type", enumOf(types.stream().map(Enum::name).toList()));
     fp.set("requirementId", enumOf(plugin.requirements().requirements().stream().map(Requirement::id)
         .filter(requirementIds::contains).toList()));
-    fp.putObject("description").put("type", "string").put("minLength", 1);
+    fp.putObject("summary").put("type", "string").put("minLength", 1).put("pattern", "\\S")
+        .put("description", "One plain sentence for staff: what is wrong and with which document. No ids, codes"
+            + " or regulation numbers.");
+    fp.putObject("description").put("type", "string").put("minLength", 1)
+        .put("description", "The technical detail: fields, values and dates that show the issue.");
     ObjectNode ev = fp.putObject("evidence");
     ev.put("type", "array").put("minItems", types.contains(FindingType.MISSING) ? 0 : 1);
     ev.set("items", evidence);
@@ -151,7 +173,7 @@ final class ReviewerTools {
     ObjectNode chunkId = Json.mapper().createObjectNode();
     chunkId.put("type", "string").put("minLength", 1);
     cit.set("items", chunkId);
-    required(finding, "type", "requirementId", "description", "evidence", "citations");
+    required(finding, "type", "requirementId", "summary", "description", "evidence", "citations");
     return finding;
   }
 
@@ -163,7 +185,7 @@ final class ReviewerTools {
       Collection<String> requirementIds, Collection<String> rejectedIds) {
     ObjectNode finding = findingSchema(plugin, documentIds, requirementIds, LLM_TYPES);
     ((ObjectNode) finding.get("properties")).remove("requirementId");
-    required(finding, "type", "description", "evidence", "citations");
+    required(finding, "type", "summary", "description", "evidence", "citations");
 
     ObjectNode entry = object();
     ObjectNode p = entry.putObject("properties");

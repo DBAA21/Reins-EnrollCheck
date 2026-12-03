@@ -1,12 +1,15 @@
 package org.enrollcheck.core.requirements;
 
+import org.enrollcheck.api.RequirementsException;
+import org.enrollcheck.api.internal.RequirementsLoader;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
-import org.enrollcheck.core.spi.AppliesWhen;
-import org.enrollcheck.core.spi.RequirementSet;
+import org.enrollcheck.api.ApplicantField;
+import org.enrollcheck.api.AppliesWhen;
+import org.enrollcheck.api.RequirementSet;
 import org.enrollcheck.core.testkit.FakePlugin;
 import org.junit.jupiter.api.Test;
 
@@ -130,5 +133,93 @@ class RequirementsLoaderTest {
     assertThatThrownBy(() -> load("plugin: [unclosed"))
         .isInstanceOf(RequirementsException.class)
         .hasMessageContaining("requirements.yaml: not valid YAML");
+  }
+
+  private static final String TAIL = """
+      documentTypes: [ { id: t, label: T, fields: [d] } ]
+      requirements:
+        - { id: R-1, description: d, documentType: t, checks: [ presence ], citations: [ c#1 ] }
+      """;
+
+  @Test
+  void parsesTheDisplayNameAndTheApplicantForm() {
+    var set = load("""
+        plugin: p
+        displayName: Permit requests (example)
+        applicantFields:
+          - { id: holderName, label: Holder name, type: text, required: true }
+          - { id: startDate, label: First day, type: date }
+          - { id: visitor, label: Visitor, type: choice, options: [ "yes", "no" ] }
+          - { id: email, label: Email, type: email, required: true }
+        """ + TAIL);
+    assertThat(set.displayName()).isEqualTo("Permit requests (example)");
+    assertThat(set.applicantFields()).extracting(f -> f.id(), f -> f.type(), f -> f.required()).containsExactly(
+        org.assertj.core.groups.Tuple.tuple("holderName", ApplicantField.Type.TEXT, true),
+        org.assertj.core.groups.Tuple.tuple("startDate", ApplicantField.Type.DATE, false),
+        org.assertj.core.groups.Tuple.tuple("visitor", ApplicantField.Type.CHOICE, false),
+        org.assertj.core.groups.Tuple.tuple("email", ApplicantField.Type.EMAIL, true));
+    assertThat(set.applicantFields().get(2).options()).containsExactly("yes", "no");
+  }
+
+  @Test
+  void displayNameAndApplicantFormAreOptional() {
+    var set = load("plugin: p\n" + TAIL);
+    assertThat(set.displayName()).isEqualTo("p");
+    assertThat(set.applicantFields()).isEmpty();
+  }
+
+  @Test
+  void applicantFieldErrorsNameTheYamlPath() {
+    assertThatThrownBy(() -> load("""
+        plugin: p
+        displayName: ""
+        applicantFields:
+          - { id: a, label: A, type: number }
+          - { id: b, label: B, type: choice }
+          - { id: c, label: C, type: text, options: [ x ] }
+          - { id: a, label: A again, type: text, required: maybe }
+          - { label: No id, type: text }
+        """ + TAIL))
+        .isInstanceOfSatisfying(RequirementsException.class, e -> assertThat(e.problems()).containsExactlyInAnyOrder(
+            "requirements.yaml: displayName: required, must be a non-empty string",
+            "requirements.yaml: applicantFields[0].type: must be one of text, date, choice, email",
+            "requirements.yaml: applicantFields[1].options: a choice needs a non-empty list of options",
+            "requirements.yaml: applicantFields[2].options: only a choice has options",
+            "requirements.yaml: applicantFields[3].required: must be true or false",
+            "requirements.yaml: applicantFields[3].id: duplicate applicant field 'a'",
+            "requirements.yaml: applicantFields[4].id: required, must be a non-empty string"));
+  }
+
+  @Test
+  void unquotedYesAndNoOptionsGetAQuotingHint() {
+    assertThatThrownBy(() -> load("""
+        plugin: p
+        applicantFields:
+          - { id: visitor, label: Visitor, type: choice, options: [ yes, no ] }
+        """ + TAIL))
+        .isInstanceOfSatisfying(RequirementsException.class, e -> assertThat(e.problems()).containsExactly(
+            "requirements.yaml: applicantFields[0].options[0]: must be a string"
+                + " (YAML reads yes, no, on, off, true and false as booleans: quote them)",
+            "requirements.yaml: applicantFields[0].options[1]: must be a string"
+                + " (YAML reads yes, no, on, off, true and false as booleans: quote them)"));
+  }
+
+  /** FR-29: sensitive fields are marked by kind; an unknown field or kind is an error. */
+  @Test
+  void sensitiveFieldsAreMarkedByKind() {
+    var set = load("""
+        plugin: p
+        applicantFields:
+          - { id: holderDob, label: Date of birth, type: date }
+        sensitiveFields: { holderDob: dob, d: health }
+        """ + TAIL);
+    assertThat(set.sensitivity("holderDob")).contains(org.enrollcheck.api.SensitiveKind.DOB);
+    assertThat(set.sensitivity("d")).contains(org.enrollcheck.api.SensitiveKind.HEALTH);
+    assertThat(set.sensitivity("other")).isEmpty();
+    assertThat(load("plugin: p\n" + TAIL).sensitiveFields()).isEmpty();
+    assertThatThrownBy(() -> load("plugin: p\nsensitiveFields: { nope: dob, d: secret }\n" + TAIL))
+        .isInstanceOfSatisfying(RequirementsException.class, e -> assertThat(e.problems()).containsExactlyInAnyOrder(
+            "requirements.yaml: sensitiveFields.nope: not an applicant field or a document field",
+            "requirements.yaml: sensitiveFields.d: must be ssn, dob or health"));
   }
 }

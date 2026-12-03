@@ -12,9 +12,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.enrollcheck.core.model.Document;
-import org.enrollcheck.core.model.Packet;
-import org.enrollcheck.core.model.Page;
+import org.enrollcheck.api.model.Document;
+import org.enrollcheck.api.model.Packet;
+import org.enrollcheck.api.model.Page;
 import org.enrollcheck.core.util.Json;
 
 /**

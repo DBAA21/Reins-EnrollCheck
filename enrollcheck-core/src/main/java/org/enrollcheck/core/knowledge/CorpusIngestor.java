@@ -4,10 +4,10 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.enrollcheck.core.spi.DocumentTypeDef;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
-import org.enrollcheck.core.spi.Passage;
-import org.enrollcheck.core.spi.Requirement;
+import org.enrollcheck.api.DocumentTypeDef;
+import org.enrollcheck.api.EnrollCheckPlugin;
+import org.enrollcheck.api.Passage;
+import org.enrollcheck.api.Requirement;
 
 /**
  * Writes one plugin's knowledge into Neo4j: its document types, requirements, rules and regulation

@@ -17,7 +17,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * NFR-10 and the architecture rules in CLAUDE.md: the core has no plugin dependency, no classic
- * actors, no direct Claude SDK use outside the llm package, and no domain vocabulary.
+ * actors, no direct Claude SDK use outside the llm package, and no domain vocabulary (nor has the
+ * plugin API).
  */
 class CoreBoundaryTest {
 
@@ -55,7 +56,19 @@ class CoreBoundaryTest {
 
   @Test
   void coreSourceHasNoDomainVocabulary() throws IOException {
-    Path src = locateCoreMain();
+    assertThat(domainTerms(locateCoreMain())).as("domain terms in enrollcheck-core/src/main").isEmpty();
+  }
+
+  /** The plugin API is shared by every plugin, so it is held to the same rule (NFR-10). */
+  @Test
+  void pluginApiSourceHasNoDomainVocabulary() throws IOException {
+    Path api = locateCoreMain().toAbsolutePath().getParent().getParent().resolveSibling("enrollcheck-plugin-api")
+        .resolve("src/main");
+    assertThat(api.resolve("java/org/enrollcheck/api")).isDirectory();
+    assertThat(domainTerms(api)).as("domain terms in enrollcheck-plugin-api/src/main").isEmpty();
+  }
+
+  private static List<String> domainTerms(Path src) throws IOException {
     List<String> hits = new ArrayList<>();
     try (Stream<Path> files = Files.walk(src)) {
       for (Path f : files.filter(Files::isRegularFile).toList()) {
@@ -68,7 +81,7 @@ class CoreBoundaryTest {
         }
       }
     }
-    assertThat(hits).as("domain terms in enrollcheck-core/src/main").isEmpty();
+    return hits;
   }
 
   @Test
