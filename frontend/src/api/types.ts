@@ -1,0 +1,214 @@
+// Domain-free API types (SPEC section 2 and the section 4 REST API). Every domain word a page shows comes from
+// these values (UI-11); the frontend source itself holds none.
+
+export type FieldType = "text" | "date" | "choice" | "email";
+
+/** What kind of personal data a value is, so the UI can mask it (DESIGN.md pattern g, FR-29). */
+export type SensitiveKind = "ssn" | "dob" | "health";
+
+export interface ApplicantField {
+  id: string;
+  label: string;
+  type: FieldType;
+  required: boolean;
+  options?: { value: string; label: string }[];
+  sensitive?: SensitiveKind;
+}
+
+export interface DocumentType {
+  id: string;
+  label: string;
+}
+
+export interface Plugin {
+  id: string;
+  displayName: string;
+  shortName: string;
+  /** The word for the person who provides documents, e.g. "Family". Defaults to "Applicant" (DESIGN.md Known Gaps). */
+  applicantRole?: string;
+  applicantFields: ApplicantField[];
+  documentTypes: DocumentType[];
+  upload: { accept: string[]; maxBytes: number };
+}
+
+export type PacketStatus = "UPLOADED" | "REVIEWING" | "NEEDS_APPROVAL" | "DONE" | "FAILED";
+export type FindingType = "MISSING" | "EXPIRED" | "UNSIGNED" | "INCONSISTENT" | "LATE";
+export type FindingStatus = "PROPOSED" | "VERIFIED" | "REJECTED" | "UNVERIFIED";
+export type ActionStatus = "PROPOSED" | "PENDING_APPROVAL" | "APPROVED" | "EXECUTED" | "REJECTED" | "ESCALATED";
+export type RequirementStatus = "COMPLETE" | "ISSUE" | "NOT_APPLICABLE" | "NOT_CHECKED";
+
+/** Plain-language review phases (UI-04, DESIGN.md "Loading"). */
+export type ReviewPhase = "READING" | "LOOKING_UP" | "CHECKING" | "DOUBLE_CHECKING" | "PREPARING" | "DONE" | "FAILED";
+
+export interface PacketSummary {
+  packetId: string;
+  pluginId: string;
+  applicantName: string;
+  status: PacketStatus;
+  /** Shown findings counted by who has to act (DESIGN.md pattern a). */
+  needsApplicant: number;
+  needsStaff: number;
+  createdAt: string;
+}
+
+export interface PacketDocument {
+  documentId: string;
+  typeId: string;
+  label: string;
+  fileName: string;
+  pages: number;
+}
+
+export interface Citation {
+  ruleId: string;
+  ruleName: string;
+  chunkId: string;
+  sectionLabel: string;
+  /** False when the rule isn't in the plugin or the passage isn't in the corpus (FR-28). */
+  resolves: boolean;
+}
+
+export interface Evidence {
+  documentId: string | null;
+  page: number | null;
+  quote?: string;
+  field?: string;
+  sensitive?: SensitiveKind;
+  /** For a MISSING finding: the documents that were in the packet. */
+  packetDocuments?: string[];
+}
+
+export interface Finding {
+  findingId: string;
+  requirementId: string;
+  type: FindingType;
+  status: FindingStatus;
+  summary: string;
+  documentId: string | null;
+  citations: Citation[];
+  evidence: Evidence[];
+  verdictReason?: string;
+  /** FR-28: set when a person marked an unsupported finding as reviewed. */
+  reviewedBy?: string;
+}
+
+export interface RequirementResult {
+  requirementId: string;
+  name: string;
+  status: RequirementStatus;
+  findingIds: string[];
+  documentIds: string[];
+}
+
+export interface ApplicantValue {
+  fieldId: string;
+  label: string;
+  value: string;
+  sensitive?: SensitiveKind;
+}
+
+export interface Packet extends PacketSummary {
+  sessionId: string;
+  asOfDate: string;
+  applicant: ApplicantValue[];
+  documents: PacketDocument[];
+  requirements: RequirementResult[];
+  findings: Finding[];
+  actions: Action[];
+  phase: ReviewPhase;
+  reviewStartedAt?: string;
+  error?: string;
+}
+
+export interface Passage {
+  chunkId: string;
+  sectionLabel: string;
+  source: string;
+  version?: string;
+  paragraphs: string[];
+  /** Index into paragraphs of the cited passage, shown in evidence-highlight. */
+  highlight?: number;
+  whyApplies: string;
+  fullTextUrl?: string;
+}
+
+export interface Action {
+  actionId: string;
+  packetId: string;
+  pluginId: string;
+  applicantName: string;
+  actionType: string;
+  recipientRole: string;
+  recipientName: string;
+  recipientEmail: string;
+  subject: string;
+  body: string;
+  findingIds: string[];
+  status: ActionStatus;
+  createdAt: string;
+  approvalReminders: number;
+  maxApprovalReminders: number;
+  escalatesAt?: string;
+  decidedBy?: string;
+  decidedAt?: string;
+  reason?: string;
+  outboxFile?: string;
+  /** True when the draft hides sensitive values (DESIGN.md pattern d). */
+  hidesSensitive?: boolean;
+}
+
+export type AuditEventType =
+  | "SESSION_STARTED"
+  | "PACKET_LOADED"
+  | "RETRIEVAL"
+  | "LLM_REQUEST"
+  | "LLM_RESPONSE"
+  | "TOOL_CALL"
+  | "RULE_RESULT"
+  | "FINDING_PROPOSED"
+  | "VERDICT"
+  | "ACTION_PROPOSED"
+  | "APPROVAL_REQUESTED"
+  | "APPROVAL_DECIDED"
+  | "REMINDER"
+  | "ESCALATED"
+  | "ACTION_EXECUTED"
+  | "FINDING_REVIEWED"
+  | "VALUE_REVEALED"
+  | "ERROR"
+  | "SESSION_COMPLETED";
+
+export interface AuditEvent {
+  seq: number;
+  timestamp: string;
+  /** Internal component name, shown only in technical details. */
+  actor: string;
+  eventType: AuditEventType;
+  /** Plain one-line summary written by the server. */
+  summary: string;
+  /** Person's name for human decisions; absent for automated steps. */
+  user?: string;
+  latencyMs?: number;
+  inputTokens?: number;
+  outputTokens?: number;
+  model?: string;
+  /** Raw event payload. The server masks sensitive values in it (DESIGN.md pattern g); the UI shows it as is. */
+  payload: unknown;
+}
+
+export interface NewPacket {
+  pluginId: string;
+  applicant: Record<string, string>;
+  files: File[];
+  documentTypes: Record<string, string>;
+}
+
+export interface Decision {
+  decision: "APPROVE" | "REJECT";
+  reason?: string;
+}
+
+export interface CurrentUser {
+  name: string;
+  role: "STAFF" | "ADMIN";
+}

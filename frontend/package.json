@@ -1,0 +1,48 @@
+{
+  "name": "enrollcheck-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "EnrollCheck staff web app (SPEC section 4, D13). Mock data only until the enrollcheck-web REST API exists.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "preview": "vite preview",
+    "design:lint": "npx -y @google/design.md@0.4.0 lint ../DESIGN.md",
+    "design:sync": "node scripts/design-sync.mjs",
+    "design:check": "node scripts/design-sync.mjs --check",
+    "test:a11y": "playwright test",
+    "check:domain": "node scripts/check-domain-words.mjs"
+  },
+  "dependencies": {
+    "@fontsource/inter": "5.3.0",
+    "@fontsource/jetbrains-mono": "5.3.0",
+    "class-variance-authority": "0.7.1",
+    "clsx": "2.1.1",
+    "lucide-react": "1.75.0",
+    "radix-ui": "1.8.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "8.5.2",
+    "tailwind-merge": "3.7.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.0",
+    "@playwright/test": "1.65.1",
+    "@tailwindcss/vite": "4.3.5",
+    "@types/node": "26.6.6",
+    "@types/react": "19.3.0",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.0",
+    "tailwindcss": "4.3.5",
+    "typescript": "7.0.2",
+    "vite": "8.3.8"
+  },
+  "overrides": {
+    "playwright-core": "1.65.1"
+  }
+}
