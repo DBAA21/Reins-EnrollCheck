@@ -1,0 +1,13 @@
+{
+  "packetId" : "ob-g20",
+  "source" : "generated",
+  "defects" : [ "drop-pfml", "unsign-section1" ],
+  "issues" : [ {
+    "requirementId" : "OB-05",
+    "type" : "MISSING"
+  }, {
+    "requirementId" : "OB-01",
+    "type" : "UNSIGNED",
+    "documentId" : "d1"
+  } ]
+}

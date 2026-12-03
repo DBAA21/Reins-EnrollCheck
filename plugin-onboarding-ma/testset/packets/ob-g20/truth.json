@@ -1,0 +1,38 @@
+{
+  "d1" : {
+    "documentType" : "form-i9",
+    "fields" : {
+      "employeeName" : "Samira Demoson",
+      "dateOfBirth" : "1988-11-13",
+      "section1Date" : "2026-10-10",
+      "employeeSignature" : null,
+      "section2Date" : "2026-10-10",
+      "employerSignature" : "Lee Manager"
+    }
+  },
+  "d2" : {
+    "documentType" : "form-w4",
+    "fields" : {
+      "employeeName" : "Samira Demoson",
+      "employeeSignature" : "Samira Demoson",
+      "signatureDate" : "10/9/2026"
+    }
+  },
+  "d3" : {
+    "documentType" : "form-m4",
+    "fields" : {
+      "employeeName" : "Samira Demoson",
+      "employeeSignature" : "Samira Demoson",
+      "signatureDate" : "10/9/2026"
+    }
+  },
+  "d5" : {
+    "documentType" : "new-hire-report",
+    "fields" : {
+      "employeeName" : "Samira Demoson",
+      "dateOfBirth" : "11/13/1988",
+      "firstDayOfWork" : "10/10/2026",
+      "filingDate" : "10/21/2026"
+    }
+  }
+}

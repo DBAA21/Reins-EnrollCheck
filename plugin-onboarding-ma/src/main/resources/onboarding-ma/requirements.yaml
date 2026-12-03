@@ -1,0 +1,104 @@
+# onboarding-ma: Massachusetts employee onboarding paperwork (SPEC section 6).
+# Every deadline and signature comes from the source documents in sources/onboarding-ma, quoted in corpus/.
+plugin: onboarding-ma
+displayName: Employee onboarding (Massachusetts)
+# The upload form (SPEC section 6). The web app writes the answers into manifest.json's applicant attributes.
+applicantFields:
+  - { id: employeeName, label: Employee name, type: text, required: true }
+  - { id: dateOfBirth, label: Date of birth, type: date, required: true }
+  - { id: startDate, label: First day of work, type: date, required: true }
+  # D12: no requirement depends on it (every employee files Form M-4); kept because SPEC section 6 lists it.
+  - { id: residency, label: Tax residency, type: choice, options: [ "resident", "nonresident-alien" ] }
+  - { id: email, label: Employee email, type: email, required: true }
+documentTypes:
+  - id: form-i9
+    label: Form I-9
+    # Section 1 is the employee's, Section 2 the employer's (I-9 instructions).
+    fields: [employeeName, dateOfBirth, section1Date, employeeSignature, section2Date, employerSignature]
+  - id: form-w4
+    label: Form W-4
+    fields: [employeeName, employeeSignature, signatureDate]
+  - id: form-m4
+    label: Form M-4
+    fields: [employeeName, employeeSignature, signatureDate]
+  - id: pfml-acknowledgment
+    label: PFML notice acknowledgment
+    # DFML: the notice gives the employee the opportunity to accept or decline receipt.
+    fields: [employeeName, noticeDate, acknowledgment, employeeSignature]
+  - id: new-hire-report
+    label: New-hire report filing record
+    fields: [employeeName, dateOfBirth, firstDayOfWork, filingDate]
+requirements:
+  - id: OB-01
+    description: Form I-9 Section 1 completed and signed by the employee by the first day of work
+    documentType: form-i9
+    checks:
+      - presence
+      - signature: { field: employeeSignature }
+      # "Employees must complete and sign Section 1 of Form I-9 no later than the first day of employment."
+      - deadline: { field: section1Date, within: 0, unit: days, after: startDate }
+    citations:
+      - uscis-i9-instructions#form-i-9-instructions-employees-complete-section-1-by-the-first-day-of-employment
+      - uscis-i9-instructions#form-i-9-instructions-section-1-signature-and-date
+  - id: OB-02
+    description: Form I-9 Section 2 completed and signed by the employer by the third business day after the first day
+    documentType: form-i9
+    checks:
+      - presence
+      - signature: { field: employerSignature }
+      # "Complete Section 2 within three business days after the employee's first day of employment."
+      - deadline: { field: section2Date, within: 3, unit: businessDays, after: startDate }
+    citations:
+      - uscis-i9-instructions#form-i-9-instructions-section-2-within-three-business-days-after-the-first-day
+      - uscis-i9-instructions#form-i-9-instructions-section-2-employer-certification
+  - id: OB-03
+    description: Federal Form W-4 on file and signed
+    documentType: form-w4
+    checks:
+      - presence
+      # "Employee's signature (This form is not valid unless you sign it.)"
+      - signature: { field: employeeSignature }
+    citations:
+      - irs-form-w4#form-w-4-2026-step-5-sign-here
+      - dor-withholding-tax-guide#withholding-tax-guide-new-employees-complete-form-w-4-and-form-m-4
+  - id: OB-04
+    description: Massachusetts Form M-4 on file and signed
+    documentType: form-m4
+    checks:
+      - presence
+      - signature: { field: employeeSignature }
+    citations:
+      - dor-form-m4#form-m-4-certification-and-signature
+      - dor-form-m4#form-m-4-employee-files-it-with-the-employer
+      - dor-withholding-tax-guide#withholding-tax-guide-new-employees-complete-form-w-4-and-form-m-4
+  - id: OB-05
+    description: PFML notice given within 30 days of hire, with a signed acknowledgment or a record that the employee declined
+    documentType: pfml-acknowledgment
+    checks:
+      - presence
+      # "Employers must provide any new employee a notification form within 30 days of hire." No form records a
+      # hire date apart from the first day of work, so the 30 days count from startDate (DECISIONS).
+      - deadline: { field: noticeDate, within: 30, unit: days, after: startDate }
+      # Signed or declined: the plugin's rule OB-05:signed-or-declined.
+    citations:
+      - dfml-pfml-notice#pfml-notice-new-employees-within-30-days-of-hire
+      - dfml-pfml-notice#pfml-notice-an-employee-who-does-not-acknowledge-receipt
+  - id: OB-06
+    description: New-hire report filed with DOR within 14 days of the first day of work
+    documentType: new-hire-report
+    checks:
+      - presence
+      # "Employers must report newly hired employees ... within 14 days of their first day of work."
+      - deadline: { field: filingDate, within: 14, unit: days, after: startDate }
+    citations:
+      - dor-new-hire-reporting#report-new-hires-within-14-days-of-the-first-day-of-work
+  - id: OB-07
+    description: Employee name and date of birth match across all forms
+    documentType: form-i9
+    checks:
+      - consistency: { fields: [employeeName, dateOfBirth] }
+    # No source says outright that the forms must agree; these passages ask for the same legal name and date of
+    # birth on each form (DECISIONS "OB-07 citation").
+    citations:
+      - uscis-i9-instructions#form-i-9-instructions-section-1-employee-information-and-attestation
+      - irs-form-w4#form-w-4-2026-step-1-name-matches-the-social-security-card

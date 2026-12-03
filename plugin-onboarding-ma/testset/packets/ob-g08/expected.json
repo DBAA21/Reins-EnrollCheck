@@ -1,0 +1,9 @@
+{
+  "packetId" : "ob-g08",
+  "source" : "generated",
+  "defects" : [ "drop-w4" ],
+  "issues" : [ {
+    "requirementId" : "OB-03",
+    "type" : "MISSING"
+  } ]
+}

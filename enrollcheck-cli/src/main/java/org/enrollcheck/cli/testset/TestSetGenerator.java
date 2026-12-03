@@ -155,7 +155,15 @@ public final class TestSetGenerator {
     manifest.put("packetId", packetId);
     manifest.put("pluginId", spec.get("plugin").asText());
     manifest.put("asOfDate", asOf.toString());
-    manifest.set("applicant", spec.path("applicant").deepCopy());
+    // Applicant attributes may use {{value}} templates (e.g. a start date the documents' deadlines count from).
+    ObjectNode applicant = manifest.putObject("applicant");
+    spec.path("applicant").fields().forEachRemaining(e -> {
+      if (e.getValue().isTextual()) {
+        applicant.put(e.getKey(), render(e.getValue().asText(), values));
+      } else {
+        applicant.set(e.getKey(), e.getValue().deepCopy());
+      }
+    });
     ArrayNode docs = manifest.putArray("documents");
     ObjectNode truth = JSON.createObjectNode();
     for (JsonNode doc : spec.path("documents")) {

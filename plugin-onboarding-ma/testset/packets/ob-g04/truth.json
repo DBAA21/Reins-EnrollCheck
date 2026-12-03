@@ -1,0 +1,36 @@
+{
+  "d2" : {
+    "documentType" : "form-w4",
+    "fields" : {
+      "employeeName" : "Lena Specimen",
+      "employeeSignature" : "Lena Specimen",
+      "signatureDate" : "9/6/2026"
+    }
+  },
+  "d3" : {
+    "documentType" : "form-m4",
+    "fields" : {
+      "employeeName" : "Lena Specimen",
+      "employeeSignature" : null,
+      "signatureDate" : "9/8/2026"
+    }
+  },
+  "d4" : {
+    "documentType" : "pfml-acknowledgment",
+    "fields" : {
+      "employeeName" : "Lena Specimen",
+      "noticeDate" : "September 24, 2026",
+      "acknowledgment" : "I acknowledge receipt of this notice",
+      "employeeSignature" : "Lena Specimen"
+    }
+  },
+  "d5" : {
+    "documentType" : "new-hire-report",
+    "fields" : {
+      "employeeName" : "Lena Specimen",
+      "dateOfBirth" : "1/23/2002",
+      "firstDayOfWork" : "9/12/2026",
+      "filingDate" : "9/23/2026"
+    }
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "packetId" : "ob-g04",
+  "source" : "generated",
+  "defects" : [ "drop-i9", "unsign-m4" ],
+  "issues" : [ {
+    "requirementId" : "OB-01",
+    "type" : "MISSING"
+  }, {
+    "requirementId" : "OB-02",
+    "type" : "MISSING"
+  }, {
+    "requirementId" : "OB-04",
+    "type" : "UNSIGNED",
+    "documentId" : "d3"
+  } ]
+}

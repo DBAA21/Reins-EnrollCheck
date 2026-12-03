@@ -1,0 +1,14 @@
+{
+  "packetId" : "ob-g17",
+  "source" : "generated",
+  "defects" : [ "late-new-hire", "late-pfml" ],
+  "issues" : [ {
+    "requirementId" : "OB-06",
+    "type" : "LATE",
+    "documentId" : "d5"
+  }, {
+    "requirementId" : "OB-05",
+    "type" : "LATE",
+    "documentId" : "d4"
+  } ]
+}

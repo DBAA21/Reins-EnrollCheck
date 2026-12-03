@@ -1,0 +1,14 @@
+{
+  "packetId" : "ob-g02",
+  "source" : "generated",
+  "defects" : [ "late-section2", "unsign-section1" ],
+  "issues" : [ {
+    "requirementId" : "OB-02",
+    "type" : "LATE",
+    "documentId" : "d1"
+  }, {
+    "requirementId" : "OB-01",
+    "type" : "UNSIGNED",
+    "documentId" : "d1"
+  } ]
+}

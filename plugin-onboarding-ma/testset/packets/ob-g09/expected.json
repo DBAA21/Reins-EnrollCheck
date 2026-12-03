@@ -1,0 +1,14 @@
+{
+  "packetId" : "ob-g09",
+  "source" : "generated",
+  "defects" : [ "unsign-w4", "late-pfml" ],
+  "issues" : [ {
+    "requirementId" : "OB-03",
+    "type" : "UNSIGNED",
+    "documentId" : "d2"
+  }, {
+    "requirementId" : "OB-05",
+    "type" : "LATE",
+    "documentId" : "d4"
+  } ]
+}

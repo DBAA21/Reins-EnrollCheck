@@ -1,0 +1,9 @@
+# New-hire report filing record (Massachusetts DOR)
+
+Synthetic test document. Every name, date and number is made up.
+
+Employee name: Jonah Sample
+Date of birth: 9/2/1983
+First day of work: 9/28/2026
+Reported to DOR on: 10/9/2026
+Confirmation: NH-000000 (synthetic)

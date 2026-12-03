@@ -12,8 +12,9 @@ This folder is self-contained so that it can move to its own documents repositor
   `plugin-daycare-ma/src/main/resources/daycare-ma/corpus/`. On 2026-12-03 a rebuild from these files (plus the
   uncommitted Westlaw file, see below) gave the committed corpus unchanged (every file `added 0`,
   `unexplained 0`, no git diff).
-- `onboarding-ma/`: USCIS, IRS, DOR and DFML documents, downloaded 2026-12-02. The onboarding corpus is
-  built from them in the milestone that adds the onboarding-ma plugin. The three mass.gov web pages were
+- `onboarding-ma/`: USCIS, IRS, DOR and DFML documents, downloaded 2026-12-02. Converted by
+  `tools/corpus/build-onboarding.sh sources/onboarding-ma <work-dir>` into verbatim excerpts in
+  `plugin-onboarding-ma/src/main/resources/onboarding-ma/corpus/` (passages listed in `tools/corpus/onboarding-passages.json`). The three mass.gov web pages were
   saved with the browser's "Print → Save as PDF"; each page carries its print date and URL in its header.
 
 All files are public government documents. They are reference material, not legal advice.

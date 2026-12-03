@@ -6,7 +6,7 @@ Milestones are defined in docs/SPEC.md section 13 (v0.2, 2026-12-02). M1–M3 we
 - [ ] M2 daycare-ma: applicant fields, rules as Reviewer tools, New packet and Packet review screens, configs 1–2 (v0.1 backend part done: tag m2-done)
 - [ ] M3 Judge, approvals and audit: named-user approvals, persistence and rerun, sign-in, Approvals, Audit log and Outbox screens, all three configs; tag m4-baseline (v0.1 backend part done: tag m3-done)
 - [x] (after v0.1 M3) report.html slice (D6), kept as a developer artifact
-- [ ] M4 onboarding-ma with no core or UI change; three-way eval on both plugins
+- [ ] M4 onboarding-ma with no core or UI change; three-way eval on both plugins (built and checked offline 2026-12-03; waits for the paid runs and the frontend check)
 - [ ] M5 Polish and usability: document viewer, staff guide, usability check, browser demo
 
 ## Log
@@ -18,6 +18,35 @@ Milestones are defined in docs/SPEC.md section 13 (v0.2, 2026-12-02). M1–M3 we
 - Tried but didn't work:
 - Next:
 -->
+
+### 2026-12-03 — M4 onboarding-ma (branch `m4-v02`)
+- Done:
+  - `plugin-onboarding-ma`: requirements OB-01..07 per SPEC section 6. Section 1 is due within 0 days after `startDate`, Section 2 within 3 business days, the PFML notice within 30 days, the new-hire report within 14; signatures and presence; consistency of name and date of birth. The custom rule `OB-05:signed-or-declined` accepts a signature or a recorded decline, and a negated decline is not one. A `document_request` template, and the applicant form per SPEC section 6. Standalone pom (BOM, api, testkit), ArchUnit and extraction tests.
+  - Corpus: 26 verbatim excerpts from the six source documents, built by `tools/corpus/build-onboarding.sh` (`onboarding-passages.json`, `build_onboarding.py`; it adds no word). Every citation resolves to a passage that states its rule (OB-07: closest available, DECISIONS).
+  - Test set: seed 7375, 20 generated and 5 hand-written packets, 6 clean, every OB row's type present, split 5 dev / 20 test. The generator now renders templates in applicant attributes (daycare byte-identical).
+  - Samples `plugin-onboarding-ma/samples/{complete,missing-i9}`. CLI and web get the plugin as a runtime dependency.
+- Portability (SPEC section 13): `git diff --stat m4-baseline -- enrollcheck-core enrollcheck-web frontend` lists only `enrollcheck-web/pom.xml` (the runtime dependency) and `SecondPluginTest.java`. Both are in `docs/core-changes.md`. Core: no change.
+- Spec review (spec-reviewer subagent): fixed:
+  - print headers inside three cited passages (a narrow no-break space defeated a line-anchored pattern; now cut anywhere, with a test);
+  - OB-05 MISSING appeared in no packet (`cleanShare` 0.2, regenerated);
+  - a negated decline counted as a decline;
+  - OB-07 got the W-4 name passage;
+  - applicant value types are kept;
+  - Jackson is declared for the plugin's tests.
+  Recorded: OB-05 counts from the first day; the generator compatibility caveat.
+- Evidence:
+  - `caffeinate -i env -u ANTHROPIC_API_KEY mvn -q clean verify -Pintegration` (before the review fixes), exit 0: 404 unit tests; `DaycareRetrievalIT` 4/4, `OnboardingRetrievalIT` 4/4 (26 passages, Section 2 and PFML questions find their passages, no daycare hit, 8 of 8 hits), `Neo4jKnowledgeStoreIT` 9/9, Claude IT skipped. After the fixes the same run on cli, web and onboarding: cli 81, web 37, onboarding 23, all ITs green.
+  - `SecondPluginTest`: `GET /api/plugins` offers onboarding-ma with its five-field form and five document types; its `missing-i9` sample, uploaded through the API, waits for approval with OB-01 and OB-02 findings ("Form I-9 is missing."), and the request goes to the employee's email.
+  - Offline evals, configs 1–3, test split: `eval/results/onboarding-ma-truth-20261203-201934/` (configs 2 and 3: precision 0.95, recall 0.95; the miss is hard case h03, a declared type trusted) and `eval/results/onboarding-ma-fake-20261203-201937/` (0.80 / 0.19). 0 unapproved executions in 75 trajectories each.
+- Left for the owner's acceptance:
+  - M4's three-way evaluation with real Claude on both plugins (paid batch, below).
+  - "The onboarding form appears in the web app without frontend edits": shown through the API. The browser check waits for the other session's frontend.
+  - Business-day holidays need a source (DECISIONS).
+- Paid batch, to run together at the end (owner approval), within the caps ($15 per run, $60 total; ledger $5.37):
+  1. M1 smoke: `set -a; source .env; set +a; mvn -q verify -Pintegration -Dit.test=AnthropicLlmClientIT`, plus one stub packet through the web app with `--enrollcheck.web.llm=claude`.
+  2. `java -jar enrollcheck-cli/target/enrollcheck.jar eval plugin-daycare-ma/testset --configs 1,2,3 --split test --llm claude --allow-spend --max-run-cost 8` (re-run after FR-11 and the prompt changes).
+  3. The same for `plugin-onboarding-ma/testset`.
+  Then tick M1–M4 and tag them (`m1-v0.2-done`, `m2-v0.2-done`, `m3-v0.2-done`, `m4-done`).
 
 ### 2026-12-03 — Reopened M2 and M3: spec review and fixes
 - Spec review (spec-reviewer subagent, `git diff 88ca1b4..HEAD`): 11 findings. Fixed:

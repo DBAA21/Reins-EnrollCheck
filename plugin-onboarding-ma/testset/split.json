@@ -1,0 +1,32 @@
+{
+  "note": "D2: 5 dev packets for prompt iteration, 20 test packets for the headline numbers. Chosen so the test split still has at least 3 packets of every finding type onboarding-ma can produce and 4 clean packets.",
+  "dev": [
+    "ob-g01",
+    "ob-g02",
+    "ob-g03",
+    "ob-g04",
+    "ob-h01"
+  ],
+  "test": [
+    "ob-g05",
+    "ob-g06",
+    "ob-g07",
+    "ob-g08",
+    "ob-g09",
+    "ob-g10",
+    "ob-g11",
+    "ob-g12",
+    "ob-g13",
+    "ob-g14",
+    "ob-g15",
+    "ob-g16",
+    "ob-g17",
+    "ob-g18",
+    "ob-g19",
+    "ob-g20",
+    "ob-h02",
+    "ob-h03",
+    "ob-h04",
+    "ob-h05"
+  ]
+}

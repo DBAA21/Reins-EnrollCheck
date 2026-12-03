@@ -1,0 +1,13 @@
+{
+  "packetId" : "ob-g19",
+  "source" : "generated",
+  "defects" : [ "wrong-dob-new-hire", "unsign-section1" ],
+  "issues" : [ {
+    "requirementId" : "OB-07",
+    "type" : "INCONSISTENT"
+  }, {
+    "requirementId" : "OB-01",
+    "type" : "UNSIGNED",
+    "documentId" : "d1"
+  } ]
+}

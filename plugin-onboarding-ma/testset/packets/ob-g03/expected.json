@@ -1,0 +1,10 @@
+{
+  "packetId" : "ob-g03",
+  "source" : "generated",
+  "defects" : [ "late-section1" ],
+  "issues" : [ {
+    "requirementId" : "OB-01",
+    "type" : "LATE",
+    "documentId" : "d1"
+  } ]
+}
