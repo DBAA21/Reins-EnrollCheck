@@ -52,6 +52,31 @@ class ReviewCommandTest {
     var report = onlyReport();
     assertThat(report.findings()).singleElement().satisfies(f -> assertThat(f.requirementId()).isEqualTo("LC-01"));
     assertThat(Path.of(report.trajectoryPath())).exists();
+    // D6: the report page is written beside reports/ and named in the output.
+    Path page = out.resolve("report-html").resolve(report.sessionId() + ".html");
+    assertThat(page).exists();
+    assertThat(r.stdout()).contains("Report page: " + page);
+    assertThat(Files.readString(page)).contains("LC-01").contains("Approved, saved to outbox");
+  }
+
+  @Test
+  void aReportPageFailureDoesNotChangeTheResult() throws Exception {
+    var cmd = new ReviewCommand();
+    var o = new ByteArrayOutputStream();
+    var e = new ByteArrayOutputStream();
+    cmd.stdout = new PrintStream(o, true);
+    cmd.stderr = new PrintStream(e, true);
+    cmd.stdin = new BufferedReader(new StringReader("approve\n"));
+    cmd.pageWriter = (report, dir) -> {
+      throw new java.io.IOException("disk full");
+    };
+    int exit = new CommandLine(cmd).execute(SAMPLES.resolve("missing-address").toString(), "--llm", "fake",
+        "--out", out.toString());
+
+    assertThat(exit).isZero();
+    assertThat(e.toString()).contains("Couldn't write the report page: disk full");
+    assertThat(o.toString()).contains("Status: COMPLETED");
+    assertThat(onlyReport().findings()).hasSize(1);
   }
 
   @Test

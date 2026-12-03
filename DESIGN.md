@@ -863,3 +863,19 @@ Overall packet status order: Missing > Expired > Late > Needs signature > Doesn'
 | ESCALATED | Escalated, not sent | `attention-fg` / `attention-bg` | `circle-arrow-up` |
 
 A pending approval that gets no decision sends reminders and then escalates; it never times out into its own state and never approves. v1 writes approved emails to a local outbox and sends nothing, so no label says "sent".
+
+### j. Static report (report.html)
+
+The v1 interface is the CLI plus a static, read-only report page per review session (docs/DECISIONS.md D6), built from report.json and the trajectory. It uses only the tokens and components above. Approved 2026-12-03.
+
+- **One self-contained file.** CSS, the small script, the Lucide icons and the Plex fonts (400 and 600, Latin subset) are embedded, so it opens offline. No CDN.
+- **Layout.** `app-header` with "EnrollCheck" and the `plugin-badge` only (no navigation or user menu). Page header: packet ID as the one `h1` (`heading-md`), overall status tag, counts per status, "Checked against: …", the review date and time. No primary action: approvals stay in the CLI. Below it, tabs: Issues (n) · Actions (n) · Audit trail (n).
+- **Issues** follows the packet review layout (document list 256px, findings grouped by document, citation side panel) and pattern b. **Actions** is a read-only data table with the pattern i approval states. **Audit trail** follows pattern e, with the oldest-first / newest-first toggle; filters come later.
+- **Plugin badge** shows the plugin ID until the plugin SPI has a display name.
+- **A review that stopped** (failed or over its limit) never shows Complete. Where it has no finding, the overall status and each document show a neutral `status-tag` "Not checked" (`circle-dashed`, `neutral-fg` / `neutral-bg`).
+- **Masking (replaces pattern g in this file only).** A static file can't record a reveal and the core can't tell which quoted text is a date of birth or a health detail, so masking is per item rather than per field:
+  - Evidence quotes are hidden by default. A ghost button "Show evidence" (`eye`) reveals one finding's evidence; it becomes "Hide evidence" (`eye-off`). Hidden evidence reads "Evidence hidden" to screen readers.
+  - "Show technical details" in the audit trail stays collapsed by default; raw payloads (which include page text) appear only inside it.
+  - Revealed items hide again after 60 seconds. Reveals are not logged, because the page is static.
+  - This is acceptable only because every packet is synthetic (SPEC NFR-08). The interactive app keeps pattern g.
+- Finding descriptions and the second check's reasons are shown as written by the automated review. They may contain values from the documents.

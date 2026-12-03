@@ -5,7 +5,7 @@ Milestones are defined in docs/SPEC.md section 11.
 - [x] M1 Core skeleton: SPI, protocols, every actor, stub Judge, console approver, stub plugin
 - [x] M2 daycare-ma: requirements, rules, corpus, Neo4j, real Reviewer, labeled packets
 - [x] M3 Judge and approval: code pre-check, Judge with revision loop, approval timers, outbox
-- [ ] (after M3) report.html slice (D6)
+- [x] (after M3) report.html slice (D6)
 - [ ] M4 onboarding-ma with no core changes; three-way eval on both plugins; demo
 
 ## Log
@@ -17,6 +17,43 @@ Milestones are defined in docs/SPEC.md section 11.
 - Tried but didn't work:
 - Next:
 -->
+
+### 2026-12-03 — report.html slice (D6): finish-slice, ticked
+- Plan approved by the owner, with Q1–Q5 as recommended: plugin badge shows the plugin ID (no SPI change); IBM Plex woff2 vendored and embedded; DESIGN.md pattern j for masking in a static page; a new `report` command plus a page from every `review`; the done criteria below.
+- Done criteria for this slice (owner, Q5; SPEC section 11 has none for it): the page is built from report.json and the trajectory; statuses follow DESIGN.md pattern i; untrusted text is escaped; only DESIGN.md color tokens; skip link, landmarks, one `h1`, ARIA tabs; citations open the plugin's passage; FAILED and BUDGET_EXCEEDED reports show partial results; a missing or cut-off trajectory still gives a page; same inputs, same bytes; `report` and `review` write the page.
+- Done (branch `report-html`):
+  - **No core change**: everything is in enrollcheck-app, so M4's portability baseline (`m3-done`) is untouched. `git diff --stat m3-done -- enrollcheck-core` is empty. No actor or protocol changes: the page is rendered after the session's reply, on the CLI thread.
+  - `app/html`: `ReportHtml` (a pure function), `StatusMapping` (pattern i), `AuditRows` (pattern e labels for every EventType), `Html` (escaping), `Icons`, `ReportHtmlWriter`. Resources `report/`: `report.css` (colors only as DESIGN.md tokens), `report.js` (tabs, side panel with focus return, Esc and a modal trap below 1312px, per-item reveal with a 60 s re-hide, sort toggle, copy), IBM Plex Sans 1.1.0 400/600 and Plex Mono 2.5.0 400 (Latin1 woff2, OFL), Lucide 1.70.0 icons (ISC).
+  - `enrollcheck report <report.json | folder>... [--out] [--zone]`. `review` also writes the page and prints "Report page: …"; a page failure is printed and never changes the exit code.
+  - Pages go to `report-html/` beside `reports/` and `trajectories/` (git-ignored, NFR-08). This differs from the plan's "next to the report": `ReviewCommandTest.onlyReport()` expects exactly one file in `reports/`.
+  - DESIGN.md: new pattern j (static report). `npx @google/design.md lint DESIGN.md`: 0 errors, 28 warnings, the same as before the change.
+- Spec review (spec-reviewer subagent on the uncommitted diff): core unchanged, no test weakened, every untrusted string escaped, quotes and page text only behind a reveal, the page can't change `review`'s exit code. 10 findings, all fixed:
+  - A FAILED or BUDGET_EXCEEDED review with no finding showed a green "Complete" (header and documents). Now a neutral "Not checked" tag (`circle-dashed`); added to DESIGN.md pattern j. Test: `ReportHtmlTest.aStoppedReviewIsNeverComplete`, plus `StatusMappingTest.overallStatusIsTheMostSevere` for every SessionStatus.
+  - A trajectory cut inside a multi-byte UTF-8 character made `readAllLines` throw, so no page. It now decodes with replacement and skips bad lines; a line without `eventType` or `timestamp` is skipped too (it threw an NPE while rendering). Tests: `ReportCommandTest.aTrajectoryCutInsideAMultiByteCharacterStillGivesAPage`, `aLineWithoutAnEventTypeIsLeftOut`.
+  - The citation link and panel title used the finding's (LLM-written) section label; they now use the plugin passage's. Test: `ReportHtmlTest.theSectionLabelComesFromThePluginNotTheFinding`.
+  - Element ids and fragment links were built from document and action ids (collisions such as `a` and `a-h`, broken links on spaces or `#`); now from positions. Tests: `elementIdsDontCollide`, `escapesHostileIdsInPayloadsAndActions` (hostile ids in PACKET_LOADED, VERDICT, FINDING_PROPOSED, TOOL_CALL and actions).
+  - "Same bytes" is now proven across two `report` runs from files: `ReportCommandTest.twoRunsOverTheSameFilesGiveIdenticalBytes`.
+  - Side panel: role, `aria-modal`, scrim and an `inert` background now follow the width after a resize (`matchMedia` change), not only at open.
+  - Actions show when they were decided (pattern d), from the APPROVAL_DECIDED or ESCALATED event: `decidedActionsShowWhenTheyWereDecided`.
+  - The page header's technical details (which can hold the error text) close after 60 s like the audit trail's. `evidenceQuotesAreHiddenByDefault` (new in this slice) now counts 10 + 1 such blocks.
+  - `report` with two reports of the same session no longer overwrites the first page silently; it skips it and exits 2: `aSecondReportForTheSameSessionIsNotOverwritten`.
+- Evidence:
+  - `mvn -q test`, exit 0: 301 tests (core 187, plugin-stub 5, plugin-daycare-ma 30, app 79), 0 failures, 0 errors. Integration tests not run: the slice touches neither Neo4j nor the Claude API.
+  - New: `ReportHtmlTest` (20), `StatusMappingTest` (4, reads the pattern i tables and the status order from DESIGN.md), `ReportCssTokensTest` (2), `ReportCommandTest` (10), `ReviewCommandTest.aReportPageFailureDoesNotChangeTheResult`, plus page assertions added to `missingDocumentIsFoundAndTheReminderApprovedAtTheConsole` (no assertion changed).
+  - `java -jar enrollcheck-app/target/enrollcheck.jar report eval/results/daycare-ma-claude-20261203-004200/predictions/reports --out <tmp> --zone America/New_York`: exit 0, 60 pages, each trajectory found, none unsupported, 9.7 MB in total (about 160–190 KB per page).
+  - `echo approve | java -jar enrollcheck-app/target/enrollcheck.jar review samples/daycare/missing-exam --llm fake --out <tmp>`: prints "Report page: <tmp>/report-html/<id>.html"; the Actions tab shows "Approved, saved to outbox" and the draft.
+  - Headless Chrome screenshots of the issues, actions, audit trail and side panel at 1400–1500 px, and of the stacked layout at 600 px (no horizontal scroll).
+- Left / known issues:
+  - Not checked by hand yet: keyboard-only use, 200% zoom, `prefers-reduced-motion` and touch sizes in a real browser (owner). The JS (tabs, panel focus, reveal timer) has no automated test; only its markup is tested.
+  - Pattern c's "Open full regulation" link and the regulation's version or date are missing: `Passage` has no fields for them (a core change).
+  - Audit-trail filters (event type, actor, time) are left for after M4; only the sort toggle is in.
+  - The plugin badge shows `daycare-ma` until the SPI has a display name.
+  - Finding descriptions are the rule engine's machine-style text ("Document d2 certificationDate … is past its validity"). Plain-language copy (pattern h) would need a core change, so it waits.
+  - NFR-03 (seq numbers per finding) is still open, so findings don't link to their audit rows.
+  - Below 1056 px the document list stacks above the findings rather than becoming the "Documents" dropdown DESIGN.md describes for tablet.
+- Tried but didn't work: a first draft asserted `doesNotContain("tag-success")` for stopped reviews; the class name is in the embedded CSS, so the assertion now targets the status-tag element.
+- Owner, 2026-12-03: slice ticked, committed and pushed on `report-html`. The hand check in a browser (keyboard, 200% zoom, reduced motion, touch) is not recorded as done; it stays a known issue.
+- Next: PR `report-html` to main; then `/plan-slice M4` (staff-engineer review of the plan in a second session; D12 before OB-04).
 
 ### 2026-12-03 — Real Claude eval of configs 1 to 3 (daycare-ma, test split)
 - The owner approved a $5 budget. All three configs on all 25 packets were estimated at $5 to $8, so the run covered the 20-packet test split (the headline, D2). The dev split's configs 1 and 2 already have a real run (2026-12-02, run 4); its config 3 was not run.
