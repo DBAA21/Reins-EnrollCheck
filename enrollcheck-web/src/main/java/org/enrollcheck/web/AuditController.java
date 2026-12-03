@@ -161,7 +161,8 @@ public class AuditController {
     return out;
   }
 
-  private void mark(String packetId, Finding f, Annotation.Kind kind, String reason, Principal principal,
+  /** Synchronized: two people marking the same issue at once must not both get through (one mark, one event). */
+  private synchronized void mark(String packetId, Finding f, Annotation.Kind kind, String reason, Principal principal,
       EventType type) throws IOException {
     StoredPacket s = finished(packetId);
     String user = SessionController.name(principal);

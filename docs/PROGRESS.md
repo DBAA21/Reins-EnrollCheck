@@ -19,6 +19,21 @@ Milestones are defined in docs/SPEC.md section 13 (v0.2, 2026-12-02). M1–M3 we
 - Next:
 -->
 
+### 2026-12-03 — Reopened M2 and M3: spec review and fixes
+- Spec review (spec-reviewer subagent, `git diff 88ca1b4..HEAD`): 11 findings. Fixed:
+  - Approval races (escalation, backstop): new core hook `Approver.cancelled`; escalated requests stay listed and refuse decisions; a finished review clears its requests. The remaining millisecond window is in DECISIONS.
+  - A cut-off review lost its audit-log link: `sessionId` and `trajectoryPath` are kept.
+  - CSRF across localhost ports: `OriginCheck`.
+  - The progress listener is now a sealed protocol (`Progress.Event`, `Progress.Stop`) with a message adapter.
+  - Two concurrent marks could both pass; marking is now serialized.
+  - Actions gained `decidedAt` and `reason` (UI-08), read once from the audit log.
+  - An untagged document's label is null, not the raw id (UI-11).
+  - New tests: escalated and cancelled requests (`WebApproverTest`); reason and time on a rejection; 409 for marks before the review has finished; nothing in the outbox before a decision; origin check; a Needs-approval packet cut off by a restart keeps its audit-log link.
+- Left open: masking of sensitive values in API payloads (plugins don't mark sensitive fields). Extra fields and event types beyond `frontend/src/api/types.ts` (`supported`, `dismissedBy`, `dismissReason`, `rerunOf`, `decidedAt`, `reason`, `FINDING_DISMISSED`) are additive, for the frontend session to pick up. FR-27 to FR-30 live in the SPEC changes the other session has not committed yet.
+- Note: `WebApproverTest.anEscalatedRequestCanNoLongerBeApproved` changed with the behaviour: an escalated request now stays listed and answers ESCALATED (it was UNKNOWN). The guarantee that it can't be approved is unchanged.
+- Evidence: `caffeinate -i mvn -q clean test`, exit 0: 380 tests (cli 79, core 200, plugin-api 19, testkit 11, web 36, daycare 30, stub 5), 0 failures. The machine was heavily loaded (load average about 15, another session busy), so a full run took about 50 min. One earlier run failed a 30 s wall-clock wait in `ApprovalApiTest` after the Mac slept mid-run; the rerun kept awake was green.
+- Next: tag `m4-baseline`, merge reopened M2 and M3 to main, then M4.
+
 ### 2026-12-03 — M3-3 audit log, outbox, dismiss, review mark, reveal (reopened M3, sub-slice 3)
 - Done:
   - UI-10: `GET /api/packets/{id}/audit` gives every event in order, each with a plain line (`AuditLines`, staff words) and the person behind it, plus tokens, latency, model and the raw payload. `after` and `limit` page it, and `format=jsonl` downloads the raw log.

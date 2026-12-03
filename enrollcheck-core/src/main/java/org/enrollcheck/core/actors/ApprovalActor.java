@@ -205,6 +205,7 @@ public final class ApprovalActor {
       cancelTimers(k);
       p.request().trajectory().log(EventType.ERROR, Map.of(
           "step", "approval", "actionId", c.actionId(), "cause", "request cancelled: " + c.reason()));
+      approver.cancelled(p.request().packetId(), p.request().action());
     }
     return Behaviors.same();
   }

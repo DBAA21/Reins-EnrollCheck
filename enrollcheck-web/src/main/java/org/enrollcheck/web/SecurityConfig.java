@@ -2,6 +2,7 @@ package org.enrollcheck.web;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -17,7 +18,7 @@ import org.springframework.security.web.context.SecurityContextRepository;
 /**
  * UI-13: every API call needs a signed-in user, except signing in; signed-out callers get 401 with a plain message
  * (the page itself, its assets and the sign-in screen load without one). Sign-in is a JSON call that starts a
- * session (cookie {@code SameSite=Strict}, so another site's page can't make requests with it; see application.yml).
+ * session (cookie {@code SameSite=Strict}); state-changing requests from another origin are refused (OriginCheck).
  */
 @Configuration
 public class SecurityConfig {
@@ -41,8 +42,11 @@ public class SecurityConfig {
   }
 
   @Bean
-  SecurityFilterChain api(HttpSecurity http, SecurityContextRepository contexts) throws Exception {
+  SecurityFilterChain api(HttpSecurity http, SecurityContextRepository contexts,
+      @Value("${enrollcheck.web.allowed-origins:}") List<String> allowedOrigins) throws Exception {
     http
+        .addFilterBefore(new OriginCheck(allowedOrigins.stream().filter(o -> !o.isBlank()).toList()),
+            org.springframework.security.web.context.SecurityContextHolderFilter.class)
         .csrf(c -> c.disable())
         .securityContext(c -> c.securityContextRepository(contexts))
         .authorizeHttpRequests(a -> a

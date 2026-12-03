@@ -11,7 +11,9 @@ import com.typesafe.config.ConfigValueFactory;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import org.enrollcheck.api.model.Packet;
 import org.enrollcheck.core.actors.ReviewSupervisor;
@@ -97,26 +99,41 @@ public class ReviewService implements DisposableBean {
    * written (UI-04). It runs on an Akka thread, so it must not block. The listener actor stops when the review ends.
    */
   public CompletionStage<ReviewSupervisor.SubmitResult> submit(Packet packet, Consumer<TrajectoryEvent> onEvent) {
-    ActorRef<Object> listener = system.system().systemActorOf(listener(onEvent),
+    var adapter = new CompletableFuture<ActorRef<TrajectoryEvent>>();
+    ActorRef<Progress> listener = system.system().systemActorOf(progress(onEvent, adapter),
         "progress-" + UUID.randomUUID(), Props.empty());
+    ActorRef<TrajectoryEvent> events;
+    try {
+      // The adapter is made in the listener's setup; this waits on the web thread, never an actor thread.
+      events = adapter.get(10, TimeUnit.SECONDS);
+    } catch (Exception e) {
+      listener.tell(new Progress.Stop());
+      return CompletableFuture.failedFuture(e);
+    }
     return AskPattern.<ReviewSupervisor.Command, ReviewSupervisor.SubmitResult>ask(system.supervisor(),
-            replyTo -> new ReviewSupervisor.SubmitPacket(packet, ReviewConfig.FULL, replyTo,
-                listener.narrow()),
+            replyTo -> new ReviewSupervisor.SubmitPacket(packet, ReviewConfig.FULL, replyTo, events),
             reviewWait(packet), system.system().scheduler())
-        .whenComplete((r, e) -> listener.tell(STOP));
+        .whenComplete((r, e) -> listener.tell(new Progress.Stop()));
   }
 
-  private static final Object STOP = new Object();
+  /** The progress listener's protocol: an audit-log event from the session, or the end of the review. */
+  sealed interface Progress {
+    record Event(TrajectoryEvent event) implements Progress {}
 
-  private static Behavior<Object> listener(Consumer<TrajectoryEvent> onEvent) {
-    return Behaviors.receiveMessage(m -> {
-      if (m == STOP) {
-        return Behaviors.stopped();
-      }
-      if (m instanceof TrajectoryEvent e) {
-        onEvent.accept(e);
-      }
-      return Behaviors.same();
+    record Stop() implements Progress {}
+  }
+
+  private static Behavior<Progress> progress(Consumer<TrajectoryEvent> onEvent,
+      CompletableFuture<ActorRef<TrajectoryEvent>> adapter) {
+    return Behaviors.setup(ctx -> {
+      adapter.complete(ctx.messageAdapter(TrajectoryEvent.class, Progress.Event::new));
+      return Behaviors.receive(Progress.class)
+          .onMessage(Progress.Event.class, m -> {
+            onEvent.accept(m.event());
+            return Behaviors.same();
+          })
+          .onMessage(Progress.Stop.class, m -> Behaviors.stopped())
+          .build();
     });
   }
 

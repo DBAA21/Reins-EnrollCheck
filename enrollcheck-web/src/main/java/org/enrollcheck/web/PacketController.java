@@ -79,7 +79,8 @@ public class PacketController {
     var plugin = reviews.registry().find(s.pluginId())
         .orElseThrow(() -> new NotFoundException("The domain of packet " + packetId + " is no longer installed."));
     return ApiViews.packet(s, store.report(packetId), plugin, reviews.settings().approvalTiming().maxReminders(),
-        progress.phase(packetId), approvals.waitingFor(packetId), store.interim(packetId), store.annotations(packetId));
+        progress.phase(packetId), approvals.waitingFor(packetId), store.interim(packetId), store.annotations(packetId),
+        store.decisions(packetId));
   }
 
   /**

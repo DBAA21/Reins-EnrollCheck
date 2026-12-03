@@ -51,6 +51,7 @@ public class PacketService implements DisposableBean {
   private final ReviewService reviews;
   private final PacketStore store;
   private final PacketProgress progress;
+  private final WebApprover approver;
   private final WebSettings web;
   private final Clock clock;
   /** Report reading and packet.json writes happen here, never on an Akka thread (NFR-05). */
@@ -61,19 +62,22 @@ public class PacketService implements DisposableBean {
   });
 
   @Autowired
-  public PacketService(ReviewService reviews, PacketStore store, WebSettings web, PacketProgress progress) {
-    this(reviews, store, web, progress, Clock.systemDefaultZone());
+  public PacketService(ReviewService reviews, PacketStore store, WebSettings web, PacketProgress progress,
+      WebApprover approver) {
+    this(reviews, store, web, progress, approver, Clock.systemDefaultZone());
   }
 
-  /** Without live progress (tests). */
+  /** Without live progress or a web approver (tests). */
   PacketService(ReviewService reviews, PacketStore store, WebSettings web) {
-    this(reviews, store, web, new PacketProgress(), Clock.systemDefaultZone());
+    this(reviews, store, web, new PacketProgress(), new WebApprover(), Clock.systemDefaultZone());
   }
 
-  PacketService(ReviewService reviews, PacketStore store, WebSettings web, PacketProgress progress, Clock clock) {
+  PacketService(ReviewService reviews, PacketStore store, WebSettings web, PacketProgress progress,
+      WebApprover approver, Clock clock) {
     this.reviews = reviews;
     this.store = store;
     this.progress = progress;
+    this.approver = approver;
     this.web = web;
     this.clock = clock;
   }
@@ -261,12 +265,14 @@ public class PacketService implements DisposableBean {
 
   /** Records the end of a review. Runs on the io thread, never an Akka thread. */
   void finish(StoredPacket stored, ReviewSupervisor.SubmitResult result, Throwable failure) {
+    approver.forget(stored.packetId());
     try {
       progress.ended(stored.packetId(), failure == null && result instanceof ReviewSupervisor.ReviewDone done
           && done.report().status() == SessionStatus.COMPLETED);
       if (failure != null) {
         log.warn("Review of {} did not finish: {}", stored.packetId(), failure.toString());
-        store.save(stored.finished(PacketStatus.FAILED, null, null, STOPPED, Map.of()));
+        var now = store.find(stored.packetId()).orElse(stored);
+        store.save(now.finished(PacketStatus.FAILED, now.sessionId(), now.trajectoryPath(), STOPPED, Map.of()));
       } else if (result instanceof ReviewSupervisor.Rejected rejected) {
         log.warn("Review of {} was rejected: {}", stored.packetId(), rejected.reason());
         store.save(stored.finished(PacketStatus.FAILED, null, null, NOT_STARTED, Map.of()));
@@ -494,7 +500,7 @@ public class PacketService implements DisposableBean {
     io.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS);
     for (StoredPacket p : store.all()) {
       if (p.status() == PacketStatus.REVIEWING || p.status() == PacketStatus.NEEDS_APPROVAL && store.report(p.packetId()).isEmpty()) {
-        store.save(p.finished(PacketStatus.FAILED, null, null, SERVER_STOPPED, Map.of()));
+        store.save(p.finished(PacketStatus.FAILED, p.sessionId(), p.trajectoryPath(), SERVER_STOPPED, Map.of()));
         progress.ended(p.packetId(), false);
       }
     }

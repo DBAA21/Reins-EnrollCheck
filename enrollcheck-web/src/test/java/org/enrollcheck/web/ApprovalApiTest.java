@@ -102,6 +102,12 @@ class ApprovalApiTest {
   void aRejectionIsRecordedWithItsUserAndReasonAndNothingRuns() throws Exception {
     var dana = signIn("dana", "dana-demo");
     String id = waitingRequest(dana);
+    // Marks wait until the review has finished (its audit log is still being written).
+    JsonNode early = json(mvc.perform(post("/api/packets/{id}/reveals", id).session(dana).contentType("application/json")
+        .content("{\"field\":\"dob\",\"label\":\"Date of birth\"}")).andExpect(status().isConflict()));
+    assertThat(early.get("message").asText()).isEqualTo("Wait until the review has finished.");
+    // Nothing reaches the outbox before a decision.
+    assertThat(json(mvc.perform(get("/api/outbox").session(dana))).findValuesAsText("packetId")).doesNotContain(id);
     JsonNode queue = json(mvc.perform(get("/api/approvals").session(dana)).andExpect(status().isOk()));
     assertThat(queue.get(0).get("actionId").asText()).isEqualTo(id + "~a1");
     assertThat(queue.get(0).get("status").asText()).isEqualTo("PENDING_APPROVAL");
@@ -112,6 +118,8 @@ class ApprovalApiTest {
     JsonNode a = p.get("actions").get(0);
     assertThat(a.get("status").asText()).isEqualTo("REJECTED");
     assertThat(a.get("decidedBy").asText()).isEqualTo("dana");
+    assertThat(a.get("reason").asText()).isEqualTo("We already have it on paper");
+    assertThat(Instant.parse(a.get("decidedAt").asText())).isBeforeOrEqualTo(Instant.now());
     assertThat(a.has("outboxFile")).isFalse();
 
     // A second decision on the same request is refused.
@@ -144,5 +152,16 @@ class ApprovalApiTest {
     assertThat(e.get("message").asText()).isEqualTo("An edited draft can only be approved, not rejected.");
     e = json(decide(dana, "p-x~a1", "{\"decision\":\"APPROVE\"}").andExpect(status().isNotFound()));
     assertThat(e.get("message").asText()).isEqualTo("This document request is not waiting for a decision.");
+  }
+
+  /** NFR-13: a state-changing request from another origin (even another port on localhost) is refused. */
+  @Test
+  void requestsFromAnotherOriginAreRefused() throws Exception {
+    var dana = signIn("dana", "dana-demo");
+    JsonNode e = json(mvc.perform(post("/api/logout").session(dana).header("Origin", "http://localhost:9999"))
+        .andExpect(status().isForbidden()));
+    assertThat(e.get("message").asText()).isEqualTo("This request came from another site and was refused.");
+    mvc.perform(get("/api/me").session(dana).header("Origin", "http://localhost:9999")).andExpect(status().isOk());
+    mvc.perform(post("/api/logout").session(dana).header("Origin", "http://localhost")).andExpect(status().isNoContent());
   }
 }

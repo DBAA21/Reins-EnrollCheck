@@ -74,14 +74,24 @@ public class WebApprover implements Approver {
     waiting.computeIfPresent(key(packetId, action.actionId()), (k, w) -> w.withReminders(n));
   }
 
+  /**
+   * The ApprovalActor has recorded ESCALATED. The request stays listed as escalated (UI-09) until its review ends,
+   * and no decision can be given for it any more.
+   */
   @Override
-  public void escalated(String packetId, Action action) {
-    String key = key(packetId, action.actionId());
-    Waiting w = waiting.computeIfPresent(key, (k, old) -> old.asEscalated());
-    if (w != null) {
-      // The ApprovalActor has already recorded ESCALATED; nothing will read this answer. Leave the queue.
-      waiting.remove(key);
-    }
+  public synchronized void escalated(String packetId, Action action) {
+    waiting.computeIfPresent(key(packetId, action.actionId()), (k, old) -> old.asEscalated());
+  }
+
+  /** Withdrawn without a decision (the session's backstop): it leaves the queue; an answer would be ignored. */
+  @Override
+  public synchronized void cancelled(String packetId, Action action) {
+    waiting.remove(key(packetId, action.actionId()));
+  }
+
+  /** The packet's review has ended: none of its requests waits any more (its report now holds them). */
+  public void forget(String packetId) {
+    waiting.values().removeIf(w -> w.packetId().equals(packetId));
   }
 
   /** Everything still waiting, oldest first. */
@@ -97,7 +107,7 @@ public class WebApprover implements Approver {
    * A signed-in person's decision. Returns empty when it was applied, or why not: the request is unknown, was
    * already decided, or escalated (and a timeout never turns into an approval).
    */
-  public Optional<Refusal> answer(String key, Decision decision) {
+  public synchronized Optional<Refusal> answer(String key, Decision decision) {
     Waiting w = waiting.get(key);
     if (w == null) {
       return Optional.of(Refusal.UNKNOWN);
@@ -105,6 +115,8 @@ public class WebApprover implements Approver {
     if (w.escalated()) {
       return Optional.of(Refusal.ESCALATED);
     }
+    // A decision that crosses an escalation already queued in the ApprovalActor is ignored there and logged as
+    // such; the audit log, not this reply, is the record (a window of milliseconds; see DECISIONS).
     return w.answer().complete(decision) ? Optional.empty() : Optional.of(Refusal.ALREADY_DECIDED);
   }
 }

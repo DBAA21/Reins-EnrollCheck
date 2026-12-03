@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import org.enrollcheck.api.ApplicantField;
@@ -120,7 +121,8 @@ public final class ApiViews {
   public record ActionView(String actionId, String packetId, String pluginId, String applicantName,
       String actionType, String recipientRole, String recipientName, String recipientEmail, String subject,
       String body, List<String> findingIds, String status, Instant createdAt, int approvalReminders,
-      int maxApprovalReminders, Instant escalatesAt, String decidedBy, String outboxFile) {}
+      int maxApprovalReminders, Instant escalatesAt, String decidedBy, Instant decidedAt, String reason,
+      String outboxFile) {}
 
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record PacketView(String packetId, String pluginId, String applicantName, PacketStatus status,
@@ -142,6 +144,12 @@ public final class ApiViews {
   public static PacketView packet(StoredPacket s, Optional<ReviewReport> report, EnrollCheckPlugin p,
       int maxReminders, Optional<String> livePhase, List<ActionView> waiting, List<Finding> interim,
       List<Annotation> marks) {
+    return packet(s, report, p, maxReminders, livePhase, waiting, interim, marks, Map.of());
+  }
+
+  public static PacketView packet(StoredPacket s, Optional<ReviewReport> report, EnrollCheckPlugin p,
+      int maxReminders, Optional<String> livePhase, List<ActionView> waiting, List<Finding> interim,
+      List<Annotation> marks, Map<String, PacketStore.Decided> decisions) {
     List<Finding> findings = report.map(ReviewReport::findings).orElse(interim);
     List<Finding> counted = notDismissed(findings, marks);
     PacketSummary sum = summary(s, counted, Optional.of(p));
@@ -154,15 +162,15 @@ public final class ApiViews {
       }
     }
     List<PacketDocument> docs = s.documents().stream().map(d -> new PacketDocument(d.documentId(), d.typeId(),
-        set.documentType(d.typeId()).map(t -> t.label()).orElse(d.typeId()), d.fileName(), d.pages())).toList();
+        set.documentType(d.typeId()).map(t -> t.label()).orElse(null), d.fileName(), d.pages())).toList();
     List<FindingView> findingViews = findings.stream().map(f -> finding(f, p, marks)).toList();
     List<RequirementResult> reqs = set.requirements().stream().map(r -> requirement(r, s, counted)).toList();
     String email = set.applicantFields().stream().filter(f -> f.type() == ApplicantField.Type.EMAIL).findFirst()
         .map(f -> s.applicant().getOrDefault(f.id(), "")).orElse("");
     Instant created = report.map(ReviewReport::finishedAt).orElse(s.createdAt());
     List<ActionView> actions = report.isPresent()
-        ? report.get().actions().stream().map(a -> action(a, s, sum.applicantName(), email, created, maxReminders))
-            .toList()
+        ? report.get().actions().stream().map(a -> action(a, s, sum.applicantName(), email, created, 0, maxReminders,
+            null, decisions.get(a.actionId()))).toList()
         : waiting;
     return new PacketView(sum.packetId(), sum.pluginId(), sum.applicantName(), sum.status(), sum.needsApplicant(),
         sum.needsStaff(), sum.createdAt(), s.sessionId(), s.asOfDate().toString(), applicant, docs, reqs,
@@ -270,9 +278,16 @@ public final class ApiViews {
    */
   static ActionView action(Action a, StoredPacket s, String applicantName, String email, Instant created,
       int reminders, int maxReminders, Instant escalatesAt) {
+    return action(a, s, applicantName, email, created, reminders, maxReminders, escalatesAt, null);
+  }
+
+  /** {@code decided}: when and why the action was decided (UI-08), from the audit log; null while it waits. */
+  static ActionView action(Action a, StoredPacket s, String applicantName, String email, Instant created,
+      int reminders, int maxReminders, Instant escalatesAt, PacketStore.Decided decided) {
     return new ActionView(WebApprover.key(s.packetId(), a.actionId()), s.packetId(), s.pluginId(), applicantName,
         a.actionType(), a.recipientRole(), "", email, "", a.draft(), a.findingIds(), a.status().name(), created,
-        reminders, maxReminders, escalatesAt, a.decidedBy(), a.outboxFile());
+        reminders, maxReminders, escalatesAt, a.decidedBy(), decided == null ? null : decided.at(),
+        decided == null ? null : decided.reason(), a.outboxFile());
   }
 
   /** The applicant form's first email field: where a document request would go. */

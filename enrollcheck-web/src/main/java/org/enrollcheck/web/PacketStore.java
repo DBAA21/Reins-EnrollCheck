@@ -8,6 +8,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import org.enrollcheck.core.model.ReviewReport;
@@ -121,6 +122,41 @@ public class PacketStore {
 
   public List<org.enrollcheck.core.model.Finding> interim(String packetId) {
     return interim.getOrDefault(packetId, List.of());
+  }
+
+  /** When and why each action of a finished review was decided, from its audit log (read once, then kept). */
+  public record Decided(Instant at, String reason) {}
+
+  private final Map<String, Map<String, Decided>> decisions = new ConcurrentHashMap<>();
+
+  public Map<String, Decided> decisions(String packetId) {
+    var s = find(packetId);
+    if (report(packetId).isEmpty() || s.isEmpty() || s.get().trajectoryPath() == null) {
+      return Map.of();
+    }
+    return decisions.computeIfAbsent(packetId, k -> readDecisions(Path.of(s.get().trajectoryPath())));
+  }
+
+  private static Map<String, Decided> readDecisions(Path trajectory) {
+    Map<String, Decided> out = new java.util.LinkedHashMap<>();
+    try (var lines = Files.lines(trajectory)) {
+      lines.forEach(line -> {
+        try {
+          var e = Json.mapper().readTree(line);
+          String type = e.path("eventType").asText();
+          if (type.equals("APPROVAL_DECIDED") || type.equals("ESCALATED")) {
+            var p = e.path("payload");
+            out.put(p.path("actionId").asText(), new Decided(Instant.parse(e.path("timestamp").asText()),
+                p.hasNonNull("reason") ? p.path("reason").asText() : null));
+          }
+        } catch (IOException | RuntimeException ignored) {
+          // a cut-off line
+        }
+      });
+    } catch (IOException | UncheckedIOException e) {
+      log.warn("Can't read the decisions in {}: {}", trajectory, e.toString());
+    }
+    return out;
   }
 
   public List<Annotation> annotations(String packetId) {

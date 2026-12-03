@@ -30,14 +30,27 @@ class WebApproverTest {
     assertThat(approver.answer("p-1~a1", Decision.approved("dana"))).contains(WebApprover.Refusal.UNKNOWN);
   }
 
+  /** UI-09: an escalated request stays listed as escalated until its review ends, and can't be approved. */
   @Test
   void anEscalatedRequestCanNoLongerBeApproved() {
     var approver = new WebApprover();
     var answer = approver.decide("p-2", action()).toCompletableFuture();
     approver.escalated("p-2", action());
-    assertThat(approver.waiting()).isEmpty();
-    assertThat(approver.answer("p-2~a1", Decision.approved("dana"))).contains(WebApprover.Refusal.UNKNOWN);
+    assertThat(approver.waiting()).singleElement().satisfies(w -> assertThat(w.escalated()).isTrue());
+    assertThat(approver.answer("p-2~a1", Decision.approved("dana"))).contains(WebApprover.Refusal.ESCALATED);
     assertThat(answer).isNotDone();
+    approver.forget("p-2");
+    assertThat(approver.waiting()).isEmpty();
+  }
+
+  /** The session's backstop withdrew the request: it leaves the queue and can't be answered. */
+  @Test
+  void aCancelledRequestLeavesTheQueue() {
+    var approver = new WebApprover();
+    approver.decide("p-3", action());
+    approver.cancelled("p-3", action());
+    assertThat(approver.waiting()).isEmpty();
+    assertThat(approver.answer("p-3~a1", Decision.approved("dana"))).contains(WebApprover.Refusal.UNKNOWN);
   }
 
   @Test

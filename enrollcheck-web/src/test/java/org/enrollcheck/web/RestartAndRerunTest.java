@@ -78,8 +78,19 @@ class RestartAndRerunTest {
     var cut = new PacketService(hanging, store2, web()).create("library-card", APPLICANT, types, form());
     assertThat(store2.find(cut.packetId()).orElseThrow().status()).isEqualTo(PacketStatus.REVIEWING);
 
+    // A packet that was waiting for a decision when the server stopped.
+    var waiting = store2.find(cut.packetId()).orElseThrow().waitingForApproval("s-gone", "/nowhere.jsonl", Map.of())
+        .withStatus(PacketStatus.NEEDS_APPROVAL);
+    var waitingCopy = new StoredPacket("p-waiting", waiting.pluginId(), waiting.applicant(), waiting.asOfDate(),
+        waiting.documents(), waiting.createdAt(), PacketStatus.NEEDS_APPROVAL, "s-gone", "/nowhere.jsonl", null,
+        waiting.reviewStartedAt(), Map.of(), null);
+    store2.save(waitingCopy);
+
     // The server starts again.
     var restarted = new PacketStore(web());
+    var wasWaiting = restarted.find("p-waiting").orElseThrow();
+    assertThat(wasWaiting.status()).isEqualTo(PacketStatus.FAILED);
+    assertThat(wasWaiting.sessionId()).as("the audit log stays linked").isEqualTo("s-gone");
     assertThat(restarted.all()).extracting(StoredPacket::packetId).contains(done.packetId(), cut.packetId());
     assertThat(restarted.find(done.packetId()).orElseThrow().status()).isEqualTo(PacketStatus.DONE);
     assertThat(restarted.report(done.packetId())).hasValueSatisfying(r -> assertThat(r.findings()).hasSize(1));
