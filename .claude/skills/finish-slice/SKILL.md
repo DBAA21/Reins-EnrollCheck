@@ -1,6 +1,6 @@
 ---
 name: finish-slice
-description: Close out a milestone slice (M1–M4): test evidence, acceptance-criteria check, spec review, progress log and a proposed commit. Runs only when I type /finish-slice <milestone>.
+description: Close out a milestone slice (M1–M5): test evidence, acceptance-criteria check, spec review, progress log and a proposed commit. Runs only when I type /finish-slice <milestone>.
 disable-model-invocation: true
 argument-hint: <milestone, e.g. M1>
 ---

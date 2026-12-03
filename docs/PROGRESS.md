@@ -1,12 +1,13 @@
 # Progress
 
 ## Milestones
-Milestones are defined in docs/SPEC.md section 11.
-- [x] M1 Core skeleton: SPI, protocols, every actor, stub Judge, console approver, stub plugin
-- [x] M2 daycare-ma: requirements, rules, corpus, Neo4j, real Reviewer, labeled packets
-- [x] M3 Judge and approval: code pre-check, Judge with revision loop, approval timers, outbox
-- [x] (after M3) report.html slice (D6)
-- [ ] M4 onboarding-ma with no core changes; three-way eval on both plugins; demo
+Milestones are defined in docs/SPEC.md section 13 (v0.2, 2026-12-02). M1–M3 were reopened under v0.2. Their backend parts were done under v0.1, and the tags `m1-done`, `m2-done` and `m3-done` stay as history.
+- [ ] M1 Skeleton end to end: BOM, plugin-api, testkit, web/cli split, REST API, bare web page, Tailwind tokens (v0.1 backend part done: tag m1-done)
+- [ ] M2 daycare-ma: applicant fields, rules as Reviewer tools, New packet and Packet review screens, configs 1–2 (v0.1 backend part done: tag m2-done)
+- [ ] M3 Judge, approvals and audit: named-user approvals, persistence and rerun, sign-in, Approvals, Audit log and Outbox screens, all three configs; tag m4-baseline (v0.1 backend part done: tag m3-done)
+- [x] (after v0.1 M3) report.html slice (D6), kept as a developer artifact
+- [ ] M4 onboarding-ma with no core or UI change; three-way eval on both plugins
+- [ ] M5 Polish and usability: document viewer, staff guide, usability check, browser demo
 
 ## Log
 <!-- Newest first. One entry per slice:
@@ -17,6 +18,24 @@ Milestones are defined in docs/SPEC.md section 11.
 - Tried but didn't work:
 - Next:
 -->
+
+### 2026-12-02 — Spec v0.2 adopted (docs only)
+- Done (branch `spec-v0.2`, from `report-html` while PR #7 is open):
+  - docs/SPEC.md replaced with v0.2. Amendments: NFR-07 keeps the pinned model and effort wording; the spec stays at docs/SPEC.md; M4's portability check compares against `m4-baseline`.
+  - docs/DECISIONS.md: D6, D7 and D13–D15 settled. A new "SPEC v0.2 adoption" table covers FR-11, the milestones, the restructure timing, the portability baseline, NFR-07 and the spec location. Superseded rows are marked.
+  - WORKFLOW.md, CLAUDE.md, the spec-reviewer agent and the plan-slice and finish-slice skills now use M1–M5 and the v0.2 section numbers. CLAUDE.md gains the plugin-extraction block.
+- Owner answers: FR-11 follows v0.2 (rules become Reviewer tools); M1–M3 are reopened; the module restructure comes before M4 and the baseline moves to `m4-baseline`; D13 (a) Spring Boot with React; D15 (b) local accounts.
+- Gap list and slice order (each slice gets its own `/plan-slice`):
+  - M1 reopened:
+    - (a) Module restructure. Add enrollcheck-bom. Move `core.spi` and its model types into enrollcheck-plugin-api. Create enrollcheck-plugin-testkit (fake LLM, loader, run-one-packet harness). Split enrollcheck-app into enrollcheck-cli and enrollcheck-web. Plugin poms take versions from the BOM. An ArchUnit test enforces PX-01.
+    - (b) SPI additions: displayName, applicantFields and document type labels; Packet status; the Finding plain-language summary (FR-10).
+    - (c) Web thin slice. Spring Boot hosts the ActorSystem and the singleton. Add GET /api/plugins and POST/GET /api/packets. Frontend in Vite, React and TS, with Tailwind built from DESIGN.md tokens and built by Maven. Extend the deny-list check to the frontend. Add Node to CI.
+  - M2 reopened: FR-11 rules as Reviewer tools; daycare applicantFields; New packet and Packet review screens (UI-01..06, SSE progress); re-run configs 1–2 for real (needs a budget approval).
+  - M3 reopened: ApprovalDecision with its user (FR-16); persistence, restart and rerun (FR-25, FR-26); local accounts (UI-13); Approvals, Audit log and Outbox screens (UI-08..10, reusing `AuditRows` and `StatusMapping`); re-run config 3; tag `m4-baseline`.
+  - M4: settle D12, then build onboarding-ma. M5: polish, staff guide, usability check, demo.
+- Risk: a lot of scope is reopened, the deadline is 2026-12-15 (D1), and three real eval re-runs cost money. The v0.2 cut order applies. Milestone dates are still to be set.
+- Evidence: docs-only diff (see the commit). The stale-reference grep is clean outside the history entries.
+- Next: merge PR #7 and this branch; set the milestone dates; `/plan-slice M1` for the restructure (staff-engineer review in a second session, because it moves the plugin boundary).
 
 ### 2026-12-03 — report.html slice (D6): finish-slice, ticked
 - Plan approved by the owner, with Q1–Q5 as recommended: plugin badge shows the plugin ID (no SPI change); IBM Plex woff2 vendored and embedded; DESIGN.md pattern j for masking in a static page; a new `report` command plus a page from every `review`; the done criteria below.
