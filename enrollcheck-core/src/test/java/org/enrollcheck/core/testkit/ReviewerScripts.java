@@ -31,7 +31,7 @@ public final class ReviewerScripts {
   public static LlmResponse submitOneInconsistency(String documentId, String quote) {
     return FakeLlmClient.tools(toolUse("submit_findings", """
         {"summary":"one issue","findings":[{"type":"INCONSISTENT","requirementId":"FP-03",
-          "description":"The holder name differs between the form and the signature",
+          "summary":"The documents disagree.","description":"The holder name differs between the form and the signature",
           "evidence":[{"documentId":"%s","page":1,"quote":"%s"}],
           "citations":["permit-rules#section-3-requests"]}]}""".formatted(documentId, quote)));
   }

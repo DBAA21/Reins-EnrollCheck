@@ -32,6 +32,8 @@ final class ReviewerPrompts {
       matters for one of the requirements.
       Every finding needs the requirementId it affects, at least one verbatim evidence quote with its page number, and \
       at least one citation chunkId taken from the passages below or from search_regulations.
+      Give every finding a summary: one plain sentence a staff member understands, with no ids, codes or \
+      regulation numbers. Put the technical detail in description.
       When you are done, call submit_findings exactly once. Submit an empty list if you found nothing.""";
 
   /** Added to PROPOSE_SYSTEM when the graph tools are available (configs 2 and 3). */
@@ -42,6 +44,8 @@ final class ReviewerPrompts {
   static final String BASELINE_SYSTEM = """
       You review one submitted packet against a list of requirements. Read every document and report each       requirement the packet does not meet: a required document that is missing (MISSING), a document past its       validity period (EXPIRED), a record dated after its deadline (LATE), a missing signature (UNSIGNED), or       information that disagrees across documents (INCONSISTENT). Use the packet's as-of date for all date logic.
       Every finding needs the requirementId it affects and at least one citation chunkId from that requirement's       citations below. Every finding except MISSING needs at least one verbatim evidence quote with its page number.
+      Give every finding a summary: one plain sentence a staff member understands, with no ids, codes or \
+      regulation numbers. Put the technical detail in description.
       Call submit_findings exactly once. Submit an empty list if the packet meets every requirement.""";
 
   /** FR-14: a second check rejected some of your findings; correct or withdraw each one. */

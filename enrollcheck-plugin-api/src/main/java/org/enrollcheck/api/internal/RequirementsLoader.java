@@ -10,8 +10,10 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import org.enrollcheck.api.ApplicantField;
 import org.enrollcheck.api.AppliesWhen;
 import org.enrollcheck.api.CheckSpec;
 import org.enrollcheck.api.DocumentTypeDef;
@@ -41,6 +43,11 @@ public final class RequirementsLoader {
       throw new RequirementsException(List.of(fileName + ": top level must be a mapping"));
     }
     String pluginId = text(root, "plugin", "plugin", fileName, problems);
+    String displayName = pluginId;
+    if (root.has("displayName")) {
+      displayName = text(root, "displayName", "displayName", fileName, problems);
+    }
+    List<ApplicantField> applicantFields = applicantFields(root.get("applicantFields"), fileName, problems);
 
     List<DocumentTypeDef> types = new ArrayList<>();
     Set<String> typeIds = new HashSet<>();
@@ -85,7 +92,59 @@ public final class RequirementsLoader {
     if (!problems.isEmpty()) {
       throw new RequirementsException(problems);
     }
-    return new RequirementSet(pluginId, types, requirements);
+    return new RequirementSet(pluginId, displayName, applicantFields, types, requirements);
+  }
+
+  /** Optional; each field has an id, a label, a type, and options exactly when it is a choice. */
+  private static List<ApplicantField> applicantFields(JsonNode n, String file, List<String> problems) {
+    List<ApplicantField> out = new ArrayList<>();
+    if (n == null) {
+      return out;
+    }
+    if (!n.isArray()) {
+      problems.add(file + ": applicantFields: must be a list");
+      return out;
+    }
+    Set<String> ids = new HashSet<>();
+    for (int i = 0; i < n.size(); i++) {
+      String p = "applicantFields[" + i + "]";
+      JsonNode f = n.get(i);
+      String id = text(f, "id", p + ".id", file, problems);
+      String label = text(f, "label", p + ".label", file, problems);
+      String typeName = text(f, "type", p + ".type", file, problems);
+      ApplicantField.Type type = null;
+      if (typeName != null) {
+        try {
+          type = ApplicantField.Type.valueOf(typeName.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+          problems.add(file + ": " + p + ".type: must be one of text, date, choice, email");
+        }
+      }
+      boolean required = false;
+      JsonNode req = f == null ? null : f.get("required");
+      if (req != null && !req.isBoolean()) {
+        problems.add(file + ": " + p + ".required: must be true or false");
+      } else if (req != null) {
+        required = req.asBoolean();
+      }
+      List<String> options = f != null && f.has("options")
+          ? stringList(f.get("options"), p + ".options", file, problems, false) : List.of();
+      boolean optionsGiven = f != null && f.has("options") && f.get("options").isArray() && f.get("options").size() > 0;
+      if (optionsGiven && options.size() < f.get("options").size()) {
+        type = null; // the invalid entries are already reported
+      } else if (type != null && (type == ApplicantField.Type.CHOICE) == options.isEmpty()) {
+        problems.add(file + ": " + p + ".options: " + (options.isEmpty()
+            ? "a choice needs a non-empty list of options" : "only a choice has options"));
+        type = null;
+      }
+      if (id != null && !ids.add(id)) {
+        problems.add(file + ": " + p + ".id: duplicate applicant field '" + id + "'");
+      }
+      if (id != null && label != null && type != null) {
+        out.add(new ApplicantField(id, label, type, required, options));
+      }
+    }
+    return out;
   }
 
   private static Requirement requirement(
@@ -289,7 +348,8 @@ public final class RequirementsLoader {
     }
     for (int i = 0; i < n.size(); i++) {
       if (!n.get(i).isTextual()) {
-        problems.add(file + ": " + p + "[" + i + "]: must be a string");
+        problems.add(file + ": " + p + "[" + i + "]: must be a string"
+            + (n.get(i).isBoolean() ? " (YAML reads yes, no, on, off, true and false as booleans: quote them)" : ""));
       } else {
         out.add(n.get(i).asText());
       }

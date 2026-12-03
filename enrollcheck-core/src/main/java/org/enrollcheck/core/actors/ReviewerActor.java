@@ -564,7 +564,8 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
         citations.add(new Citation("llm:" + reqId, p.chunkId(), p.section()));
       }
       out.add(new Finding("llm#" + (out.size() + 1), reqId, null, type,
-          Origin.LLM, f.get("description").asText(), evidence, citations, FindingStatus.PROPOSED, null));
+          Origin.LLM, f.get("summary").asText(), f.get("description").asText(), evidence, citations,
+          FindingStatus.PROPOSED, null));
     }
     return out;
   }
@@ -590,7 +591,8 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
         citations.add(new Citation("llm:" + original.requirementId(), p.chunkId(), p.section()));
       }
       out.add(new Finding(original.findingId(), original.requirementId(), null, FindingType.valueOf(f.get("type").asText()),
-          Origin.LLM, f.get("description").asText(), evidence, citations, FindingStatus.PROPOSED, null));
+          Origin.LLM, f.get("summary").asText(), f.get("description").asText(), evidence, citations,
+          FindingStatus.PROPOSED, null));
     }
     return out;
   }

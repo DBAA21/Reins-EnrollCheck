@@ -1,6 +1,14 @@
 # daycare-ma: Massachusetts EEC childcare enrollment records (SPEC section 5).
 # Every value comes from 606 CMR 7.00 (corpus/eec-606-cmr-7.md); see docs/DECISIONS.md D11.
 plugin: daycare-ma
+displayName: Childcare enrollment (Massachusetts)
+# The upload form (SPEC section 6). The web app writes the answers into manifest.json's applicant attributes.
+applicantFields:
+  - { id: childName, label: Child's name, type: text, required: true }
+  - { id: childDateOfBirth, label: Child's date of birth, type: date, required: true }
+  - { id: enrollmentStartDate, label: First day of enrollment, type: date, required: true }
+  - { id: parentName, label: Parent or guardian name, type: text, required: true }
+  - { id: parentEmail, label: Parent or guardian email, type: email, required: true }
 documentTypes:
   - id: immunization-record
     label: Immunization record

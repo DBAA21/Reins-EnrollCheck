@@ -79,9 +79,12 @@ public final class RuleEngine {
     List<Citation> citations = citations(ruleId, req, plugin.corpus());
     List<Finding> findings = new ArrayList<>();
     int n = 1;
+    String label = plugin.requirements().documentType(req.documentType())
+        .map(t -> t.label()).orElse(req.documentType());
     for (CandidateFinding c : candidates) {
+      String summary = c.summary() != null ? c.summary() : FindingSummaries.of(c.type(), label);
       findings.add(new Finding(
-          ruleId + "#" + n++, req.id(), ruleId, c.type(), Origin.RULE, c.description(),
+          ruleId + "#" + n++, req.id(), ruleId, c.type(), Origin.RULE, summary, c.description(),
           c.evidence(), citations, FindingStatus.PROPOSED, null));
     }
     return new RuleResult(ruleId, req.id(), RuleOutcome.FAIL, findings, notes);

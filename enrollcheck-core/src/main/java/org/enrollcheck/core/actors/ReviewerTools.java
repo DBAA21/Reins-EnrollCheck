@@ -127,7 +127,10 @@ final class ReviewerTools {
         s);
   }
 
-  /** One finding: type, requirementId, description, evidence quotes and citation chunkIds. */
+  /**
+   * One finding: type, requirementId, a plain-language summary for staff (FR-10), the technical
+   * description, evidence quotes and citation chunkIds.
+   */
   private static ObjectNode findingSchema(EnrollCheckPlugin plugin, Collection<String> documentIds,
       Collection<String> requirementIds, List<FindingType> types) {
     ObjectNode evidence = object();
@@ -142,7 +145,11 @@ final class ReviewerTools {
     fp.set("type", enumOf(types.stream().map(Enum::name).toList()));
     fp.set("requirementId", enumOf(plugin.requirements().requirements().stream().map(Requirement::id)
         .filter(requirementIds::contains).toList()));
-    fp.putObject("description").put("type", "string").put("minLength", 1);
+    fp.putObject("summary").put("type", "string").put("minLength", 1).put("pattern", "\\S")
+        .put("description", "One plain sentence for staff: what is wrong and with which document. No ids, codes"
+            + " or regulation numbers.");
+    fp.putObject("description").put("type", "string").put("minLength", 1)
+        .put("description", "The technical detail: fields, values and dates that show the issue.");
     ObjectNode ev = fp.putObject("evidence");
     ev.put("type", "array").put("minItems", types.contains(FindingType.MISSING) ? 0 : 1);
     ev.set("items", evidence);
@@ -151,7 +158,7 @@ final class ReviewerTools {
     ObjectNode chunkId = Json.mapper().createObjectNode();
     chunkId.put("type", "string").put("minLength", 1);
     cit.set("items", chunkId);
-    required(finding, "type", "requirementId", "description", "evidence", "citations");
+    required(finding, "type", "requirementId", "summary", "description", "evidence", "citations");
     return finding;
   }
 
@@ -163,7 +170,7 @@ final class ReviewerTools {
       Collection<String> requirementIds, Collection<String> rejectedIds) {
     ObjectNode finding = findingSchema(plugin, documentIds, requirementIds, LLM_TYPES);
     ((ObjectNode) finding.get("properties")).remove("requirementId");
-    required(finding, "type", "description", "evidence", "citations");
+    required(finding, "type", "summary", "description", "evidence", "citations");
 
     ObjectNode entry = object();
     ObjectNode p = entry.putObject("properties");

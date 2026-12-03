@@ -1,5 +1,10 @@
 # Stub plugin: a made-up public library card application. Synthetic; not a real policy.
 plugin: library-card
+displayName: Library card application (example)
+applicantFields:
+  - { id: applicantName, label: Applicant name, type: text, required: true }
+  - { id: residency, label: Residency, type: choice, options: [ "local", "nonlocal" ], required: true }
+  - { id: email, label: Applicant email, type: email, required: true }
 documentTypes:
   - id: application_form
     label: Library card application

@@ -79,7 +79,7 @@ class SessionEdgeCasesTest {
         .document("d1", "request_form", "Holder: Alex Sample").document("d2", "id_proof", "Name: Alex Sample")
         .build();
     String fp02 = """
-        {"summary":"s","findings":[{"type":"INCONSISTENT","requirementId":"FP-02","description":"d",
+        {"summary":"s","findings":[{"type":"INCONSISTENT","requirementId":"FP-02","summary":"The documents disagree.","description":"d",
           "evidence":[{"documentId":"d1","page":1,"quote":"Holder: Alex Sample"}],
           "citations":["permit-rules#section-2-visitors"]}]}""";
     var llm = new FakeLlmClient()

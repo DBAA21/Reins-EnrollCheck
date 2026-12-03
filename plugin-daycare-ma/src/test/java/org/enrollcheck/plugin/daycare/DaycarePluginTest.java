@@ -6,6 +6,7 @@ import static org.assertj.core.groups.Tuple.tuple;
 import java.nio.file.Path;
 import java.util.Map;
 import org.enrollcheck.api.model.FindingType;
+import org.enrollcheck.api.ApplicantField;
 import org.enrollcheck.api.ExtractedDocument;
 import org.enrollcheck.api.PacketFacts;
 import org.enrollcheck.testkit.PluginTestKit;
@@ -25,6 +26,14 @@ class DaycarePluginTest {
         .containsExactly("DC-01", "DC-02", "DC-03", "DC-04", "DC-05");
     assertThat(plugin.rules()).extracting(r -> r.ruleId())
         .containsExactly("DC-01:immunization-content", "DC-03:contact-count");
+    assertThat(plugin.requirements().displayName()).isEqualTo("Childcare enrollment (Massachusetts)");
+    assertThat(plugin.requirements().applicantFields()).extracting(f -> f.id(), f -> f.type(), f -> f.required())
+        .containsExactly(
+            tuple("childName", ApplicantField.Type.TEXT, true),
+            tuple("childDateOfBirth", ApplicantField.Type.DATE, true),
+            tuple("enrollmentStartDate", ApplicantField.Type.DATE, true),
+            tuple("parentName", ApplicantField.Type.TEXT, true),
+            tuple("parentEmail", ApplicantField.Type.EMAIL, true));
     assertThat(plugin.actionsRequiringApproval()).singleElement()
         .satisfies(a -> assertThat(a.draftTemplate()).contains("{{findings}}").contains("{{packetId}}"));
   }

@@ -39,7 +39,7 @@ class SessionConfigPhasesTest {
 
   static final String BASELINE_MISSING = """
       {"summary":"proof of identity missing","findings":[{"type":"MISSING","requirementId":"FP-01",
-        "description":"No proof of identity in the packet","evidence":[],
+        "summary":"The documents disagree.","description":"No proof of identity in the packet","evidence":[],
         "citations":["permit-rules#section-1-identity"]}]}""";
 
   private ReviewHarness harness(FakeLlmClient llm) {

@@ -4,13 +4,24 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
-/** A plugin's document types and requirements, as declared in requirements.yaml. */
-public record RequirementSet(String pluginId, List<DocumentTypeDef> documentTypes, List<Requirement> requirements) {
+/**
+ * A plugin's display name, applicant form, document types and requirements, as declared in
+ * requirements.yaml. {@code displayName} is what staff see for the domain; it defaults to the plugin id.
+ */
+public record RequirementSet(String pluginId, String displayName, List<ApplicantField> applicantFields,
+    List<DocumentTypeDef> documentTypes, List<Requirement> requirements) {
 
   public RequirementSet {
     Objects.requireNonNull(pluginId, "pluginId");
+    Objects.requireNonNull(displayName, "displayName");
+    applicantFields = List.copyOf(applicantFields);
     documentTypes = List.copyOf(documentTypes);
     requirements = List.copyOf(requirements);
+  }
+
+  /** Without a display name or applicant form (api 1.0 shape): the display name is the plugin id. */
+  public RequirementSet(String pluginId, List<DocumentTypeDef> documentTypes, List<Requirement> requirements) {
+    this(pluginId, pluginId, List.of(), documentTypes, requirements);
   }
 
   /**

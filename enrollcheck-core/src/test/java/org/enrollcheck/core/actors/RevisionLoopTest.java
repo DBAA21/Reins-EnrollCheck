@@ -72,7 +72,7 @@ class RevisionLoopTest {
   static LlmResponse revise(String id, String quote) {
     return FakeLlmClient.tools(toolUse("submit_revisions", """
         {"revisions":[{"findingId":"%s","decision":"revise","finding":{"type":"INCONSISTENT",
-          "description":"The signature line names a different holder",
+          "summary":"The documents disagree.","description":"The signature line names a different holder",
           "evidence":[{"documentId":"d1","page":1,"quote":"%s"}],
           "citations":["permit-rules#section-3-requests"]}}]}""".formatted(id, quote)));
   }

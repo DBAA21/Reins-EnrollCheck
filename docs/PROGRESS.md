@@ -19,6 +19,14 @@ Milestones are defined in docs/SPEC.md section 13 (v0.2, 2026-12-02). M1–M3 we
 - Next:
 -->
 
+### 2026-12-02 — M1-2 SPI additions (reopened M1, sub-slice 2)
+- Done:
+  - plugin-api 1.1.0 (additive, DECISIONS): `displayName` and `applicantFields` in requirements.yaml (loader validates type, options only for a choice, duplicates, booleans; unquoted yes/no get a quoting hint). Both plugins declare them; daycare's form follows SPEC section 6.
+  - FR-10: every `Finding` has a `summary`, one plain sentence for staff, next to the technical `description`. Rule findings get one from `FindingSummaries` (type + the plugin's document type label, no domain words) unless the rule's `CandidateFinding` gives its own. The Reviewer's submit_findings and submit_revisions schemas require it (non-blank), the propose and baseline prompts ask for it, and report.schema.json requires it. An older report.json without it still loads.
+- Spec review (spec-reviewer subagent): 5 findings. Fixed: old report.json files failed to load; misleading second error for unquoted yes/no options; whitespace-only summaries were accepted. Recorded: the semver limit for record patterns (DECISIONS). Left: the RuleEngine fallback to the raw document type id is unreachable after loader validation (no test).
+- Evidence: `mvn -q clean test`, exit 0: 325 tests (cli 79, core 182, plugin-api 18, testkit 11, daycare 30, stub 5), 0 failures. New: `RequirementsLoaderTest` (form parsed, defaults, 7 error paths, yes/no hint), `FindingSummariesTest` (3), `ReviewerFindingRulesTest.aFindingWithoutSummaryIsRejected` and `aBlankSummaryIsRejected`, `ReportSchemaTest.aFindingWithoutSummaryFailsTheSchema` and `aFindingWithoutSummaryFromAnOlderReportStillLoads`; summary assertions added to `PresenceCheckTest`, form assertions to both plugin tests.
+- Next: M1-3, the web backend (Spring Boot, REST API shaped to the other session's `frontend/src/api/types.ts`).
+
 ### 2026-12-02 — M1-1 module restructure (reopened M1, sub-slice 1)
 - Done (branch `m1-v02`, worktree `.worktrees/m1`; the plan had a staff-engineer review by a subagent first):
   - `enrollcheck-bom` (no parent) sets every module and library version; the parent imports it.
