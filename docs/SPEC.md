@@ -234,7 +234,7 @@ Applicant form: child name, date of birth, enrollment start date, parent or guar
 | OB-01 | Form I-9 Section 1 completed and signed by the employee by the first day of work | presence, signature, deadline | MISSING, UNSIGNED, LATE |
 | OB-02 | Form I-9 Section 2 completed and signed by the employer by the third business day after start | presence, signature, deadline | MISSING, UNSIGNED, LATE |
 | OB-03 | Federal Form W-4 on file and signed | presence, signature | MISSING, UNSIGNED |
-| OB-04 | Massachusetts Form M-4 on file and signed; nonresident-alien variant per D12 | presence, signature, appliesWhen | MISSING, UNSIGNED |
+| OB-04 | Massachusetts Form M-4 on file and signed, for every employee (D12: there is no M-4A) | presence, signature | MISSING, UNSIGNED |
 | OB-05 | PFML notice given within 30 days of hire, with a signed acknowledgment or a record that the employee declined | presence, deadline, custom (signed or declined) | MISSING, UNSIGNED, LATE |
 | OB-06 | New-hire report filed with DOR within 14 days of the first day of work | presence of a filing record, deadline | MISSING, LATE |
 | OB-07 | Employee name and date of birth match across all forms | consistency | INCONSISTENT |
@@ -481,7 +481,7 @@ v1 leaves out anything that touches real people, real systems or public hosting.
 
 ## 15. Open decisions
 
-Fifteen decisions shape the build; D6 and D7 are now settled. Each open one has a recommended default; once settled, it moves into the sections above. The current status of every decision is tracked in docs/DECISIONS.md.
+Fifteen decisions shape the build; D6, D7 and D12 are now settled. Each open one has a recommended default; once settled, it moves into the sections above. The current status of every decision is tracked in docs/DECISIONS.md.
 
 | # | Decision | Options | Recommended default |
 | --- | --- | --- | --- |
@@ -496,7 +496,7 @@ Fifteen decisions shape the build; D6 and D7 are now settled. Each open one has 
 | D9 | Finding type for missed deadlines | Add LATE, or fold deadlines into EXPIRED | Add LATE |
 | D10 | What config 1 includes | Pure LLM (no tools, no rules), or LLM plus rule results | Pure LLM baseline |
 | D11 | daycare-ma values | Immunization depth (presence, provider signature, dates vs full dose-by-age schedule); exam validity window; minimum emergency contacts | Presence + signature + dates; you supply the window and the count |
-| D12 | Nonresident-alien withholding form | The proposal says M-4A; confirm the current form name against DOR's forms before writing OB-04 | Verify before coding |
+| D12 | Nonresident-alien withholding form | — | **Decided:** DOR has no Form M-4A; nonresident aliens file the regular Form M-4, so OB-04 has no variant |
 | D13 | Web stack | (a) Spring Boot web layer (REST, uploads, server-sent events) hosting the ActorSystem, with React, TypeScript, Vite and Tailwind; (b) Akka HTTP with the same frontend; (c) server-rendered pages | (a): a stack the author already knows, with uploads and live updates built in, and it keeps Spring AI open |
 | D14 | Design guidance | One DESIGN.md from awesome-design-md as the single visual language, e.g. Notion, Mintlify, Stripe or Wise | Your pick; a light, reading-friendly style suits document-heavy screens |
 | D15 | Sign-in | (a) no accounts: staff type their name when deciding; (b) simple local accounts with Staff and Admin roles | (b) as a Should; (a) is acceptable for the demo |
