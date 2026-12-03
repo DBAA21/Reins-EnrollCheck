@@ -131,3 +131,18 @@ LATE shares the caution pair with EXPIRED: both are date problems. The icon and 
 
 - DESIGN.md's "Timed out" state is not used. A timeout always ends in ESCALATED, never in a separate state. The Approvals tabs become Pending · Approved · Rejected · Escalated.
 - "Approved, saved to outbox" replaces "Approved and sent" while v1 writes to an outbox and sends nothing (FR-18, section 12).
+
+## Reopened M1–M3 choices (2026-12-02)
+
+| Topic | Status | Choice | Reason |
+|---|---|---|---|
+| Stop point of the reopened run | settled (owner) | Reopened M1, M2 and M3 are built in one run, offline first; the real Claude calls (M1 smoke, daycare configs 1–3) come last, after a budget approval; then tag `m4-baseline` | Owner request: catch up to the v0.1 progress under v0.2, with paid calls at the end |
+| Testkit dependency | settled (owner) | enrollcheck-plugin-testkit depends on enrollcheck-core as well as the plugin API (SPEC section 11 lists only plugin-api). The run-one-packet harness and the rule engine are the core's. Plugin tests use only testkit types (`PluginTestKit`, `RuleCheck`, `FoundIssue`, `PacketRun`), and `PluginBoundaryRules` forbids any `org.enrollcheck.core..` use in plugin main and test classes. The plugin-standalone CI job therefore installs the core too | A testkit that cannot run the core could not offer the harness SPEC asks for |
+| Plugin API packages | settled (M1-1) | `core.spi` → `org.enrollcheck.api`; Document, Page, Evidence, FindingType, Packet → `org.enrollcheck.api.model`; RequirementsException → `org.enrollcheck.api`; RequirementsLoader → `org.enrollcheck.api.internal` (reached through `RequirementSet.fromYaml`). Version 1.0.0, set in the api pom and in the BOM | Staff-engineer review of the plan. The standard-check vocabulary (`RequirementsLoader.CHECK_KINDS` and their parameters) now lives in the api, so a new check kind is a minor api release (PX-04) |
+| Core test fake | settled (M1-1) | Core keeps its own test `FakeLlmClient`; the deterministic `OfflineLlmClient` moved from the CLI to `core.llm` (the CLI, the web app and the testkit use it) | A core test dependency on the testkit would be a cycle |
+| Samples | settled (M1-1) | `samples/daycare` → `plugin-daycare-ma/samples`, `samples/stub` → `plugin-stub/samples` | PX-02: plugin assets live in the plugin. `PluginExtraction` (testkit) fails on a parent pom or a `../` path in a plugin module |
+| Testkit fake LLM | default for now | The testkit offers `reviewOffline` (the fixed `OfflineLlmClient`: no extraction, no LLM findings), not yet a fake a plugin test can script. A scriptable one comes when a plugin test needs LLM-proposed findings through the pre-check and Judge (M4 at the latest) | SPEC section 11 lists a fake LLM; no plugin test needs a scripted one yet |
+| DaycareRetrievalIT | settled (M1-1) | Moved to enrollcheck-cli | It needs the core's Neo4j store and both plugins |
+| AuditRows and StatusMapping | default for now | Stay in the CLI until the web audit log needs them (reopened M3), then move to core | They depend on the CLI's HTML helpers, and the DESIGN.md they mirror is being rewritten (notion, D14) |
+| D16 | settled (owner, 2026-12-02) | (b) FR-15 holds: only VERIFIED findings go into document requests; marking an unsupported finding reviewed (FR-28) only clears its flag | The approval invariant gets no exception |
+| Web stack versions | default for now | Spring Boot 4.1.3 (2026-11-19; the 3.5 line ended in June 2026), frontend-maven-plugin 2.0.2. Spring Boot 4 brings Jackson 3 (`tools.jackson`) next to the core's Jackson 2; they don't clash | Versions at least two weeks old |

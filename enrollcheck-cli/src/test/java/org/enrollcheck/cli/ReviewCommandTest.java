@@ -19,7 +19,8 @@ class ReviewCommandTest {
 
   @TempDir Path out;
 
-  private static final Path SAMPLES = Path.of("..", "samples", "stub");
+  private static final Path SAMPLES = Path.of("..", "plugin-stub", "samples");
+  private static final Path DAYCARE_SAMPLES = Path.of("..", "plugin-daycare-ma", "samples");
 
   private record Run(int exit, String stdout, String stderr) {}
 
@@ -97,7 +98,7 @@ class ReviewCommandTest {
 
   @Test
   void groundedDaycareReviewProposesButNeverVerifiesOrActs() throws Exception {
-    var r = run("", SAMPLES.resolveSibling("daycare").resolve("missing-exam").toString(), "--llm", "fake",
+    var r = run("", DAYCARE_SAMPLES.resolve("missing-exam").toString(), "--llm", "fake",
         "--config", "grounded", "--out", out.toString());
     assertThat(r.exit()).as(r.stderr()).isZero();
     var report = onlyReport();
@@ -110,7 +111,7 @@ class ReviewCommandTest {
 
   @Test
   void llmOnlyRunsTheBaselineWithoutRules() throws Exception {
-    var r = run("", SAMPLES.resolveSibling("daycare").resolve("missing-exam").toString(), "--llm", "fake",
+    var r = run("", DAYCARE_SAMPLES.resolve("missing-exam").toString(), "--llm", "fake",
         "--config", "llm_only", "--out", out.toString());
     assertThat(r.exit()).as(r.stderr()).isZero();
     // The offline fake submits no findings, and config 1 runs no rules, so nothing is reported.

@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>org.enrollcheck</groupId>
+    <artifactId>enrollcheck-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>enrollcheck-plugin-testkit</artifactId>
+  <name>EnrollCheck plugin testkit</name>
+  <description>Test-scope helpers for plugin authors: plugin discovery, packet loading, the rule engine, a one-packet offline review and the ArchUnit boundary rule. Its types are its own, so plugin tests never import core.</description>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.enrollcheck</groupId>
+      <artifactId>enrollcheck-plugin-api</artifactId>
+    </dependency>
+    <!-- Owner decision (2026-12-02): the testkit runs the real core, so it depends on it. Plugins still
+         import only org.enrollcheck.api.. and org.enrollcheck.testkit.. (PluginBoundaryRules). -->
+    <dependency>
+      <groupId>org.enrollcheck</groupId>
+      <artifactId>enrollcheck-core</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.typesafe.akka</groupId>
+      <artifactId>akka-actor-testkit-typed_${scala.binary.version}</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.tngtech.archunit</groupId>
+      <artifactId>archunit-junit5</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>ch.qos.logback</groupId>
+      <artifactId>logback-classic</artifactId>
+    </dependency>
+
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.junit.platform</groupId>
+      <artifactId>junit-platform-launcher</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.assertj</groupId>
+      <artifactId>assertj-core</artifactId>
+      <scope>test</scope>
+    </dependency>
+  </dependencies>
+</project>

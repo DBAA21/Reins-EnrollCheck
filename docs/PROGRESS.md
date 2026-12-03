@@ -19,6 +19,25 @@ Milestones are defined in docs/SPEC.md section 13 (v0.2, 2026-12-02). M1–M3 we
 - Next:
 -->
 
+### 2026-12-02 — M1-1 module restructure (reopened M1, sub-slice 1)
+- Done (branch `m1-v02`, worktree `.worktrees/m1`; the plan had a staff-engineer review by a subagent first):
+  - `enrollcheck-bom` (no parent) sets every module and library version; the parent imports it.
+  - `enrollcheck-plugin-api` 1.0.0: `core.spi` → `org.enrollcheck.api`, Document/Page/Evidence/FindingType/Packet → `org.enrollcheck.api.model`, RequirementsLoader → `org.enrollcheck.api.internal`, RequirementsException → `org.enrollcheck.api`. ServiceLoader files renamed.
+  - `enrollcheck-plugin-testkit` (depends on api and core, owner decision): `PluginTestKit` (discover, loadPacket, runRules, ruleFindings, reviewOffline), its own result types, `PluginBoundaryRules` (no core in plugin main or test classes; no testkit in main classes) and `PluginExtraction` (no parent pom, no path out of the module).
+  - `enrollcheck-app` → `enrollcheck-cli` (package `org.enrollcheck.cli`). `OfflineLlmClient` → `core.llm`.
+  - Plugin poms have no parent (PX-03); samples moved into the plugins; plugin docs give plugin-relative paths. `DaycareRetrievalIT` moved to the CLI module.
+  - Plugin tests use only the testkit. Each plugin's `PluginBoundaryTest` now runs the stricter testkit rule. Its self-tests (each rule catches a planted violator; `check()` on a real package) are in `PluginTestKitTest`, because plugin test classes no longer import core and so can't be the violation.
+  - The deny-list also scans `enrollcheck-plugin-api/src/main`. `ApiVersionTest` checks that the api pom and the BOM agree.
+  - CI: a CLI smoke run of the packaged jar, and a `plugin-standalone` job that builds each plugin from a copy outside the repo.
+- Spec review (spec-reviewer subagent): 5 findings, all handled. The shaded jar's main class still pointed at `org.enrollcheck.app` (fixed, now in the CI smoke step). Plugin docs used repo-root paths (fixed, and `PluginExtraction` now catches them). `MAIN_NOT_TESTKIT` and `check()` had no self-test (added). Nothing checked the api version (added). The testkit has no scriptable fake LLM yet (deferred, DECISIONS).
+- Evidence:
+  - `mvn -q clean test`, exit 0: 314 tests (cli 79, core 171, plugin-api 18, testkit 11, daycare 30, stub 5), 0 failures.
+  - `env -u ANTHROPIC_API_KEY mvn -q clean verify -Pintegration`, exit 0: Neo4jKnowledgeStoreIT 9/9, DaycareRetrievalIT 4/4 (now in cli), AnthropicLlmClientIT skipped.
+  - Standalone: `mvn install -DskipTests -pl enrollcheck-bom,enrollcheck-plugin-api,enrollcheck-plugin-testkit -am`, then each plugin copied to a temp folder: `mvn -q test` exit 0, 35 tests.
+  - `java -jar enrollcheck-cli/target/enrollcheck.jar review plugin-stub/samples/missing-address --llm fake --approver auto_reject --out <tmp>`: report, trajectory and report page written; the reminder was rejected by policy.
+- Left: AuditRows/StatusMapping stay in the CLI until reopened M3. Another session is building `frontend/` (React, mock data) and restyling report.html in the main checkout; this branch leaves both alone and will need a merge with them.
+- Next: M1-2, the SPI additions (displayName, applicantFields, Finding summary).
+
 ### 2026-12-02 — Spec v0.2 adopted (docs only)
 - Done (branch `spec-v0.2`, from `report-html` while PR #7 is open):
   - docs/SPEC.md replaced with v0.2. Amendments: NFR-07 keeps the pinned model and effort wording; the spec stays at docs/SPEC.md; M4's portability check compares against `m4-baseline`.

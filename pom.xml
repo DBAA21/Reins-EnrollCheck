@@ -10,10 +10,12 @@
   <packaging>pom</packaging>
   <name>EnrollCheck</name>
 
+  <!-- The plugin modules have no parent (PX-03); they are listed here only to build them together. -->
   <modules>
     <module>enrollcheck-bom</module>
     <module>enrollcheck-plugin-api</module>
     <module>enrollcheck-core</module>
+    <module>enrollcheck-plugin-testkit</module>
     <module>plugin-stub</module>
     <module>plugin-daycare-ma</module>
     <module>enrollcheck-cli</module>

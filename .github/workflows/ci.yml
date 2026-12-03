@@ -44,6 +44,13 @@ jobs:
       - name: Build and test
         run: mvn -B -q test
 
+      # The packaged CLI runs (main class, ServiceLoader merge): the stub sample reviewed offline.
+      - name: CLI smoke run
+        run: |
+          mvn -B -q -DskipTests package -pl enrollcheck-cli -am
+          java -jar enrollcheck-cli/target/enrollcheck.jar review plugin-stub/samples/missing-address \
+            --llm fake --approver auto_reject --out "$RUNNER_TEMP/cli-smoke"
+
   integration:
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -65,3 +72,34 @@ jobs:
       # so AnthropicLlmClientIT is skipped and nothing calls the Claude API.
       - name: Integration tests
         run: mvn -B -q verify -Pintegration
+
+  # PX-02 / PX-03: each plugin builds and tests when copied out of the repo, with only the BOM, the plugin
+  # API and the testkit installed (the testkit brings the core with it, an owner-approved deviation).
+  plugin-standalone:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: m2-${{ hashFiles('**/pom.xml') }}
+          restore-keys: m2-
+
+      - name: Install the BOM, plugin API and testkit
+        run: mvn -B -q install -DskipTests -pl enrollcheck-bom,enrollcheck-plugin-api,enrollcheck-plugin-testkit -am
+
+      - name: Build each plugin outside the repo
+        run: |
+          for p in plugin-stub plugin-daycare-ma; do
+            dest="$RUNNER_TEMP/standalone/$p"
+            mkdir -p "$dest"
+            rsync -a --exclude target "$p/" "$dest/"
+            (cd "$dest" && mvn -B -q test)
+          done

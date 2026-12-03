@@ -15,8 +15,10 @@ verbatim from the page; used only by the offline `truth` client, never shown to 
 
 Regenerate (the committed set must equal a fresh run, `GeneratorDeterminismTest`):
 
+From this plugin's folder, with the EnrollCheck CLI jar (`enrollcheck.jar`, built by `mvn package` in the
+EnrollCheck repo):
+
 ```bash
-java -jar enrollcheck-cli/target/enrollcheck.jar generate plugin-daycare-ma/testset/generator.yaml \
-  --out plugin-daycare-ma/testset/packets
-python3 -I plugin-daycare-ma/testset/make_hand_cases.py plugin-daycare-ma/testset/packets
+java -jar "$ENROLLCHECK_JAR" generate testset/generator.yaml --out testset/packets
+python3 -I testset/make_hand_cases.py testset/packets
 ```

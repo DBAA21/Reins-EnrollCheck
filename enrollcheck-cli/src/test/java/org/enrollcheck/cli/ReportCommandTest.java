@@ -38,7 +38,7 @@ class ReportCommandTest {
     cmd.stdout = new PrintStream(new ByteArrayOutputStream(), true);
     cmd.stderr = new PrintStream(new ByteArrayOutputStream(), true);
     cmd.stdin = new BufferedReader(new StringReader("approve\n"));
-    int exit = new CommandLine(cmd).execute(Path.of("..", "samples", "daycare", "missing-exam").toString(),
+    int exit = new CommandLine(cmd).execute(Path.of("..", "plugin-daycare-ma", "samples", "missing-exam").toString(),
         "--llm", "fake", "--out", dir.toString());
     assertThat(exit).isZero();
     try (var files = Files.list(dir.resolve("reports"))) {

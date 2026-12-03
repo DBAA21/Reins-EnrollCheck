@@ -1,4 +1,4 @@
-package org.enrollcheck.cli;
+package org.enrollcheck.core.llm;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
@@ -6,16 +6,10 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.atomic.AtomicInteger;
-import org.enrollcheck.core.llm.ContentBlock;
-import org.enrollcheck.core.llm.LlmClient;
-import org.enrollcheck.core.llm.LlmRequest;
-import org.enrollcheck.core.llm.LlmResponse;
-import org.enrollcheck.core.llm.StopReason;
-import org.enrollcheck.core.llm.ToolDef;
 import org.enrollcheck.core.util.Json;
 
 /**
- * A deterministic stand-in for Claude, for {@code review --llm fake}: no network, no key, no cost.
+ * A deterministic stand-in for Claude, for {@code --llm fake} in the CLI and the web app: no network, no key, no cost.
  * It records every document with no field values and submits no findings, so the report shows exactly
  * what the deterministic rules found. As the Judge it verifies every finding it is shown: those are the
  * ones that already passed the code pre-check (FR-12), so config 3 with it measures the pre-check only.

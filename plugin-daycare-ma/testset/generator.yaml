@@ -1,6 +1,6 @@
 # Seeded synthetic test set for daycare-ma (SPEC section 9, D2). Every person, address and phone number
-# is made up. Regenerate with: java -jar enrollcheck-cli/target/enrollcheck.jar generate \
-#   plugin-daycare-ma/testset/generator.yaml --out plugin-daycare-ma/testset/packets
+# is made up. Regenerate from this plugin's folder with the EnrollCheck CLI jar:
+#   java -jar "$ENROLLCHECK_JAR" generate testset/generator.yaml --out testset/packets
 plugin: daycare-ma
 asOfDate: "2026-09-01"
 seed: 7374

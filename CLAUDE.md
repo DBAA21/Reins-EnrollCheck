@@ -17,7 +17,7 @@ EnrollCheck is a domain-free framework for reviewing document packets, built on 
 
 ## Architecture rules
 - enrollcheck-core and the frontend have no domain vocabulary (daycare, immunization, I-9, employee, ...); the core has no dependency on a plugin module. Test: would the other plugin still use this code? If not, it belongs in a plugin.
-- Plugins attach only through enrollcheck-plugin-api and ServiceLoader. Until the M1 restructure moves it, that API is the core's spi package.
+- Plugins attach only through enrollcheck-plugin-api (`org.enrollcheck.api..`) and ServiceLoader; their tests also use enrollcheck-plugin-testkit (`org.enrollcheck.testkit..`).
 - Akka Typed only (Behavior, ActorRef<T>); no classic actors. One sealed interface of records per actor protocol; messages are immutable.
 - All LLM calls go through the LlmClient interface; nothing else calls the Claude API.
 - All Neo4j access goes through named, parameterized queries; nothing builds Cypher from LLM output.

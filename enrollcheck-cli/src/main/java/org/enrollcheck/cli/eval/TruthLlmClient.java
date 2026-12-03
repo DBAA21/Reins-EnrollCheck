@@ -1,5 +1,7 @@
 package org.enrollcheck.cli.eval;
 
+import org.enrollcheck.core.llm.OfflineLlmClient;
+
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -68,7 +70,7 @@ public final class TruthLlmClient implements LlmClient {
             .set("findings", Json.mapper().createArrayNode())));
       } else if (tool.name().equals("submit_verdicts")) {
         calls.add(use(tool.name(),
-            org.enrollcheck.cli.OfflineLlmClient.verifyAll(tool, "offline truth judge: passed the code pre-check")));
+            org.enrollcheck.core.llm.OfflineLlmClient.verifyAll(tool, "offline truth judge: passed the code pre-check")));
       }
     }
     if (calls.isEmpty()) {

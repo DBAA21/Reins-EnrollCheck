@@ -44,7 +44,7 @@ final class Facts {
     return new PacketFacts(new Packet("dc-test", DaycarePlugin.ID, LocalDate.of(2026, 9, 1), Map.of(), docs), extracted);
   }
 
-  /** Fields of the samples/daycare/complete documents, by document id. */
+  /** Fields of the samples/complete documents, by document id. */
   static Map<String, ExtractedDocument> completeSample() {
     return packet()
         .doc("d1", "emergency-contacts", "childName", "Jordan Avery Sample", "childDateOfBirth", "2023-05-17",

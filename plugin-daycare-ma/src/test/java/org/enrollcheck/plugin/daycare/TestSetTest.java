@@ -13,14 +13,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.enrollcheck.core.model.Finding;
 import org.enrollcheck.api.model.FindingType;
 import org.enrollcheck.api.model.Packet;
-import org.enrollcheck.core.packet.ManifestLoader;
-import org.enrollcheck.core.requirements.RuleEngine;
 import org.enrollcheck.api.ExtractedDocument;
 import org.enrollcheck.api.ExtractedField;
 import org.enrollcheck.api.PacketFacts;
+import org.enrollcheck.testkit.PluginTestKit;
+import org.enrollcheck.testkit.FoundIssue;
 import org.junit.jupiter.api.Test;
 
 /** The daycare test set (SPEC section 9, D2): well-formed, balanced, and its labels agree with the rules. */
@@ -50,8 +49,8 @@ class TestSetTest {
   }
 
   /** The rules' findings when every field is extracted exactly as truth.json says. */
-  static List<Finding> ruleFindings(Path dir) throws Exception {
-    Packet packet = new ManifestLoader().load(dir);
+  static List<FoundIssue> ruleFindings(Path dir) throws Exception {
+    Packet packet = PluginTestKit.loadPacket(dir);
     Map<String, ExtractedDocument> docs = new LinkedHashMap<>();
     json(dir.resolve("truth.json")).fields().forEachRemaining(e -> {
       Map<String, ExtractedField> fields = new LinkedHashMap<>();
@@ -59,12 +58,12 @@ class TestSetTest {
           ? new ExtractedField(null, null, null) : new ExtractedField(f.getValue().asText(), 1, f.getValue().asText())));
       docs.put(e.getKey(), new ExtractedDocument(e.getKey(), e.getValue().get("documentType").asText(), fields));
     });
-    List<Finding> out = new ArrayList<>();
-    new RuleEngine(new DaycarePlugin()).run(new PacketFacts(packet, docs)).forEach(r -> out.addAll(r.findings()));
+    List<FoundIssue> out = new ArrayList<>();
+    PluginTestKit.runRules(new DaycarePlugin(), new PacketFacts(packet, docs)).forEach(r -> out.addAll(r.findings()));
     return out;
   }
 
-  static Set<String> found(List<Finding> findings, boolean withDocument) {
+  static Set<String> found(List<FoundIssue> findings, boolean withDocument) {
     return findings.stream().map(f -> f.requirementId() + ":" + f.type()
         + (withDocument && f.evidence().get(0).documentId() != null && f.type() != FindingType.INCONSISTENT
             ? "@" + f.evidence().get(0).documentId() : "")).collect(Collectors.toSet());
@@ -77,7 +76,7 @@ class TestSetTest {
     assertThat(all.stream().filter(p -> p.getFileName().toString().startsWith("dc-g"))).hasSize(20);
     var known = new DaycarePlugin().requirements().documentTypes().stream().map(t -> t.id()).collect(Collectors.toSet());
     for (Path p : all) {
-      Packet packet = new ManifestLoader().load(p);
+      Packet packet = PluginTestKit.loadPacket(p);
       assertThat(packet.pluginId()).isEqualTo(DaycarePlugin.ID);
       assertThat(packet.documents()).allSatisfy(d -> assertThat(known).contains(d.declaredType()));
       var expected = json(p.resolve("expected.json"));
@@ -132,7 +131,7 @@ class TestSetTest {
   @Test
   void truthValuesAreVerbatimOnTheirPage() throws Exception {
     for (Path p : packets()) {
-      Packet packet = new ManifestLoader().load(p);
+      Packet packet = PluginTestKit.loadPacket(p);
       json(p.resolve("truth.json")).fields().forEachRemaining(e -> {
         String text = packet.document(e.getKey()).orElseThrow().pages().get(0).text();
         e.getValue().get("fields").fields().forEachRemaining(f -> {

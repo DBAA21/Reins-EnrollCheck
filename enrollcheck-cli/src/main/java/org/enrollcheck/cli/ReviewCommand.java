@@ -1,5 +1,7 @@
 package org.enrollcheck.cli;
 
+import org.enrollcheck.core.llm.OfflineLlmClient;
+
 import akka.actor.typed.javadsl.AskPattern;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;

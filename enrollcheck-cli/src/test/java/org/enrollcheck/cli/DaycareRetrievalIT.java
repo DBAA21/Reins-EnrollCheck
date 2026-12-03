@@ -1,4 +1,4 @@
-package org.enrollcheck.plugin.daycare;
+package org.enrollcheck.cli;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -10,6 +10,7 @@ import org.enrollcheck.core.knowledge.Neo4jGraph;
 import org.enrollcheck.core.knowledge.Neo4jKnowledgeStore;
 import org.enrollcheck.core.knowledge.NamedQuery;
 import org.enrollcheck.core.knowledge.ScoredPassage;
+import org.enrollcheck.plugin.daycare.DaycarePlugin;
 import org.enrollcheck.plugin.stub.LibraryCardPlugin;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -22,7 +23,8 @@ import org.testcontainers.neo4j.Neo4jContainer;
 
 /**
  * The real daycare-ma corpus (seven EEC regulations) in Neo4j: semantic search finds the sections the
- * requirements rest on, among the distractor regulations, and never crosses into another plugin.
+ * requirements rest on, among the distractor regulations, and never crosses into another plugin. It
+ * lives in the CLI module because it needs the core's Neo4j store and both plugins (PX-01, PX-02).
  */
 @Tag("integration")
 class DaycareRetrievalIT {
