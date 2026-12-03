@@ -61,7 +61,9 @@ class SessionEdgeCasesTest {
     };
     var packet = TestPackets.complete();
     var harness = new ReviewHarness(testKit, new FakePlugin(List.of(broken), Set.of(FakePlugin.REMINDER)),
-        new FakeLlmClient().thenRespond(ReviewerScripts.recordAll(packet)), ScriptedApprover.approving(),
+        // FR-11 (v0.2): the propose step comes before the checks the Reviewer skipped, so it needs an answer.
+        new FakeLlmClient().thenRespond(ReviewerScripts.recordAll(packet)).thenRespond(ReviewerScripts.submitNothing()),
+        ScriptedApprover.approving(),
         TestSettings.create(out));
 
     var report = harness.review(packet);

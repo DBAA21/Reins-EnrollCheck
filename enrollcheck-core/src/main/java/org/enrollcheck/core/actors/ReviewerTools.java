@@ -32,6 +32,8 @@ final class ReviewerTools {
   static final String MISSING_DOCUMENTS = "missing_documents";
   static final String REQUIREMENTS_FOR = "requirements_for";
   static final String CITATIONS_FOR = "citations_for";
+  /** FR-11: the standard checks and plugin rules of one requirement, run in code on the extracted fields. */
+  static final String CHECK = "check_requirement";
 
   /** Graph tool name to its named query. */
   static final java.util.Map<String, NamedQuery> GRAPH_TOOLS = java.util.Map.of(
@@ -70,6 +72,19 @@ final class ReviewerTools {
     return new ToolDef(RECORD_FIELDS,
         "Record the fields of one document. Call once per document. Use null for a value that is absent or blank, "
             + "and give the page and a short verbatim quote for every non-null value.",
+        s);
+  }
+
+  /** FR-11: one applicable requirement's deterministic checks; the result lists each rule's outcome and findings. */
+  static ToolDef checkRequirement(Collection<String> requirementIds) {
+    ObjectNode s = object();
+    s.putObject("properties").set("requirementId", enumOf(requirementIds.stream().sorted().toList()));
+    required(s, "requirementId");
+    return new ToolDef(CHECK,
+        "Run the deterministic checks of one requirement (presence, signature, expiry, deadline, consistency and "
+            + "the domain's own rules) on the fields you recorded. Returns each check's outcome and the findings it "
+            + "produced; those findings are reported as they are, so don't submit them again. Call it once for "
+            + "every requirement that applies.",
         s);
   }
 

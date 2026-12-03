@@ -19,6 +19,19 @@ Milestones are defined in docs/SPEC.md section 13 (v0.2, 2026-12-02). M1–M3 we
 - Next:
 -->
 
+### 2026-12-02 — M2-1 FR-11: checks and rules as Reviewer tools (reopened M2, sub-slice 1)
+- Done (branch `m2-v02`, stacked on `m1-v02`):
+  - `check_requirement` (applicable requirements only) runs one requirement's standard checks and plugin rules in code (`RuleEngine.runRequirement`). It logs RULE_RESULT with `invokedBy: reviewer` and returns each check's outcome, notes and findings with their summary; a repeat call returns the first result. Its findings are code results that the model can't change or drop.
+  - The session runs every requirement the Reviewer did not check (`invokedBy: session`), configs 2 and 3, so recall never depends on the model. Config 1 runs no rules (D10).
+  - FR-23 kept: a failed proposal carries the Reviewer's checks in its `ReviewFailure`, so the session reports them and checks only the rest. One rule that throws fails the session with `rules: …`, but every other requirement is still reported.
+  - The propose prompt now says to call the tool for every requirement and to report only what the checks can't express. The offline `fake` and `truth` clients call it for every requirement.
+- Changed tests (none weakened): `SessionConfigPhasesTest` gains `check_requirement` in its exact tool list (v0.2). `SessionEdgeCasesTest.throwingRuleGivesAFailedReport` gets a "submit nothing" answer, since the propose call now comes first; assertions unchanged. `ReviewerToolLoopTest` drops the removed rule-findings argument at the call site.
+- Spec review (spec-reviewer subagent): no blocking bug. Fixed: findings lost when a rule threw; duplicate RULE_RESULT events after a failed proposal. Added the missing tests: config 3 with a Judge-rejected tool finding (UNVERIFIED, no revision); a proposal failing after some checks; the tool-step cap; `RuleEngine.runRequirement`. Left: when the model skips the tool, an LLM INCONSISTENT finding may duplicate the consistency rule's. Both go to the Judge; no code drops the copy.
+- Evidence:
+  - `mvn -q clean test`, exit 0: 357 tests (cli 79, core 194, plugin-api 18, testkit 11, web 20, daycare 30, stub 5), 0 failures. New: `RulesAsToolsTest` (8), `RunRequirementTest` (4).
+  - `java -jar enrollcheck-cli/target/enrollcheck.jar eval plugin-daycare-ma/testset --configs 1,2,3 --llm truth` (and `--llm fake`), exit 0. Committed: `eval/results/daycare-ma-truth-20261203-033749/`, `eval/results/daycare-ma-fake-20261203-033752/`. Same metrics as before the change: truth configs 2 and 3 precision 0.94, recall 0.89; fake precision 0.80, recall 0.22; 0 unapproved executions in 75 trajectories. All 600 rule runs were `invokedBy: reviewer`.
+- Next: M2-2, live progress (`GET /api/packets/{id}/events`, UI-04), then untagged documents (UI-03).
+
 ### 2026-12-02 — M1-3 web backend (reopened M1, sub-slice 3)
 - Done (`enrollcheck-web`, Spring Boot 4.1.3, D13 a):
   - `ReviewService` hosts the review system (single-node cluster, Supervisor singleton, D8) and submits with AskPattern; the completion is handled on a dedicated io thread, never an Akka thread (NFR-05). LLM: `enrollcheck.web.llm=fake|claude` (default fake). M1's approver rejects every action; the named-user web approver is reopened M3.

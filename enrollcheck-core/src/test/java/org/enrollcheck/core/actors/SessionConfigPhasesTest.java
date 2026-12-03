@@ -104,7 +104,8 @@ class SessionConfigPhasesTest {
     assertThat(types.stream().filter(t -> t == EventType.LLM_REQUEST).count()).isEqualTo(llm.callCount());
 
     var propose = llm.requests().stream().filter(r -> r.purpose() == Purpose.REVIEWER_PROPOSE).findFirst().orElseThrow();
-    assertThat(propose.tools()).extracting(ToolDef::name).containsExactly(
+    // SPEC v0.2 FR-11: the deterministic checks are a Reviewer tool too (reopened M2).
+    assertThat(propose.tools()).extracting(ToolDef::name).containsExactly("check_requirement",
         "search_regulations", "missing_documents", "requirements_for", "citations_for", "submit_findings");
     assertThat(propose.system()).contains("missing_documents");
   }

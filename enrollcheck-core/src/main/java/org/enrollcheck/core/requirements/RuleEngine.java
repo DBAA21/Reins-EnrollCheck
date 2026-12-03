@@ -31,40 +31,55 @@ public final class RuleEngine {
     this.plugin = plugin;
   }
 
+  /** Every requirement's checks and rules, in requirements.yaml order. */
   public List<RuleResult> run(PacketFacts facts) {
+    List<RuleResult> results = new ArrayList<>();
+    for (Requirement req : plugin.requirements().requirements()) {
+      results.addAll(runOne(req, facts));
+    }
+    return results;
+  }
+
+  /**
+   * One requirement's standard checks and plugin rules: what the Reviewer's {@code check_requirement} tool runs
+   * (FR-11). Unknown ids give no results.
+   */
+  public List<RuleResult> runRequirement(PacketFacts facts, String requirementId) {
+    return plugin.requirements().requirement(requirementId).map(req -> runOne(req, facts)).orElse(List.of());
+  }
+
+  private List<RuleResult> runOne(Requirement req, PacketFacts facts) {
     var set = plugin.requirements();
     List<RuleResult> results = new ArrayList<>();
-    for (Requirement req : set.requirements()) {
-      if (!req.appliesWhen().test(facts.packet().attributes())) {
-        results.add(new RuleResult(req.id() + ":applies-when", req.id(), RuleOutcome.NOT_APPLICABLE, List.of()));
+    if (!req.appliesWhen().test(facts.packet().attributes())) {
+      results.add(new RuleResult(req.id() + ":applies-when", req.id(), RuleOutcome.NOT_APPLICABLE, List.of()));
+      return results;
+    }
+    boolean documentMissing = false;
+    for (CheckSpec check : req.checks()) {
+      String ruleId = req.id() + ":" + check.kind();
+      if (documentMissing) {
+        results.add(new RuleResult(ruleId, req.id(), RuleOutcome.SKIPPED, List.of()));
         continue;
       }
-      boolean documentMissing = false;
-      for (CheckSpec check : req.checks()) {
-        String ruleId = req.id() + ":" + check.kind();
-        if (documentMissing) {
-          results.add(new RuleResult(ruleId, req.id(), RuleOutcome.SKIPPED, List.of()));
-          continue;
-        }
-        Optional<StandardChecks.Outcome> found = StandardChecks.run(check, req, set, facts, plugin.calendar());
-        if (found.isEmpty()) {
-          results.add(new RuleResult(ruleId, req.id(), RuleOutcome.NOT_IMPLEMENTED, List.of()));
-          continue;
-        }
-        results.add(toResult(ruleId, req, found.get().findings(), found.get().notes()));
-        if (check.kind().equals("presence") && !found.get().findings().isEmpty()) {
-          documentMissing = true;
-        }
+      Optional<StandardChecks.Outcome> found = StandardChecks.run(check, req, set, facts, plugin.calendar());
+      if (found.isEmpty()) {
+        results.add(new RuleResult(ruleId, req.id(), RuleOutcome.NOT_IMPLEMENTED, List.of()));
+        continue;
       }
-      for (ReviewRule rule : plugin.rules()) {
-        if (!rule.requirementId().equals(req.id())) {
-          continue;
-        }
-        if (documentMissing) {
-          results.add(new RuleResult(rule.ruleId(), req.id(), RuleOutcome.SKIPPED, List.of()));
-        } else {
-          results.add(toResult(rule.ruleId(), req, rule.evaluate(facts), List.of()));
-        }
+      results.add(toResult(ruleId, req, found.get().findings(), found.get().notes()));
+      if (check.kind().equals("presence") && !found.get().findings().isEmpty()) {
+        documentMissing = true;
+      }
+    }
+    for (ReviewRule rule : plugin.rules()) {
+      if (!rule.requirementId().equals(req.id())) {
+        continue;
+      }
+      if (documentMissing) {
+        results.add(new RuleResult(rule.ruleId(), req.id(), RuleOutcome.SKIPPED, List.of()));
+      } else {
+        results.add(toResult(rule.ruleId(), req, rule.evaluate(facts), List.of()));
       }
     }
     return results;

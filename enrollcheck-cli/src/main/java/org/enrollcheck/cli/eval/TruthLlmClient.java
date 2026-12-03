@@ -65,6 +65,11 @@ public final class TruthLlmClient implements LlmClient {
         for (JsonNode id : tool.inputSchema().at("/properties/documentId/enum")) {
           calls.add(use(tool.name(), record(item, truth, id.asText())));
         }
+      } else if (tool.name().equals("check_requirement")) {
+        // FR-11: run every offered requirement's checks before submitting (tool calls are handled in order).
+        for (JsonNode id : tool.inputSchema().at("/properties/requirementId/enum")) {
+          calls.add(use(tool.name(), Json.mapper().createObjectNode().put("requirementId", id.asText())));
+        }
       } else if (tool.name().equals("submit_findings")) {
         calls.add(use(tool.name(), Json.mapper().createObjectNode().put("summary", "offline truth client: no findings")
             .set("findings", Json.mapper().createArrayNode())));
