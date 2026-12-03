@@ -1,12 +1,18 @@
 package org.enrollcheck.web;
 
+import akka.actor.typed.ActorRef;
+import akka.actor.typed.Behavior;
+import akka.actor.typed.Props;
 import akka.actor.typed.javadsl.AskPattern;
+import akka.actor.typed.javadsl.Behaviors;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigValueFactory;
 import java.time.Clock;
 import java.time.Duration;
+import java.util.UUID;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Consumer;
 import org.enrollcheck.api.model.Packet;
 import org.enrollcheck.core.actors.ReviewSupervisor;
 import org.enrollcheck.core.actors.ReviewSystem;
@@ -20,6 +26,7 @@ import org.enrollcheck.core.llm.LlmClient;
 import org.enrollcheck.core.llm.OfflineLlmClient;
 import org.enrollcheck.core.llm.RetryingLlmClient;
 import org.enrollcheck.core.model.ReviewConfig;
+import org.enrollcheck.core.model.TrajectoryEvent;
 import org.enrollcheck.core.plugin.PluginRegistry;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -83,9 +90,35 @@ public class ReviewService implements DisposableBean {
 
   /** Starts a full review (config 3). The stage completes with the report, or a rejection before any LLM call. */
   public CompletionStage<ReviewSupervisor.SubmitResult> submit(Packet packet) {
-    return AskPattern.ask(system.supervisor(),
-        replyTo -> new ReviewSupervisor.SubmitPacket(packet, ReviewConfig.FULL, replyTo),
-        reviewWait(packet), system.system().scheduler());
+    return submit(packet, e -> { });
+  }
+
+  /**
+   * As {@link #submit(Packet)}, and {@code onEvent} is called with every audit-log event of the session as it is
+   * written (UI-04). It runs on an Akka thread, so it must not block. The listener actor stops when the review ends.
+   */
+  public CompletionStage<ReviewSupervisor.SubmitResult> submit(Packet packet, Consumer<TrajectoryEvent> onEvent) {
+    ActorRef<Object> listener = system.system().systemActorOf(listener(onEvent),
+        "progress-" + UUID.randomUUID(), Props.empty());
+    return AskPattern.<ReviewSupervisor.Command, ReviewSupervisor.SubmitResult>ask(system.supervisor(),
+            replyTo -> new ReviewSupervisor.SubmitPacket(packet, ReviewConfig.FULL, replyTo,
+                listener.narrow()),
+            reviewWait(packet), system.system().scheduler())
+        .whenComplete((r, e) -> listener.tell(STOP));
+  }
+
+  private static final Object STOP = new Object();
+
+  private static Behavior<Object> listener(Consumer<TrajectoryEvent> onEvent) {
+    return Behaviors.receiveMessage(m -> {
+      if (m == STOP) {
+        return Behaviors.stopped();
+      }
+      if (m instanceof TrajectoryEvent e) {
+        onEvent.accept(e);
+      }
+      return Behaviors.same();
+    });
   }
 
   /** Every step's timeout, the revision rounds and one approval wait per action type, plus a margin. */

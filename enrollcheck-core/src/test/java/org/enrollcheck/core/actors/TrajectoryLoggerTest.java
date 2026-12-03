@@ -60,4 +60,21 @@ class TrajectoryLoggerTest {
     assertThat(llm.inputTokens()).isEqualTo(100L);
     assertThat(Json.mapper().readValue(lines.get(0), TrajectoryEvent.class).latencyMs()).isNull();
   }
+
+  /** UI-04: a progress listener is told each event after it is written, in order. */
+  @Test
+  void aProgressListenerGetsEveryEventAfterItIsWritten() throws Exception {
+    Path file = dir.resolve("trajectories/s-2.jsonl");
+    var progress = testKit.<TrajectoryEvent>createTestProbe();
+    var logger = testKit.spawn(TrajectoryLogger.create("s-2", file, Clock.systemUTC(), progress.getRef()), "t2",
+        DispatcherSelector.fromConfig(EnrollCheckSettings.BLOCKING_DISPATCHER));
+
+    logger.tell(TrajectoryLogger.Log.of("session", EventType.SESSION_STARTED, Map.of("packetId", "p")));
+    logger.tell(TrajectoryLogger.Log.of("session", EventType.SESSION_COMPLETED, Map.of()));
+
+    var first = progress.receiveMessage();
+    assertThat(first.eventType()).isEqualTo(EventType.SESSION_STARTED);
+    assertThat(Files.readAllLines(file)).isNotEmpty();
+    assertThat(progress.receiveMessage().seq()).isGreaterThan(first.seq());
+  }
 }

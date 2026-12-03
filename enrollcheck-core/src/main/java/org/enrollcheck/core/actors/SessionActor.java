@@ -100,8 +100,16 @@ public final class SessionActor {
   public static Behavior<Command> create(
       String sessionId, Packet packet, ReviewConfig config, EnrollCheckPlugin plugin, SessionDeps deps,
       ActorRef<ApprovalActor.Command> approvals, ActorRef<Finished> replyTo) {
+    return create(sessionId, packet, config, plugin, deps, approvals, replyTo, null);
+  }
+
+  /** {@code progress}, if not null, is told every trajectory event as it is written (UI-04). */
+  public static Behavior<Command> create(
+      String sessionId, Packet packet, ReviewConfig config, EnrollCheckPlugin plugin, SessionDeps deps,
+      ActorRef<ApprovalActor.Command> approvals, ActorRef<Finished> replyTo,
+      ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress) {
     return Behaviors.setup(ctx -> Behaviors.withTimers(timers ->
-        new SessionActor(ctx, timers, sessionId, packet, config, plugin, deps, approvals, replyTo).start()));
+        new SessionActor(ctx, timers, sessionId, packet, config, plugin, deps, approvals, replyTo, progress).start()));
   }
 
   private final ActorContext<Command> ctx;
@@ -134,7 +142,7 @@ public final class SessionActor {
   private SessionActor(
       ActorContext<Command> ctx, TimerScheduler<Command> timers, String sessionId, Packet packet, ReviewConfig config,
       EnrollCheckPlugin plugin, SessionDeps deps, ActorRef<ApprovalActor.Command> approvals,
-      ActorRef<Finished> replyTo) {
+      ActorRef<Finished> replyTo, ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress) {
     this.ctx = ctx;
     this.timers = timers;
     this.sessionId = sessionId;
@@ -149,7 +157,7 @@ public final class SessionActor {
     this.trajectoryFile = ReportWriter.trajectoryPath(settings.outputDir(), sessionId);
     var blockingSelector = DispatcherSelector.fromConfig(EnrollCheckSettings.BLOCKING_DISPATCHER);
     this.blocking = ctx.getSystem().dispatchers().lookup(blockingSelector);
-    this.logger = ctx.spawn(TrajectoryLogger.create(sessionId, trajectoryFile, deps.clock()), "trajectory", blockingSelector);
+    this.logger = ctx.spawn(TrajectoryLogger.create(sessionId, trajectoryFile, deps.clock(), progress), "trajectory", blockingSelector);
     this.trajectory = new Trajectory(logger, "session");
     this.retriever = ctx.spawn(
         RetrieverActor.create(plugin.id(), deps.knowledge().apply(plugin), trajectory.as("retriever")), "retriever");

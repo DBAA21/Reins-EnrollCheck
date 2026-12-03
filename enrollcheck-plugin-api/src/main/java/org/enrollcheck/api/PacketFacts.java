@@ -28,8 +28,15 @@ public record PacketFacts(Packet packet, Map<String, ExtractedDocument> extracte
     return Optional.ofNullable(packet.attributes().get(name));
   }
 
+  /**
+   * The packet's documents of this type: those declared with it, and untagged ones (UI-03) the Reviewer recorded
+   * as this type. A declared type always wins; the Reviewer's reading only fills in what staff left open.
+   */
   public List<Document> documentsOfType(String documentType) {
-    return packet.documentsOfType(documentType);
+    return packet.documents().stream()
+        .filter(d -> d.declaredType().equals(documentType)
+            || d.isUntagged() && fields(d.documentId()).map(e -> e.documentType().equals(documentType)).orElse(false))
+        .toList();
   }
 
   public Optional<ExtractedDocument> fields(String documentId) {

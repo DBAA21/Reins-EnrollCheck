@@ -141,8 +141,9 @@ class PacketUploadRulesTest {
 
   @Test
   void oddNamesAreCleanedOrRefusedPlainly() {
-    // A control character is dropped from the name; the type was given for the raw name, so it is asked for.
-    assertThat(refused(Map.of(), text("a\u0000b.txt", 10))).containsExactly("Choose a document type for ab.txt.");
+    // A control character is dropped from the name, so a type given for the raw name names no uploaded file.
+    assertThat(refused(Map.of("a\u0000b.txt", "proof_of_address"), text("a\u0000b.txt", 10)))
+        .containsExactly("A document type was chosen for a\u0000b.txt, but no file of that name was uploaded.");
     assertThat(refused(Map.of("x.txt", "proof_of_address"), text("x.txt", 10), text("dir/x.txt", 10)))
         .containsExactly("Two files are named x.txt. Rename one so each can get its own type.");
     assertThat(refused(Map.of("x.txt", "proof_of_address", "y.txt", "proof_of_address"), text("x.txt", 10)))

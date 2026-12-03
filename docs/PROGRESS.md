@@ -19,6 +19,17 @@ Milestones are defined in docs/SPEC.md section 13 (v0.2, 2026-12-02). M1–M3 we
 - Next:
 -->
 
+### 2026-12-03 — M2-2 live progress and untagged documents (reopened M2, sub-slice 2)
+- Done:
+  - UI-04: an optional progress listener on `SubmitPacket`, told each trajectory event after it is written. The web maps events to plain, forward-only phases (`ReviewPhases`) and keeps each packet's phase (`PacketProgress`). It serves them on `GET /api/packets/{id}/events` (server-sent events `phase`, from a dedicated sender thread) and shows the live phase in `GET /api/packets/{id}` while reviewing.
+  - UI-03: plugin-api 1.2.0 adds `Document.UNTAGGED`. `PacketFacts.documentsOfType` uses the Reviewer's recorded type for untagged documents (a declared type wins). The supervisor accepts them, and the web no longer asks for a type for every file.
+- Evidence:
+  - `mvn -q clean test`, exit 0: 364 tests (cli 79, core 197, plugin-api 19, testkit 11, web 23, daycare 30, stub 5), 0 failures.
+  - New: `LiveProgressTest`. On a real HTTP connection, with the Judge held back, the stream shows DOUBLE_CHECKING; after the release it shows DONE in under 2 s and ends.
+  - New: `ReviewPhasesTest` (2), `TrajectoryLoggerTest.aProgressListenerGetsEveryEventAfterItIsWritten`, `UntaggedDocumentsTest` (2: classified satisfies, unclassified counts as nothing), `PacketFactsTest`, `PacketApiTest.anUntaggedFileStillReviews`.
+- Left: the graph sees untagged documents as untagged (DECISIONS). With the offline `fake` LLM, which classifies nothing, an untagged document never counts.
+- Next: reopened M3 backend: named-user approvals, persistence and rerun, sign-in, audit log, outbox, dismiss, FR-27/FR-28.
+
 ### 2026-12-02 — M2-1 FR-11: checks and rules as Reviewer tools (reopened M2, sub-slice 1)
 - Done (branch `m2-v02`, stacked on `m1-v02`):
   - `check_requirement` (applicable requirements only) runs one requirement's standard checks and plugin rules in code (`RuleEngine.runRequirement`). It logs RULE_RESULT with `invokedBy: reviewer` and returns each check's outcome, notes and findings with their summary; a repeat call returns the first result. Its findings are code results that the model can't change or drop.

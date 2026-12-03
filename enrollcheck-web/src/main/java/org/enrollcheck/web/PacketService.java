@@ -21,6 +21,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import org.enrollcheck.api.ApplicantField;
 import org.enrollcheck.api.EnrollCheckPlugin;
+import org.enrollcheck.api.model.Document;
 import org.enrollcheck.api.model.Packet;
 import org.enrollcheck.core.actors.ReviewSupervisor;
 import org.enrollcheck.core.model.ActionStatus;
@@ -49,6 +50,7 @@ public class PacketService implements DisposableBean {
 
   private final ReviewService reviews;
   private final PacketStore store;
+  private final PacketProgress progress;
   private final WebSettings web;
   private final Clock clock;
   /** Report reading and packet.json writes happen here, never on an Akka thread (NFR-05). */
@@ -59,13 +61,19 @@ public class PacketService implements DisposableBean {
   });
 
   @Autowired
-  public PacketService(ReviewService reviews, PacketStore store, WebSettings web) {
-    this(reviews, store, web, Clock.systemDefaultZone());
+  public PacketService(ReviewService reviews, PacketStore store, WebSettings web, PacketProgress progress) {
+    this(reviews, store, web, progress, Clock.systemDefaultZone());
   }
 
-  PacketService(ReviewService reviews, PacketStore store, WebSettings web, Clock clock) {
+  /** Without live progress (tests). */
+  PacketService(ReviewService reviews, PacketStore store, WebSettings web) {
+    this(reviews, store, web, new PacketProgress(), Clock.systemDefaultZone());
+  }
+
+  PacketService(ReviewService reviews, PacketStore store, WebSettings web, PacketProgress progress, Clock clock) {
     this.reviews = reviews;
     this.store = store;
+    this.progress = progress;
     this.web = web;
     this.clock = clock;
   }
@@ -77,7 +85,8 @@ public class PacketService implements DisposableBean {
    * Checks the upload, writes {@code upload/} with manifest.json, and starts the review. Returns the new packet
    * at once (status Reviewing); the review finishes in the background.
    *
-   * @param documentTypes the document type of each file, by file name (UI-03's untagged files: reopened M2)
+   * @param documentTypes the document type of each file, by file name; a file left out is untagged and the
+   *     Reviewer classifies it (UI-03)
    */
   public StoredPacket create(String pluginId, Map<String, String> applicant, Map<String, String> documentTypes,
       List<Upload> uploads) {
@@ -101,13 +110,6 @@ public class PacketService implements DisposableBean {
     if (files.isEmpty() && problems.isEmpty()) {
       problems.add("Add at least one document.");
     }
-    // UI-03 (untagged documents classified by the Reviewer) needs the checks to use the Reviewer's document
-    // type, which is the reopened M2. Until then every file needs a type.
-    for (Upload f : files) {
-      if (!types.containsKey(f.fileName())) {
-        problems.add("Choose a document type for " + f.fileName() + ".");
-      }
-    }
     if (!problems.isEmpty()) {
       throw new UploadException(problems);
     }
@@ -123,7 +125,7 @@ public class PacketService implements DisposableBean {
       for (Upload f : files) {
         String name = String.format(Locale.ROOT, "%02d-%s", n, safeName(f.fileName()));
         Files.write(dir.resolve(name), f.bytes());
-        docs.add(Map.of("documentId", "d" + n, "type", types.get(f.fileName()), "file", name));
+        docs.add(Map.of("documentId", "d" + n, "type", types.getOrDefault(f.fileName(), Document.UNTAGGED), "file", name));
         n++;
       }
       Map<String, Object> manifest = new LinkedHashMap<>();
@@ -152,7 +154,9 @@ public class PacketService implements DisposableBean {
     StoredPacket created = new StoredPacket(packetId, pluginId, answers, asOf, stored, now, PacketStatus.UPLOADED,
         null, null, null, null, Map.of()).reviewing(now);
     store.save(created);
-    reviews.submit(packet).whenCompleteAsync((result, failure) -> finish(created, result, failure), io);
+    progress.start(packetId);
+    reviews.submit(packet, e -> progress.onEvent(packetId, e))
+        .whenCompleteAsync((result, failure) -> finish(created, result, failure), io);
     return created;
   }
 
@@ -166,6 +170,8 @@ public class PacketService implements DisposableBean {
   /** Records the end of a review. Runs on the io thread, never an Akka thread. */
   void finish(StoredPacket stored, ReviewSupervisor.SubmitResult result, Throwable failure) {
     try {
+      progress.ended(stored.packetId(), failure == null && result instanceof ReviewSupervisor.ReviewDone done
+          && done.report().status() == SessionStatus.COMPLETED);
       if (failure != null) {
         log.warn("Review of {} did not finish: {}", stored.packetId(), failure.toString());
         store.save(stored.finished(PacketStatus.FAILED, null, null, STOPPED, Map.of()));
@@ -397,6 +403,7 @@ public class PacketService implements DisposableBean {
     for (StoredPacket p : store.all()) {
       if (p.status() == PacketStatus.REVIEWING) {
         store.save(p.finished(PacketStatus.FAILED, null, null, SERVER_STOPPED, Map.of()));
+        progress.ended(p.packetId(), false);
       }
     }
   }

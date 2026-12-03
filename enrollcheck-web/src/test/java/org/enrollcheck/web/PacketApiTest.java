@@ -184,14 +184,15 @@ class PacketApiTest {
     assertThat(p.get("findings").get(0).get("summary").asText()).isEqualTo("Physical examination statement is missing.");
   }
 
-  /** M1 needs a type for every file; UI-03's untagged documents come with the reopened M2. */
+  /** UI-03: a file may be left untagged; the packet still reviews and the Reviewer classifies the file. */
   @Test
-  void anUntaggedFileIsRefusedForNow() throws Exception {
-    int before = packetCount();
+  void anUntaggedFileStillReviews() throws Exception {
     var form = STUB.resolve("complete/application_form.md");
-    JsonNode e = json(mvc.perform(upload("library-card", APPLICANT).file(file(form))).andExpect(status().isBadRequest()));
-    assertThat(e.get("message").asText()).isEqualTo("Choose a document type for application_form.md.");
-    assertThat(packetCount()).isEqualTo(before);
+    String id = json(mvc.perform(upload("library-card", APPLICANT).file(file(form))).andExpect(status().isAccepted()))
+        .get("packetId").asText();
+    JsonNode p = awaitReport(id);
+    assertThat(p.get("status").asText()).isEqualTo("DONE");
+    assertThat(p.get("documents").get(0).get("typeId").asText()).isEqualTo("untagged");
   }
 
   /** UI-02 and FR-01: refused before any review starts, with a plain message, and nothing is stored. */

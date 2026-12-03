@@ -16,7 +16,7 @@
 
   <properties>
     <enrollcheck.version>0.1.0-SNAPSHOT</enrollcheck.version>
-    <enrollcheck.plugin-api.version>1.1.0</enrollcheck.plugin-api.version>
+    <enrollcheck.plugin-api.version>1.2.0</enrollcheck.plugin-api.version>
 
     <scala.binary.version>2.13</scala.binary.version>
     <akka.version>2.6.21</akka.version>

@@ -124,7 +124,7 @@ public final class ApiViews {
       List<FindingView> findings, List<ActionView> actions, String phase, Instant reviewStartedAt, String error) {}
 
   public static PacketView packet(StoredPacket s, Optional<ReviewReport> report, EnrollCheckPlugin p,
-      int maxReminders) {
+      int maxReminders, Optional<String> livePhase) {
     PacketSummary sum = summary(s, report, Optional.of(p));
     var set = p.requirements();
     List<ApplicantValue> applicant = new ArrayList<>();
@@ -146,10 +146,11 @@ public final class ApiViews {
         .map(a -> action(a, s, sum.applicantName(), email, created, maxReminders)).toList();
     return new PacketView(sum.packetId(), sum.pluginId(), sum.applicantName(), sum.status(), sum.needsApplicant(),
         sum.needsStaff(), sum.createdAt(), s.sessionId(), s.asOfDate().toString(), applicant, docs, reqs,
-        findingViews, actions, phase(s.status()), s.reviewStartedAt(), s.error());
+        findingViews, actions, s.status() == PacketStatus.REVIEWING ? livePhase.orElse(phase(s.status()))
+            : phase(s.status()), s.reviewStartedAt(), s.error());
   }
 
-  /** UI-04's plain phases. Live phases come with the event stream (reopened M2). */
+  /** UI-04's plain phase from the packet status; while reviewing, the live phase (PacketProgress) wins. */
   static String phase(PacketStatus status) {
     return switch (status) {
       case UPLOADED, REVIEWING -> "READING";
