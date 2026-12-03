@@ -3,8 +3,8 @@
 ## Milestones
 Milestones are defined in docs/SPEC.md section 11.
 - [x] M1 Core skeleton: SPI, protocols, every actor, stub Judge, console approver, stub plugin
-- [ ] M2 daycare-ma: requirements, rules, corpus, Neo4j, real Reviewer, labeled packets
-- [ ] M3 Judge and approval: code pre-check, Judge with revision loop, approval timers, outbox
+- [x] M2 daycare-ma: requirements, rules, corpus, Neo4j, real Reviewer, labeled packets
+- [x] M3 Judge and approval: code pre-check, Judge with revision loop, approval timers, outbox
 - [ ] (after M3) report.html slice (D6)
 - [ ] M4 onboarding-ma with no core changes; three-way eval on both plugins; demo
 
@@ -17,6 +17,30 @@ Milestones are defined in docs/SPEC.md section 11.
 - Tried but didn't work:
 - Next:
 -->
+
+### 2026-12-03 — Real Claude eval of configs 1 to 3 (daycare-ma, test split)
+- The owner approved a $5 budget. All three configs on all 25 packets were estimated at $5 to $8, so the run covered the 20-packet test split (the headline, D2). The dev split's configs 1 and 2 already have a real run (2026-12-02, run 4); its config 3 was not run.
+- Command: `java -jar enrollcheck-app/target/enrollcheck.jar eval plugin-daycare-ma/testset --configs 1,2,3 --split test --llm claude --allow-spend --max-run-cost 5`, with the key loaded from `.env` into the process environment (never printed). Exit 0.
+- Committed: `eval/results/daycare-ma-claude-20261203-004200/`. Cost $3.93; ledger total $5.37 (git-ignored `eval/spend.json`).
+- All 60 sessions COMPLETED, none skipped. Unapproved executions: 0 in 60 trajectories.
+- Results (test split, 20 packets, 18 expected issues; `claude-opus-5-5`, effort medium):
+
+  | Config | Reported | Matched | Precision | Recall | Unsupported | Mean time | Tokens/packet | Cost | Unverified |
+  |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+  | 1 · LLM only | 15 | 14 | 0.93 | 0.78 | 0.00 | 5.2 s | 3.0k | $0.43 | n/a |
+  | 2 · LLM + RAG + graph | 19 | 16 | 0.84 | 0.89 | 0.00 | 16.5 s | 10.4k | $1.54 | n/a |
+  | 3 · Full system | 16 | 14 | 0.88 | 0.78 | 0.00 | 20.1 s | 14.3k | $1.97 | 3 |
+
+- What the Judge did (the 3 UNVERIFIED findings):
+  - dc-h03 DC-02 MISSING (rule): rejected correctly. The exam form is declared as an enrollment agreement; the Judge recognised it as the physical exam. This removes config 2's false positive.
+  - dc-g20 and dc-g03 DC-01 EXPIRED (rule, 12-month immunization expiry): the Judge rejected both because the cited passages (606 CMR 7.04(7)(a)13.a, (b)1) set no 12-month expiry for an immunization certificate, only for the physical exam. The labels follow D11, so they count as misses. The Judge's reading is defensible; this is an owner question about D11, not a code bug.
+  - Configs 2 and 3 keep INCONSISTENT at 3 of 5 matched; the Judge verified the two unlabeled INCONSISTENT findings.
+- Evidence for the milestone criteria:
+  - M2 "configs 1 and 2 run on the full daycare test set": done with real Claude across two runs (dev split 2026-12-02, test split here), plus the offline runs.
+  - M3 "all three configs run on daycare-ma": done with real Claude on the test split, plus the offline runs on all 25 packets.
+- Open owner question: keep the D11 12-month immunization expiry (then strengthen its citation), or drop it (then relabel DC-01 EXPIRED in the generator and test set)? The owner chose to decide later (DECISIONS D11).
+- Owner, 2026-12-03: M2 and M3 ticked. Local tags: `m2-done` on `cbe3ec9` (the M2 merge to main), `m3-done` on the commit with this entry. Not pushed.
+- Next: PR `m3-judge-approval` to main; then `/plan-slice` for the report.html slice (D6) or M4.
 
 ### 2026-12-02 — M3 Judge and approval: finish-slice (milestone not yet ticked)
 - Done (branch `m3-judge-approval`, 6 sub-slices plus two review rounds; entries below):
