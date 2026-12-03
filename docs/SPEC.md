@@ -1,40 +1,58 @@
-# EnrollCheck — Requirements Specification (v0.1)
+# EnrollCheck — Requirements Specification (v0.2)
 
-2026-12-01 · Weihong Lian
+2026-12-02 · Weihong Lian
+
+## Changes from v0.1
+
+- Staff now work only in a web app; the CLI is for developers (D6 decided). New Section 4 covers screens, UI requirements, the REST API, design and usability.
+- The code lives in the public Reins-EnrollCheck repo, now with plugin-api, plugin-testkit, BOM, web, CLI and plugin-stub modules (D7 decided).
+- New Section 12: plugins stay extractable now and move to their own repos after course submission.
+- requirements.yaml gains a display name and applicant form fields, so the upload form needs no code per domain.
+- Approval decisions record who made them; packets and audit logs survive a restart.
+- Five milestones instead of four: a thin web slice in M1, polish and a usability check in M5.
+- New decisions D13–D15. Sections after 3 are renumbered.
+
+Repo amendments to the v0.2 text (2026-12-02): NFR-07 keeps "pinned model ID and effort level" because `claude-opus-5-5` rejects sampling parameters; the spec lives at docs/SPEC.md; M4's portability check compares against the `m4-baseline` tag. Current decision status is in docs/DECISIONS.md.
 
 ## 1. Purpose and scope
 
 EnrollCheck reviews one enrollment packet against a domain's requirements and returns verified, cited findings. No outbound action runs without human approval.
 
-It is a domain-free framework on Akka Typed (Java), with Claude as the reasoning engine. All domain knowledge lives in plugins. Two plugins ship at equal depth: daycare-ma (Massachusetts EEC childcare enrollment) and onboarding-ma (Massachusetts employee onboarding).
+It is a domain-free framework on Akka Typed (Java), with Claude as the reasoning engine and a web app for staff. All domain knowledge lives in plugins. Two plugins ship at equal depth: daycare-ma (Massachusetts EEC childcare enrollment) and onboarding-ma (Massachusetts employee onboarding).
 
-| Role | What they do |
-| --- | --- |
-| Staff reviewer | Submits a packet, reads findings, approves or rejects proposed actions |
-| Plugin author | Adds a domain by writing a plugin, with no core change |
-| Evaluator | Runs the evaluation harness and reads the metrics |
+| Role | Uses | What they do |
+| --- | --- | --- |
+| Staff reviewer | Web app | Uploads a packet, reads findings, approves or rejects proposed emails |
+| Admin | Web app | Everything staff do, plus escalations, user accounts and corpus status |
+| Plugin author | Code | Adds a domain by writing a plugin, with no core or UI change |
+| Developer / evaluator | CLI | Ingests corpora and runs the evaluation harness |
 
 The project succeeds when:
 
+- A non-technical staff member uploads a packet, reads the findings and approves a reminder in the web app without help.
 - The three-configuration evaluation runs end to end on both plugins and reports all four metrics.
-- onboarding-ma is added with zero core changes, or every change is logged with a reason.
-- The live demo reviews a childcare packet, shows approval and the audit trail, then reviews an onboarding packet with no code change.
-- No trajectory contains an executed action without a prior approval.
+- onboarding-ma is added with zero core or UI changes, or every change is logged with a reason.
+- The live demo, all in the browser, reviews a childcare packet, approves a reminder, opens the audit log, then reviews an onboarding packet with no code change.
+- No audit log contains an executed action without a prior approval.
 
 ## 2. Core concepts
 
-The core speaks only in generic terms. Words like child, employee or immunization appear only inside plugins.
+The core and the web app speak only in generic terms. Words like child, employee or immunization appear only inside plugins.
 
 | Term | Meaning | Key fields |
 | --- | --- | --- |
-| Packet | One applicant's documents plus a manifest | packetId, pluginId, applicant attributes, asOfDate, documents |
+| Packet | One applicant's documents plus a manifest | packetId, pluginId, applicant attributes, asOfDate, documents, status |
 | Document | One file in a packet | documentId, declared type, file path, text per page |
+| ApplicantField | One field of the upload form, declared by the plugin | id, label, type (text, date, choice, email), required |
 | Requirement | A condition a packet must meet, declared in requirements.yaml | requirementId, document type, checks, appliesWhen, citations |
 | ReviewRule | Deterministic Java check behind one requirement | ruleId, requirementId, evaluate(facts) → candidate findings |
-| Finding | One detected issue | findingId, requirementId, ruleId, type, evidence, citations, status |
+| Finding | One detected issue | findingId, requirementId, ruleId, type, plain-language summary, evidence, citations, status |
 | Citation | The rule and regulation passage a finding rests on | ruleId, chunkId, section label |
-| Action | An outbound step built from findings, such as a reminder email | actionId, action type, recipient role, draft, findingIds, status |
-| TrajectoryEvent | One logged step of a session | sessionId, seq, timestamp, actor, eventType, payload, latency, tokens |
+| Action | An outbound step built from findings, such as a reminder email | actionId, action type, recipient, draft, findingIds, status |
+| ApprovalDecision | One person's decision on one action | actionId, decision, user, time, edited draft |
+| TrajectoryEvent | One logged step of a session; the web app calls the trajectory the audit log | sessionId, seq, timestamp, actor, eventType, payload, latency, tokens |
+
+**Packet status:** Uploaded → Reviewing → Needs approval → Done, or Failed.
 
 **Finding types:** MISSING, EXPIRED, UNSIGNED, INCONSISTENT, plus LATE for a record dated after its deadline (proposed, see D9).
 
@@ -46,11 +64,11 @@ The core speaks only in generic terms. Words like child, employee or immunizatio
 
 ## 3. Functional requirements — core
 
-The core takes a packet in and returns verified, cited findings plus an approval-gated action list, logging every step. Section 7 draws the session flow.
+The core takes a packet in and returns verified, cited findings plus an approval-gated action list, logging every step. Section 8 draws the session flow.
 
 | ID | Requirement | Priority | Acceptance check |
 | --- | --- | --- | --- |
-| FR-01 | Accept a packet as a folder: manifest.json plus document files (PDF, TXT, MD) | Must | A malformed manifest is rejected before any LLM call |
+| FR-01 | Accept a packet from the web upload or the CLI; both produce a folder with manifest.json plus document files (PDF, TXT, MD) | Must | A malformed packet is rejected before any LLM call |
 | FR-02 | Pick the plugin from the manifest's pluginId; unknown IDs fail fast | Must | One build reviews daycare and onboarding packets with no code change |
 | FR-03 | Use the manifest's asOfDate for all date logic, never the system clock | Must | Same packet on a different day gives the same rule results |
 | FR-04 | Extract text per page from every document before review | Must | Page text is stored in the session and logged |
@@ -59,25 +77,84 @@ The core takes a packet in and returns verified, cited findings plus an approval
 | FR-07 | Run sessions concurrently under a configurable limit | Should | Eval runs packets in parallel without passing the limit |
 | FR-08 | Retrieve regulation passages and graph facts for the applicable requirements | Must | Each retrieval logs its query, chunk IDs and scores |
 | FR-09 | Reviewer gets findings from Claude through tool use, as a structured report validated against a JSON schema | Must | Invalid output is retried once, then the step fails with an ERROR event |
-| FR-10 | Every finding carries type, requirementId, at least one citation, and evidence | Must | Schema validation rejects a finding missing any of these |
-| FR-11 | Standard checks (presence, signature, expiry, deadline, consistency) run in code from requirements.yaml, and plugin rules cover the rest. After field extraction the session runs every applicable rule, and the Reviewer gets their results; rules are not Reviewer tools | Must | Each rule has a unit test that needs no LLM |
+| FR-10 | Every finding carries type, requirementId, a plain-language summary, at least one citation, and evidence | Must | Schema validation rejects a finding missing any of these |
+| FR-11 | Standard checks (presence, signature, expiry, deadline, consistency) run in code from requirements.yaml; plugin rules cover the rest; all are Reviewer tools | Must | Each rule has a unit test that needs no LLM |
 | FR-12 | Before the Judge call, code checks that each quote appears on the cited page and each citation resolves | Must | A fabricated quote is rejected with no LLM call |
 | FR-13 | Judge verifies each remaining finding in a separate Claude call (model configurable) and returns VERIFIED or REJECTED with a reason | Must | Every finding ends with exactly one final verdict event |
 | FR-14 | Rejected findings go back to the Reviewer with the reason, at most 2 rounds | Must | After the cap the finding is UNVERIFIED and shown to the human, never dropped silently |
 | FR-15 | Actions are built only from VERIFIED findings | Must | No action references an unverified finding |
-| FR-16 | Each action type the plugin lists waits in ApprovalActor for approve or reject; unlisted types are denied | Must | No ACTION_EXECUTED event without an earlier APPROVED decision |
+| FR-16 | Each action type the plugin lists waits in ApprovalActor for a decision from a named user; unlisted types are denied | Must | No ACTION_EXECUTED event without an earlier APPROVED decision naming its user |
 | FR-17 | A pending approval sends a reminder after a set delay and escalates after N reminders; a timeout never approves | Must | Timer test shows REMINDER, then ESCALATED, and no execution |
 | FR-18 | Approved actions run through an ActionExecutor; v1 writes emails to a local outbox folder, never sends | Must | Approving a reminder creates one outbox file and one ACTION_EXECUTED event |
-| FR-19 | The human can edit an action's draft before approving; the edit is logged | Could | The executed draft equals the last logged draft |
+| FR-19 | The human can edit an action's draft before approving; the edit is logged | Should | The executed draft equals the last logged draft |
 | FR-20 | Every LLM call, tool call, retrieval, verdict, approval step, action and error goes to TrajectoryLogger | Must | With a fake LLM, LLM_REQUEST events equal calls made |
 | FR-21 | Trajectory is append-only JSONL per session; LLM events record model ID, tokens and latency | Must | seq strictly increases and replays the session in order |
 | FR-22 | A completed session returns report.json (findings, actions, counts, trajectory path) and prints a Markdown summary | Must | report.json validates against its schema |
 | FR-23 | A failed session still returns a partial report and its trajectory, with status FAILED | Must | A failing LLM client yields a FAILED report, not a hang |
-| FR-24 | CLI commands: ingest, review (interactive approval) and eval (batch; records actions, never executes them) | Must | All three commands run in the demo |
+| FR-24 | CLI for developers: ingest, review (scripted) and eval (batch; records actions, never executes them) | Must | All three commands run from a fresh clone |
+| FR-25 | Packets, reports and audit logs are stored on disk and survive a restart; a session cut off by a restart shows as Failed with a retry option | Must | Restart mid-review: list intact, packet Failed, retry works |
+| FR-26 | A review can be re-run; each run keeps its own report and audit log | Should | Two runs of one packet appear as two entries |
 
-## 4. Plugin contract
+## 4. Web app for staff
 
-A domain is one plugin JAR implementing EnrollCheckPlugin. The core finds it with Java's ServiceLoader and never imports plugin code.
+Staff use EnrollCheck only through a web app in the browser; they never see the command line, JSON or YAML. An operator starts the system with one command, and staff open a link.
+
+| Screen | What staff do there | Priority |
+| --- | --- | --- |
+| Packets (home) | See every packet with its status, domain, applicant and issue count; search and filter | Must |
+| New packet | Pick the domain, fill a short applicant form, drag in documents, start the review | Must |
+| Packet review | Watch progress live, then read findings as plain-language cards with evidence and the rule behind each | Must |
+| Approvals | One queue of emails waiting for sign-off across all packets; read the draft, then approve, reject or edit | Must |
+| Audit log | A readable timeline of every step and decision for one packet; download the raw log | Must |
+| Outbox | Approved emails, labeled "simulated — not sent" | Should |
+| Document viewer | Open a document at the cited page, with the quoted text highlighted | Should |
+| Admin | Installed domains, corpus ingest status, user accounts | Could |
+
+| ID | Requirement | Priority | Acceptance check |
+| --- | --- | --- | --- |
+| UI-01 | The applicant form is built from the plugin's applicantFields, and the web app writes manifest.json itself | Must | A new plugin's form appears with no frontend change |
+| UI-02 | Upload takes drag-and-drop of PDF, TXT and MD files or one zip, and checks type and size before accepting | Must | A .docx or oversized file is refused with a plain message |
+| UI-03 | Staff may tag each document's type from the plugin's list, or leave it for the Reviewer to classify | Should | An untagged packet still reviews |
+| UI-04 | Review progress updates live without a page refresh: current phase and elapsed time | Must | The phase on screen changes within 2 s of the session |
+| UI-05 | Each finding card shows a type badge, one plain-language sentence, the requirement, the cited regulation excerpt, and the evidence quote with document and page | Must | All parts present on every VERIFIED finding |
+| UI-06 | UNVERIFIED findings sit in their own "Needs a human look" group | Must | Never mixed with verified findings |
+| UI-07 | Staff can dismiss a finding as wrong, with a reason; the dismissal is logged | Should | The dismissal appears in the audit log |
+| UI-08 | Approve, reject or edit a draft in one step; each decision records who made it and when | Must (edit: Should) | The audit log names the user behind every decision |
+| UI-09 | Waiting approvals show their age; reminders and escalations appear as badges and a banner | Must | Timer test shows the reminder badge, then the escalated state |
+| UI-10 | The audit log uses plain event names (for example "Judge rejected finding 3: quote not found"), with filters and a raw-JSON toggle | Must | Every trajectory event has a readable line |
+| UI-11 | The frontend holds no domain words; every domain label (fields, document types, requirement names) comes from the plugin through the API | Must | The frontend passes the same deny-list check as the core |
+| UI-12 | Errors are plain and actionable, with a retry button (for example "The review stopped because Claude did not respond. Try again.") | Must | A fault-injection run shows the message and retry works |
+| UI-13 | Sign-in with simple local accounts and two roles, Staff and Admin (D15) | Should | Signed-out users see only the sign-in page |
+
+**Design and usability**
+
+- One DESIGN.md at the repo root sets the visual language: a file picked from [VoltAgent/awesome-design-md](https://github.com/VoltAgent/awesome-design-md) (MIT), adapted with EnrollCheck's own name and colors, with its source noted (D14).
+- Its tokens (colors, type, spacing) go into the Tailwind theme in M1, so screens never need restyling later.
+- Plain words everywhere: "Audit log", not "trajectory"; "Needs approval", not "PENDING_APPROVAL".
+- Works on laptops and tablets in current Chrome, Edge and Safari; WCAG 2.1 AA contrast; keyboard access for the core tasks.
+- English interface, with all strings in one translation file so a Chinese version can follow (Could).
+- Usability check (Should): two non-technical staff upload a packet, read the findings and approve a reminder unaided; what they stumble on goes into the final report.
+
+**REST API** (domain-free; the frontend and the tests use only these)
+
+| Method and path | Purpose |
+| --- | --- |
+| GET /api/plugins | Installed domains with display names, applicant fields and document types |
+| POST /api/packets | Upload documents plus the applicant form; starts a review |
+| GET /api/packets | Packet list with status and issue counts |
+| GET /api/packets/{id} | Report: findings, actions, status |
+| GET /api/packets/{id}/events | Live progress (server-sent events) |
+| GET /api/packets/{id}/audit | Audit log, paged; raw JSONL download |
+| GET /api/packets/{id}/documents/{docId} | Document file for the viewer |
+| POST /api/packets/{id}/rerun | Start a new review of the same packet |
+| POST /api/packets/{id}/findings/{findingId}/dismiss | Dismiss a finding with a reason |
+| GET /api/approvals | Waiting actions across all packets |
+| POST /api/approvals/{actionId} | Approve, reject or edit; the server records the signed-in user |
+| GET /api/outbox | Executed (simulated) emails |
+
+## 5. Plugin contract
+
+A domain is one plugin JAR implementing EnrollCheckPlugin from the thin enrollcheck-plugin-api module. The core finds plugins with Java's ServiceLoader and never imports plugin code.
 
 ```java
 public interface EnrollCheckPlugin {
@@ -92,17 +169,24 @@ public interface EnrollCheckPlugin {
 
 | Plugin supplies | Form | Used for |
 | --- | --- | --- |
-| requirements.yaml | Resource file | Document types and their fields, requirements, checks, conditions, citations |
+| requirements.yaml | Resource file | Display name, applicant form fields, document types and their fields, requirements, checks, conditions, citations |
 | Custom ReviewRules | Java classes | Logic the standard checks cannot express |
 | Regulation corpus | Markdown or text, one section label per passage | Chunking, embedding, citations |
 | Approval-gated actions | Action types + email templates | What needs sign-off and what the draft says |
 | Business calendar | Optional override | Deadline math such as "3 business days" |
+| Neo4j seed data | Optional Cypher | Graph structure beyond what the core derives from requirements.yaml |
 | Labeled test set | Packets + expected.json | Evaluation |
 
-requirements.yaml uses one domain-free schema. Each document type lists the fields the Reviewer must extract; checks refer to those fields and to applicant attributes from the manifest.
+requirements.yaml uses one domain-free schema. The web app builds its upload form from applicantFields; each document type lists the fields the Reviewer must extract; checks refer to those fields and to applicant attributes. An excerpt:
 
 ```yaml
 plugin: onboarding-ma
+displayName: Employee onboarding (Massachusetts)
+applicantFields:
+  - { id: employeeName, label: Employee name, type: text, required: true }
+  - { id: startDate, label: First day of work, type: date, required: true }
+  - { id: residency, label: Tax residency, type: choice, options: [resident, nonresident-alien] }
+  - { id: email, label: Employee email, type: email, required: true }
 documentTypes:
   - id: form-i9
     label: Form I-9
@@ -122,12 +206,12 @@ requirements:
 
 Contract rules:
 
-- The core has no dependency on any plugin; plugins depend only on the core's spi package (Maven module graph plus an ArchUnit test).
-- CI fails if core source contains a word from a domain deny-list (child, immunization, employee, I-9, EEC, and so on).
-- Adding a plugin means adding its JAR to the classpath, with no core rebuild.
+- Plugins depend only on enrollcheck-plugin-api, plus enrollcheck-plugin-testkit in test scope; never on core internals (ArchUnit test).
+- CI fails if the core or the frontend contains a word from a domain deny-list (child, immunization, employee, I-9, EEC, and so on).
+- Adding a plugin means adding its JAR, with no core, web or frontend rebuild.
 - Code both plugins need goes in the core; code only one needs stays in that plugin.
 
-## 5. Domain plugins
+## 6. Domain plugins
 
 Both plugins reach the same depth: requirements, rules, a cited corpus, a Neo4j graph, and 20–30 labeled packets each. Values marked "confirm" are taken from the corpus during the build, not from memory.
 
@@ -141,7 +225,7 @@ Both plugins reach the same depth: requirements, rules, a cited corpus, a Neo4j 
 | DC-04 | Enrollment agreement signed by a parent or guardian | presence, signature | MISSING, UNSIGNED |
 | DC-05 | Child's name and date of birth match across all documents | consistency | INCONSISTENT |
 
-Expiry applies to every document type that declares a validity period. Corpus: Massachusetts EEC licensing regulations (606 CMR 7.00), one passage per regulation section.
+Applicant form: child name, date of birth, enrollment start date, parent or guardian name and email. Expiry applies to every document type that declares a validity period. Corpus: Massachusetts EEC licensing regulations (606 CMR 7.00), one passage per regulation section.
 
 ### onboarding-ma — Massachusetts employee onboarding
 
@@ -155,11 +239,11 @@ Expiry applies to every document type that declares a validity period. Corpus: M
 | OB-06 | New-hire report filed with DOR within 14 days of the first day of work | presence of a filing record, deadline | MISSING, LATE |
 | OB-07 | Employee name and date of birth match across all forms | consistency | INCONSISTENT |
 
-OB-01 is new: the proposal names only the Section 2 deadline, and USCIS also sets a day-one deadline for Section 1. Business-day counting (weekends, holidays) is confirmed from the I-9 instructions.
+Applicant form: employee name, date of birth, first day of work, tax residency, employee email. OB-01 is new in this spec: the proposal names only the Section 2 deadline, and USCIS also sets a day-one deadline for Section 1. Business-day counting (weekends, holidays) is confirmed from the I-9 instructions.
 
 Corpus: USCIS Form I-9 instructions, IRS Form W-4 instructions, and Massachusetts DOR and DFML guidance on M-4, [new-hire reporting](https://www.mass.gov/how-to/report-new-hires) and the [PFML notice](https://www.mass.gov/info-details/informing-your-workforce-about-paid-family-and-medical-leave).
 
-## 6. Knowledge layer: RAG and Neo4j
+## 7. Knowledge layer: RAG and Neo4j
 
 Neo4j 5.x holds both kinds of knowledge: regulation chunks with embeddings in a vector index, and a graph linking packets, documents, requirements, rules and regulation sections. Anthropic offers no embedding model of its own ([docs](https://platform.claude.com/docs/en/build-with-claude/embeddings)), so the embedding model is a separate choice (D5).
 
@@ -193,31 +277,36 @@ OPTIONAL MATCH (r)-[:CITES]->(c:RegulationChunk)
 RETURN r.id AS requirement, t.label AS documentType, collect(c.section) AS citations
 ```
 
-## 7. Actor architecture
+## 8. Architecture
 
-Seven actors run each review: the Supervisor spawns one SessionActor per packet, which asks three workers in turn and sends actions to the ApprovalActor.
+Seven actors run each review behind a thin web layer: the Supervisor spawns one SessionActor per packet, which asks three workers in turn and sends actions to the ApprovalActor.
 
 ```mermaid
 flowchart TB
-    CLI["CLI (staff reviewer)<br/>review · eval · ingest"]
-    SUP["Supervisor<br/>one session per packet"]
+    UI["Web app (staff)<br/>upload · findings · approvals · audit log"]
+    WEB["Web layer<br/>REST API + live updates"]
+    CLI["CLI (developer)<br/>ingest · eval"]
     REG["Plugin registry<br/>ServiceLoader lookup"]
-    APR["ApprovalActor<br/>timers: remind, escalate<br/>approved → outbox file"]
+    SUP["Supervisor<br/>one session per packet"]
+    APR["ApprovalActor<br/>timers: remind, escalate<br/>approved → outbox"]
     SES["SessionActor<br/>per-session child, stops itself<br/>retrieve → review → judge → approve<br/>supervises its workers (backoff)"]
-    TRJ["TrajectoryLogger<br/>every step, in order<br/>JSONL per session"]
+    TRJ["TrajectoryLogger<br/>every step, JSONL per session"]
     RET["Retriever<br/>vector search + named graph queries"]
     REV["Reviewer<br/>Claude tool loop → findings<br/>rules + retrieval as tools"]
     JDG["Judge<br/>code check, then Claude verdict<br/>≤ 2 revise rounds"]
     NEO[("Neo4j 5.x<br/>graph + vector index")]
     CLA["Claude API<br/>tool use · structured output · async calls"]
 
-    CLI -->|packet| SUP
+    UI -->|HTTP| WEB
+    WEB -.->|live updates| UI
+    WEB -->|submit, status| SUP
+    CLI -->|submit, eval| SUP
     REG -->|plugin| SUP
     SUP -->|spawn| SES
     SES -->|actions| APR
-    APR -->|approval request| CLI
-    CLI -->|approve / reject| APR
+    WEB -->|approve / reject| APR
     SES -.->|tell| TRJ
+    WEB -->|reads audit log| TRJ
     SES -->|ask| RET
     SES -->|ask| REV
     SES -->|ask| JDG
@@ -232,7 +321,7 @@ flowchart TB
     class NEO,CLA ext
 ```
 
-*Solid arrows: ask or message (every ask has a timeout). Dotted: tell, fire-and-forget. Dashed boxes: external systems. External calls return a CompletionStage, piped back with pipeToSelf. Every actor tells TrajectoryLogger.*
+*Solid arrows: ask or message (every ask has a timeout). Dotted: tell or live update. Dashed boxes: external systems. External calls return a CompletionStage, piped back with pipeToSelf. Every actor tells TrajectoryLogger.*
 
 Each course concept must be visible in code and covered by a test or the demo. The README maps each one to its class.
 
@@ -241,7 +330,7 @@ Each course concept must be visible in code and covered by a test or the demo. T
 | Typed Behaviors, explicit protocols | Every actor; messages are Java records under one sealed interface per actor | No untyped receive anywhere |
 | Behavior switching | SessionActor returns a new Behavior per phase | Unit test walks every phase with the fake LLM |
 | Per-session child actor | One SessionActor per packet, stopped when its report is sent | No session actor left after completion |
-| Ask from outside an actor | CLI submits a packet with AskPattern.ask and awaits the report | Demo |
+| Ask from outside an actor | The web layer and CLI submit packets and read status with AskPattern.ask | API test and demo |
 | Request-response with ask | Session asks Retriever, Reviewer and Judge, each with a configurable timeout | A timeout becomes an ERROR event, not a hang |
 | Adapted response | Approval decisions reach the session through a message adapter | Approval unit test |
 | Generic response wrapper | Workers answer with StatusReply: a result or a validation error | Invalid-output test |
@@ -251,7 +340,7 @@ Each course concept must be visible in code and covered by a test or the demo. T
 | Supervision | Workers restart with backoff on client failure, then escalate | Fault-injection test |
 | Cluster (D8) | Single-node cluster, Supervisor as cluster singleton, no sharding | Starts with cluster config |
 
-## 8. Non-functional requirements
+## 9. Non-functional requirements
 
 Safety and traceability come first: no unapproved action, no unsupported finding, and a complete trail for every session.
 
@@ -264,14 +353,17 @@ Safety and traceability come first: no unapproved action, no unsupported finding
 | NFR-05 | Non-blocking | No blocking I/O on Akka's default dispatcher: async clients with pipeToSelf, or a dedicated blocking dispatcher | Dispatcher declared in config; no blocking call in actor code |
 | NFR-06 | Bounded cost | Per-session caps on LLM calls and tool steps (configurable); tokens logged per call | Hitting a cap ends the session with BUDGET_EXCEEDED |
 | NFR-07 | Reproducibility | Pinned model ID and effort level (the model accepts no sampling parameters), model IDs pinned in config, asOfDate from the manifest, seeded test-set generator | Eval output records model IDs and a config hash |
-| NFR-08 | Privacy | Synthetic data only; trajectories, reports and outbox are git-ignored; secrets come only from environment variables | CI fails on a committed .env file or key pattern |
-| NFR-09 | Testability | CI runs with a scripted fake LLM and needs no API key; Neo4j tests use Testcontainers | GitHub Actions passes with no secrets set |
-| NFR-10 | Portability | The core has no domain vocabulary and no plugin dependency | ArchUnit test and deny-list check pass in CI |
+| NFR-08 | Privacy | Synthetic data only; uploads, trajectories, reports and outbox live in a git-ignored data folder; secrets come only from environment variables | CI fails on a committed .env file or key pattern |
+| NFR-09 | Testability | CI runs with a scripted fake LLM and needs no API key; Neo4j tests use Testcontainers; frontend unit tests plus one browser test of the staff flow | GitHub Actions passes with no secrets set |
+| NFR-10 | Portability | The core and frontend hold no domain vocabulary; the core has no plugin dependency | ArchUnit test and deny-list check pass in CI |
 | NFR-11 | Performance | Review time per packet is measured per configuration; no hard target in v1 | Eval summary reports mean and max time |
+| NFR-12 | Usability | The core staff tasks need no training | Usability check in Section 4 |
+| NFR-13 | Web security | Listens on localhost by default; uploads checked by type and size; sign-in required when enabled; no secret ever reaches the browser | Disallowed upload refused; the API key appears in no response |
+| NFR-14 | Startup | One command (docker compose up) starts Neo4j and the app; staff only open a link | README quick start works on a clean machine with Docker |
 
-## 9. Evaluation
+## 10. Evaluation
 
-The harness runs three configurations on both plugins' test sets and reports precision, recall, unsupported-claim rate and time per packet.
+The harness runs three configurations on both plugins' test sets and reports precision, recall, unsupported-claim rate and time per packet. The usability check (Section 4) is reported separately.
 
 **Test sets**
 
@@ -299,75 +391,112 @@ Config 3's code pre-check pushes its structural unsupported rate near zero by de
 
 Output: results.csv (one row per packet and configuration) and summary.md (one table per plugin, plus a per-type breakdown). One run per cell by default; --repeat 3 reports mean and range. Portability is logged in docs/core-changes.md, target zero entries.
 
-## 10. Repository, build and deliverables
+## 11. Repository, build and deliverables
 
-One GitHub repository, Maven multi-module, with CI that builds and tests every module without secrets. This spec lives in the repo as docs/SPEC.md.
+One public GitHub repository, Reins-EnrollCheck, Maven multi-module, with CI that builds and tests everything without secrets. This spec lives in the repo as docs/SPEC.md.
 
 | Module | Contains | Depends on |
 | --- | --- | --- |
-| enrollcheck-core | Actors, message protocols, spi package, standard checks, Claude, Neo4j and embedding clients, trajectory, report | — |
-| plugin-daycare-ma | requirements.yaml, custom rules, EEC corpus, labeled test set | core spi |
-| plugin-onboarding-ma | requirements.yaml, custom rules, federal and Massachusetts corpus, labeled test set | core spi |
-| enrollcheck-app | CLI (ingest, review, eval), eval harness, test-set generator, config | core; plugins at runtime only |
+| enrollcheck-bom | Versions of all modules and key libraries | — |
+| enrollcheck-plugin-api | EnrollCheckPlugin, ReviewRule and data types only; semantic versioning | — |
+| enrollcheck-plugin-testkit | Fake LLM, plugin loader, run-one-packet harness | plugin-api |
+| enrollcheck-core | Actors, protocols, standard checks, Claude, Neo4j and embedding clients, trajectory, report | plugin-api |
+| enrollcheck-web | REST API, live updates, sign-in; serves the built frontend | core |
+| frontend/ | React + TypeScript + Vite + Tailwind source, built into enrollcheck-web | — |
+| enrollcheck-cli | ingest, scripted review, eval harness, test-set generator | core |
+| plugin-stub | One-rule plugin for core and web tests | plugin-api |
+| plugin-daycare-ma | requirements.yaml, rules, EEC corpus, Neo4j seed data, labeled test set | plugin-api; testkit (test) |
+| plugin-onboarding-ma | Same for onboarding | plugin-api; testkit (test) |
 
 **Build rules**
 
 - Java 21 (records and sealed interfaces for message protocols), unless the course's Akka version needs 17.
 - Akka Typed version pinned to the course setup; CI must resolve it without local-only credentials.
-- Neo4j 5.x through docker-compose locally; Testcontainers in integration tests.
-- Settings in application.conf; secrets only from environment variables (ANTHROPIC_API_KEY, NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD, plus an embedding key if D5 needs one).
-- GitHub Actions on every push and pull request: build, unit tests, integration tests.
+- Maven builds the frontend too, so one mvn package produces the whole app; CI installs a Node LTS release.
+- Neo4j 5.x and the app run through docker compose; integration tests use Testcontainers.
+- Secrets only from environment variables: ANTHROPIC_API_KEY, NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD, plus an embedding key if D5 needs one.
+- The existing CI stays (build workflow, Dependabot, CodeQL, branch ruleset); add frontend lint, unit tests and the browser test of the staff flow.
 
 | Deliverable | Contents | Done when |
 | --- | --- | --- |
-| Source on GitHub | The modules above, unit and integration tests, CI | CI is green on main |
-| README | Architecture, setup, how to write a plugin, course concept → class map | A new reader runs the demo from the README alone |
-| Final report | Design rationale, results for both plugins, core-change log, lessons learned | Its result tables come straight from summary.md |
-| Live demo | Childcare packet → approval → audit trail → onboarding packet, no code change | The docs/demo.md script runs end to end |
+| Source on GitHub | The modules above, unit, integration and browser tests, CI | CI is green on main |
+| README | Architecture, one-command quick start, how to write a plugin, course concept → class map | A new reader runs the demo from the README alone |
+| Staff guide | One page with screenshots: upload, read findings, approve, open the audit log | A staff member follows it without help |
+| Final report | Design rationale, results for both plugins, usability notes, core-change log, lessons learned | Its result tables come straight from summary.md |
+| Live demo | In the browser: childcare packet → findings → approval → audit log → onboarding packet, no code change | The docs/demo.md script runs end to end |
 
-## 11. Milestones and acceptance criteria
+## 12. Plugin extraction readiness
 
-Four milestones, each ending in a demoable system. Dates wait on the final deadline (D1).
+Both plugins stay in this repo until the course is submitted, then move to their own repos. Until then they are written so the move is mechanical, with no refactoring.
 
-1. **M1 · Core skeleton.** Plugin SPI, message protocols, every actor, a stub Judge that verifies everything, a console approver, and a stub plugin with one rule.
-    - Done when: review runs a stub packet end to end with the fake LLM and with one real Claude call, writes report.json and a trajectory, and CI is green.
-2. **M2 · daycare-ma.** requirements.yaml, rules, EEC corpus ingested, Neo4j graph, real Claude Reviewer with tools, 20–30 labeled packets.
-    - Done when: configs 1 and 2 run on the full daycare test set and summary.md is produced.
-3. **M3 · Judge and approval.** Code pre-check, real JudgeActor with the revision loop, ApprovalActor with timers and escalation, outbox executor.
-    - Done when: all three configs run on daycare-ma, the approval timer test passes, and no trajectory shows an unapproved execution.
-4. **M4 · onboarding-ma.** Same depth as daycare-ma, added without core changes.
-    - Done when: the three-way evaluation runs on both plugins, core-changes.md is empty or every entry is explained, and the demo script runs end to end.
+| ID | Rule now | Priority | Check |
+| --- | --- | --- | --- |
+| PX-01 | Plugins depend only on enrollcheck-plugin-api, plus enrollcheck-plugin-testkit in test scope; never on core internals | Must | ArchUnit test |
+| PX-02 | All plugin assets (requirements.yaml, rules, regulation corpus, Neo4j seed data, labeled test set) live inside the plugin module; no references to sibling modules or repo-root files | Must | Each plugin builds and tests with only api, testkit and the BOM |
+| PX-03 | Plugin poms take versions from enrollcheck-bom, not from private parent-pom settings | Must | A plugin pom builds when copied out with only the BOM |
+| PX-04 | enrollcheck-plugin-api follows semantic versioning; every breaking interface change gets a major version and an entry in docs/decisions | Must | Version bump and decision entry on every breaking api change |
+| PX-05 | The web app and CLI can also load plugin JARs from a plugins/ folder | Could | Dropping the stub JAR into plugins/ adds its domain to the upload screen |
 
-If time runs short, cut in this order: draft editing (FR-19), repeated eval runs, sentence-window retrieval (KR-04), deeper immunization checks (D11).
+This rule is in CLAUDE.md so the coding agent follows it from the start (see "Plugin extraction readiness (decision)" there).
 
-## 12. Out of scope
+Extraction steps, after course submission:
 
-v1 leaves out anything that touches real people, real systems or production operation.
+1. Publish enrollcheck-plugin-api, enrollcheck-plugin-testkit and enrollcheck-bom to Maven Central under io.github.dbaa21, or through JitPack. Avoid GitHub Packages here: its Maven registry needs a token even for public packages, which blocks outside users.
+2. Extract each plugin with its history: git filter-repo --subdirectory-filter plugin-daycare-ma, then the same for plugin-onboarding-ma.
+3. Keep plugin-stub in the main repo for tests; the app loads plugins from the plugins/ folder or as Maven dependencies.
+4. Give each plugin repo a slim CI (build, CodeQL, Dependabot) generated from a template repository.
+5. Optional: an enrollcheck-plugin-template repo showing a third-party plugin built elsewhere and dropped in as a JAR.
+
+## 13. Milestones and acceptance criteria
+
+Five milestones, each ending in a demoable system. Dates wait on the final deadline (D1).
+
+1. **M1 · Skeleton end to end.** BOM, plugin-api, testkit, core actors with a stub Judge and an auto-approver, fake LLM, plugin-stub, REST API, and a bare web page that uploads a stub packet and shows its report; DESIGN.md tokens wired into the Tailwind theme.
+    - Done when: a stub packet goes from browser upload to report, and also through the CLI, with one real Claude call; CI is green.
+2. **M2 · daycare-ma.** requirements.yaml with applicant fields, rules, EEC corpus ingested, Neo4j graph, real Claude Reviewer with tools, 20–30 labeled packets; New packet and Packet review screens.
+    - Done when: a daycare packet is uploaded through the form and its findings read in the browser; configs 1 and 2 run on the daycare test set.
+3. **M3 · Judge, approvals and audit.** Code pre-check, real Judge with the revision loop, ApprovalActor with timers and escalation, outbox; Approvals, Audit log and Outbox screens; sign-in.
+    - Done when: all three configs run on daycare-ma, the timer test passes, and every approval in the audit log names its user.
+4. **M4 · onboarding-ma.** Same depth as daycare-ma, added with no core or UI change.
+    - Done when: the onboarding form and findings appear in the web app without frontend edits, and the three-way evaluation runs on both plugins. Portability: `git diff --stat m4-baseline..HEAD -- enrollcheck-core enrollcheck-web frontend` is empty, or every change is listed in docs/core-changes.md with its reason.
+5. **M5 · Polish and usability.** Document viewer, visual polish against DESIGN.md, staff guide, usability check with two staff, demo script.
+    - Done when: two staff complete the core tasks unaided and the browser demo runs end to end.
+
+If time runs short, cut in this order: quote highlighting, draft editing (FR-19), the Admin screen, repeated eval runs, sentence-window retrieval (KR-04), deeper immunization checks (D11).
+
+## 14. Out of scope
+
+v1 leaves out anything that touches real people, real systems or public hosting.
 
 - Real personal data, real packets from the centers, and real email or SMS sending.
+- Public hosting, cloud deployment, single sign-on and multi-tenant use; the app runs on one machine.
+- Phone-sized layouts; the web app targets laptops and tablets.
 - OCR of scanned or handwritten pages, and image documents (unless D3 changes).
 - Checking the identity documents behind Form I-9 (Lists A, B, C) or E-Verify.
 - Legal advice or a compliance guarantee; findings are review aids for staff.
-- Authentication, multiple users, and a web UI (unless D6 changes).
-- Cluster sharding, multi-node deployment and hosting.
-- Akka Persistence: a crashed session restarts from scratch.
+- Cluster sharding and multi-node deployment.
+- Akka Persistence for in-flight sessions: a session cut off by a restart is marked Failed and re-run.
 - Fine-tuning any model.
+- The plugin extraction itself (Section 12), which happens after course submission.
 
-## 13. Open decisions
+## 15. Open decisions
 
-Twelve decisions shape the build. Each has a recommended default; once settled, it moves into the sections above.
+Fifteen decisions shape the build; D6 and D7 are now settled. Each open one has a recommended default; once settled, it moves into the sections above. The current status of every decision is tracked in docs/DECISIONS.md.
 
 | # | Decision | Options | Recommended default |
 | --- | --- | --- | --- |
 | D1 | Final deadline and milestone dates | — | Needed from you |
 | D2 | Course expectations for evaluation format and test-set size | — | Ask the instructor; plan 25 packets per plugin meanwhile |
 | D3 | Packet input format | (a) manifest + text-based PDF, TXT, MD, with text extracted locally (Apache PDFBox); (b) also send PDFs and images straight to Claude | (a): quotes can be checked in code |
-| D4 | LLM client library | (a) the official [Anthropic Java SDK](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/java); (b) Spring AI, which the course LLM lecture names for use with Akka | (a): its async client returns CompletableFuture for pipeToSelf, and a hand-run tool loop logs every call. Switch to (b) if the course grades Spring AI use |
+| D4 | LLM client library | (a) the official [Anthropic Java SDK](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/java); (b) Spring AI, which the course LLM lecture names for use with Akka | (a): its async client returns CompletableFuture for pipeToSelf, and a hand-run tool loop logs every call. Switch to (b) if the course grades Spring AI use; D13 (a) makes that easy |
 | D5 | Embedding model | (a) local in-process model (e.g. all-MiniLM-L6-v2 via ONNX); (b) Voyage AI API; (c) another hosted API | (a): free, offline, works in CI |
-| D6 | Human interface | (a) CLI with interactive approval; (b) add a small HTTP API or web page | (a); (b) only as a stretch |
-| D7 | Repository and starting point | (a) new multi-module repo, porting useful midterm pieces; (b) extend the midterm repo; (c) three separate repos | (a) |
+| D6 | Human interface | — | **Decided:** web app for staff (Section 4); CLI for developers |
+| D7 | Repository | — | **Decided:** one public repo, Reins-EnrollCheck; plugins move out after submission (Section 12) |
 | D8 | Cluster setup | (a) plain local ActorSystem; (b) like the midterm: single node, singleton supervisor, no sharding | (b) |
 | D9 | Finding type for missed deadlines | Add LATE, or fold deadlines into EXPIRED | Add LATE |
 | D10 | What config 1 includes | Pure LLM (no tools, no rules), or LLM plus rule results | Pure LLM baseline |
 | D11 | daycare-ma values | Immunization depth (presence, provider signature, dates vs full dose-by-age schedule); exam validity window; minimum emergency contacts | Presence + signature + dates; you supply the window and the count |
 | D12 | Nonresident-alien withholding form | The proposal says M-4A; confirm the current form name against DOR's forms before writing OB-04 | Verify before coding |
+| D13 | Web stack | (a) Spring Boot web layer (REST, uploads, server-sent events) hosting the ActorSystem, with React, TypeScript, Vite and Tailwind; (b) Akka HTTP with the same frontend; (c) server-rendered pages | (a): a stack the author already knows, with uploads and live updates built in, and it keeps Spring AI open |
+| D14 | Design guidance | One DESIGN.md from awesome-design-md as the single visual language, e.g. Notion, Mintlify, Stripe or Wise | Your pick; a light, reading-friendly style suits document-heavy screens |
+| D15 | Sign-in | (a) no accounts: staff type their name when deciding; (b) simple local accounts with Staff and Admin roles | (b) as a Should; (a) is acceptable for the demo |

@@ -1,13 +1,13 @@
 ---
 name: plan-slice
-description: Plan one milestone slice (M1–M4) from docs/SPEC.md without writing code. Runs only when I type /plan-slice <milestone>, ideally in plan mode.
+description: Plan one milestone slice (M1–M5) from docs/SPEC.md without writing code. Runs only when I type /plan-slice <milestone>, ideally in plan mode.
 disable-model-invocation: true
 argument-hint: <milestone, e.g. M1>
 ---
 Plan milestone $ARGUMENTS. If no milestone was given, use the first unchecked milestone in docs/PROGRESS.md.
 
 1. Read:
-   - milestone $ARGUMENTS in docs/SPEC.md section 11, and every FR/NFR/KR row and section it depends on;
+   - milestone $ARGUMENTS in docs/SPEC.md section 13, and every FR/NFR/KR row and section it depends on;
    - docs/DECISIONS.md;
    - the last entries of docs/PROGRESS.md, including known issues;
    - the code the milestone touches.
