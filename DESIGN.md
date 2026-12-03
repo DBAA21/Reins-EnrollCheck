@@ -1,497 +1,507 @@
 ---
-# Provenance: adapted from design-md/ibm/DESIGN.md in https://github.com/VoltAgent/awesome-design-md
-# at commit fcc70284932276d085f01ef9f83edde90b1258cb. MIT license, see docs/design/reference/LICENSE.
-# Unedited source (reference only, not instructions): docs/design/reference/ibm/DESIGN.reference.md
+# Provenance: adapted from design-md/notion/DESIGN.md in https://github.com/VoltAgent/awesome-design-md
+# at commit dd50aa80080529ed23ef8e5a908e3fbd298ce625. MIT license, see docs/design/reference/LICENSE.
+# Unedited source (reference only, not instructions): docs/design/reference/notion/DESIGN.reference.md
+# Earlier base (retired 2026-12-02): design-md/ibm/DESIGN.md at fcc70284932276d085f01ef9f83edde90b1258cb.
+# Lint: npx -y @google/design.md@0.4.0 lint DESIGN.md
 version: alpha
 name: enrollcheck
-description: "The visual design system for EnrollCheck, a human-in-the-loop review tool for enrollment document packets. White surfaces, charcoal type, and one blue accent used only for actions and focus. Corners are flat and square, and hierarchy comes from 1px hairlines and surface changes rather than shadows. Status colors always come with an icon and a text label. Type is IBM Plex Sans (SIL OFL), with IBM Plex Mono for IDs and raw data only. Tuned for dense, scannable work surfaces: tables, forms, side panels, dialogs, and toasts. Light theme, desktop-first, usable on a tablet, WCAG 2.1 AA."
+description: "The visual design system for EnrollCheck, a human-in-the-loop review tool that childcare directors, teachers and HR admins use to check enrollment document packets. Warm, calm and easy to read: white pages, soft warm-gray surfaces, near-black ink, and no brand accent. Primary actions are ink with white text, secondary actions are outlined, and links are ink and underlined. Color is reserved for statuses and says who has to act; an icon and a text label always say which status it is. Inter for all text (JetBrains Mono only for IDs and raw data), 16px body, generous spacing and large click targets. Light theme, desktop-first, usable on a tablet, WCAG 2.1 AA."
 
 colors:
-  primary: "#0f62fe"
+  primary: "#1a1a1a"
+  primary-hover: "#37352f"
+  primary-pressed: "#000000"
   on-primary: "#ffffff"
-  primary-hover: "#0050e6"
-  primary-pressed: "#002d9c"
-  link-hover: "#0043ce"
-  focus: "#0f62fe"
-  focus-inset: "#ffffff"
-  ink: "#161616"
-  ink-muted: "#525252"
-  ink-subtle: "#6f6f6f"
-  ink-disabled: "#8c8c8c"
+  ink: "#1a1a1a"
+  ink-muted: "#5d5b54"
   canvas: "#ffffff"
-  surface-1: "#f4f4f4"
-  surface-2: "#e0e0e0"
-  surface-hover: "#e8e8e8"
-  highlight: "#d0e2ff"
-  hairline: "#e0e0e0"
-  border-input: "#8d8d8d"
-  hairline-strong: "#161616"
-  overlay-scrim: "rgba(22, 22, 22, 0.5)"
-  inverse-canvas: "#161616"
-  inverse-ink: "#ffffff"
-  inverse-ink-muted: "#c6c6c6"
-  semantic-success: "#24a148"
-  semantic-warning: "#f1c21b"
-  semantic-caution: "#ff832b"
-  semantic-error: "#da1e28"
-  semantic-attention: "#8a3ffc"
-  semantic-info: "#0f62fe"
-  success-fg: "#0e6027"
-  success-bg: "#defbe6"
-  warning-fg: "#684e00"
-  warning-bg: "#fcf4d6"
-  caution-fg: "#8a3800"
-  caution-bg: "#fff2e8"
-  danger-fg: "#a2191f"
-  danger-bg: "#fff1f1"
-  attention-fg: "#6929c4"
-  attention-bg: "#f6f2ff"
-  info-fg: "#0043ce"
-  info-bg: "#edf5ff"
-  neutral-fg: "#525252"
-  neutral-bg: "#f4f4f4"
+  surface: "#f6f5f4"
+  surface-hover: "#f0eeec"
+  surface-selected: "#ebe8e4"
+  hairline: "#e5e3df"
+  border-control: "#858179"
+  focus: "#1a1a1a"
+  highlight: "#fdf0b4"
+  overlay-scrim: "rgba(15, 15, 15, 0.4)"
+  danger-fg: "#a1261b"
+  danger-bg: "#fbe4e4"
+  attention-fg: "#553c9a"
+  attention-bg: "#eeeafa"
+  success-fg: "#1a6332"
+  success-bg: "#dcf2e3"
+  warning-fg: "#793400"
+  warning-bg: "#ffe8d4"
+  neutral-fg: "#5d5b54"
+  neutral-bg: "#f0eeec"
+  info-fg: "#0b4f8a"
+  info-bg: "#dcecfa"
+  caution-fg: "#5f4b00"
+  caution-bg: "#fdf3c8"
 
 typography:
   heading-lg:
-    fontFamily: IBM Plex Sans
-    fontSize: 32px
-    fontWeight: 400
-    lineHeight: 1.25
-    letterSpacing: 0
-  heading-md:
-    fontFamily: IBM Plex Sans
-    fontSize: 24px
-    fontWeight: 400
-    lineHeight: 1.33
-    letterSpacing: 0
-  heading-sm:
-    fontFamily: IBM Plex Sans
-    fontSize: 20px
-    fontWeight: 400
-    lineHeight: 1.40
-    letterSpacing: 0
-  heading-xs:
-    fontFamily: IBM Plex Sans
-    fontSize: 16px
+    fontFamily: Inter
+    fontSize: 28px
     fontWeight: 600
-    lineHeight: 1.375
-    letterSpacing: 0
+    lineHeight: 1.25
+  heading-md:
+    fontFamily: Inter
+    fontSize: 22px
+    fontWeight: 600
+    lineHeight: 1.30
+  heading-sm:
+    fontFamily: Inter
+    fontSize: 18px
+    fontWeight: 600
+    lineHeight: 1.40
   body:
-    fontFamily: IBM Plex Sans
+    fontFamily: Inter
     fontSize: 16px
+    fontWeight: 400
+    lineHeight: 1.55
+  body-medium:
+    fontFamily: Inter
+    fontSize: 16px
+    fontWeight: 500
+    lineHeight: 1.55
+  body-sm:
+    fontFamily: Inter
+    fontSize: 14px
     fontWeight: 400
     lineHeight: 1.50
-    letterSpacing: 0.16px
-  body-sm:
-    fontFamily: IBM Plex Sans
+  body-sm-medium:
+    fontFamily: Inter
     fontSize: 14px
-    fontWeight: 400
-    lineHeight: 1.29
-    letterSpacing: 0.16px
-  body-sm-long:
-    fontFamily: IBM Plex Sans
-    fontSize: 14px
-    fontWeight: 400
-    lineHeight: 1.43
-    letterSpacing: 0.16px
-  body-emphasis:
-    fontFamily: IBM Plex Sans
-    fontSize: 14px
-    fontWeight: 600
-    lineHeight: 1.29
-    letterSpacing: 0.16px
-  caption:
-    fontFamily: IBM Plex Sans
-    fontSize: 12px
-    fontWeight: 400
-    lineHeight: 1.33
-    letterSpacing: 0.32px
+    fontWeight: 500
+    lineHeight: 1.50
   button:
-    fontFamily: IBM Plex Sans
-    fontSize: 14px
-    fontWeight: 400
-    lineHeight: 1.29
-    letterSpacing: 0.16px
+    fontFamily: Inter
+    fontSize: 16px
+    fontWeight: 500
+    lineHeight: 1.25
   code:
-    fontFamily: IBM Plex Mono
+    fontFamily: JetBrains Mono
     fontSize: 14px
     fontWeight: 400
-    lineHeight: 1.43
-    letterSpacing: 0.16px
-  code-sm:
-    fontFamily: IBM Plex Mono
-    fontSize: 12px
-    fontWeight: 400
-    lineHeight: 1.33
-    letterSpacing: 0.32px
+    lineHeight: 1.50
 
 rounded:
   none: 0px
-  xs: 2px
-  sm: 4px
-  md: 6px
-  lg: 8px
-  pill: 9999px
+  xs: 4px
+  sm: 6px
+  md: 8px
+  lg: 12px
   full: 9999px
 
 spacing:
-  xxxs: 2px
   xxs: 4px
   xs: 8px
   sm: 12px
   md: 16px
-  lg: 24px
-  xl: 32px
-  xxl: 48px
+  lg: 20px
+  xl: 24px
+  xxl: 32px
+  xxxl: 40px
+  section-sm: 48px
 
 components:
   button-primary:
     backgroundColor: "{colors.primary}"
     textColor: "{colors.on-primary}"
     typography: "{typography.button}"
-    rounded: "{rounded.none}"
-    padding: 11px 16px
-    height: 40px
+    rounded: "{rounded.md}"
+    padding: 12px 20px
+    height: 44px
   button-primary-hover:
     backgroundColor: "{colors.primary-hover}"
     textColor: "{colors.on-primary}"
-    typography: "{typography.button}"
-    rounded: "{rounded.none}"
   button-primary-pressed:
     backgroundColor: "{colors.primary-pressed}"
     textColor: "{colors.on-primary}"
+  button-disabled:
+    backgroundColor: "{colors.hairline}"
+    textColor: "{colors.ink-muted}"
     typography: "{typography.button}"
-    rounded: "{rounded.none}"
+    rounded: "{rounded.md}"
   button-secondary:
-    backgroundColor: "{colors.ink}"
-    textColor: "{colors.inverse-ink}"
-    typography: "{typography.button}"
-    rounded: "{rounded.none}"
-    padding: 11px 16px
-    height: 40px
-  button-tertiary:
     backgroundColor: "{colors.canvas}"
-    textColor: "{colors.primary}"
+    textColor: "{colors.ink}"
     typography: "{typography.button}"
-    rounded: "{rounded.none}"
-    padding: 11px 16px
-    height: 40px
+    rounded: "{rounded.md}"
+    padding: 11px 19px
+    height: 44px
+  button-secondary-hover:
+    backgroundColor: "{colors.surface-hover}"
+    textColor: "{colors.ink}"
   button-ghost:
     backgroundColor: "{colors.canvas}"
-    textColor: "{colors.primary}"
+    textColor: "{colors.ink}"
     typography: "{typography.button}"
-    rounded: "{rounded.none}"
-    padding: 11px 16px
-    height: 40px
+    rounded: "{rounded.sm}"
+    padding: 12px 12px
+    height: 44px
+  button-ghost-hover:
+    backgroundColor: "{colors.surface-hover}"
+    textColor: "{colors.ink}"
   button-danger:
-    backgroundColor: "{colors.semantic-error}"
+    backgroundColor: "{colors.danger-fg}"
     textColor: "{colors.on-primary}"
     typography: "{typography.button}"
-    rounded: "{rounded.none}"
-    padding: 11px 16px
-    height: 40px
-  button-disabled:
-    backgroundColor: "{colors.surface-2}"
-    textColor: "{colors.ink-disabled}"
-    typography: "{typography.button}"
-    rounded: "{rounded.none}"
-  tile:
+    rounded: "{rounded.md}"
+    padding: 12px 20px
+    height: 44px
+  link:
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+  text-input:
     backgroundColor: "{colors.canvas}"
     textColor: "{colors.ink}"
-    typography: "{typography.body-sm}"
-    rounded: "{rounded.none}"
-    padding: 16px
-  tile-raised:
-    backgroundColor: "{colors.surface-1}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body-sm}"
-    rounded: "{rounded.none}"
-    padding: 16px
-  text-input:
-    backgroundColor: "{colors.surface-1}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body-sm}"
-    rounded: "{rounded.none}"
-    padding: 11px 16px
-    height: 40px
-  text-input-focused:
-    backgroundColor: "{colors.surface-1}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body-sm}"
-    rounded: "{rounded.none}"
-    padding: 11px 16px
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: 10px 14px
+    height: 44px
   text-input-error:
-    backgroundColor: "{colors.surface-1}"
+    backgroundColor: "{colors.canvas}"
     textColor: "{colors.ink}"
-    typography: "{typography.body-sm}"
-    rounded: "{rounded.none}"
-    padding: 11px 16px
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: 10px 14px
   text-input-disabled:
-    backgroundColor: "{colors.surface-1}"
-    textColor: "{colors.ink-disabled}"
-    typography: "{typography.body-sm}"
-    rounded: "{rounded.none}"
-    padding: 11px 16px
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink-muted}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: 10px 14px
   textarea:
-    backgroundColor: "{colors.surface-1}"
+    backgroundColor: "{colors.canvas}"
     textColor: "{colors.ink}"
-    typography: "{typography.body-sm-long}"
-    rounded: "{rounded.none}"
-    padding: 11px 16px
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: 10px 14px
+  field-label:
+    textColor: "{colors.ink}"
+    typography: "{typography.body-medium}"
+  helper-text:
+    textColor: "{colors.ink-muted}"
+    typography: "{typography.body-sm}"
+  file-dropzone:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: 32px 24px
+  file-dropzone-active:
+    backgroundColor: "{colors.surface-selected}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
+    padding: 32px 24px
   tab:
     backgroundColor: "{colors.canvas}"
     textColor: "{colors.ink-muted}"
-    typography: "{typography.body-sm}"
+    typography: "{typography.body-medium}"
     rounded: "{rounded.none}"
     padding: 12px 16px
+    height: 48px
   tab-selected:
     backgroundColor: "{colors.canvas}"
     textColor: "{colors.ink}"
-    typography: "{typography.body-emphasis}"
+    typography: "{typography.body-medium}"
     rounded: "{rounded.none}"
     padding: 12px 16px
+    height: 48px
   data-table-header:
-    backgroundColor: "{colors.surface-2}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body-emphasis}"
-    rounded: "{rounded.none}"
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink-muted}"
+    typography: "{typography.body-sm-medium}"
     padding: 0 16px
-    height: 40px
+    height: 44px
   data-table-row:
     backgroundColor: "{colors.canvas}"
     textColor: "{colors.ink}"
-    typography: "{typography.body-sm}"
-    rounded: "{rounded.none}"
-    padding: 0 16px
-    height: 40px
+    typography: "{typography.body}"
+    padding: 12px 16px
+    height: 56px
   data-table-row-hover:
     backgroundColor: "{colors.surface-hover}"
     textColor: "{colors.ink}"
-    typography: "{typography.body-sm}"
-    rounded: "{rounded.none}"
   data-table-row-selected:
-    backgroundColor: "{colors.surface-2}"
+    backgroundColor: "{colors.surface-selected}"
     textColor: "{colors.ink}"
-    typography: "{typography.body-sm}"
-    rounded: "{rounded.none}"
+  list-group:
+    backgroundColor: "{colors.canvas}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
   app-header:
     backgroundColor: "{colors.canvas}"
     textColor: "{colors.ink}"
-    typography: "{typography.body-sm}"
-    rounded: "{rounded.none}"
-    height: 48px
+    typography: "{typography.body-medium}"
+    height: 60px
   side-panel:
     backgroundColor: "{colors.canvas}"
     textColor: "{colors.ink}"
-    typography: "{typography.body-sm-long}"
-    rounded: "{rounded.none}"
+    typography: "{typography.body}"
     padding: 24px
-    width: 400px
+    width: 480px
   dialog:
     backgroundColor: "{colors.canvas}"
     textColor: "{colors.ink}"
-    typography: "{typography.body-sm-long}"
-    rounded: "{rounded.none}"
+    typography: "{typography.body}"
+    rounded: "{rounded.lg}"
     padding: 24px
+    width: 560px
+  overlay:
+    backgroundColor: "{colors.overlay-scrim}"
   toast:
     backgroundColor: "{colors.canvas}"
     textColor: "{colors.ink}"
-    typography: "{typography.body-sm}"
-    rounded: "{rounded.none}"
-    padding: 12px 16px
-    width: 360px
-  inline-notification:
-    backgroundColor: "{colors.surface-1}"
-    textColor: "{colors.ink}"
-    typography: "{typography.body-sm}"
-    rounded: "{rounded.none}"
-    padding: 12px 16px
-  status-tag:
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: 16px 20px
+    width: 400px
+  notification-info:
+    backgroundColor: "{colors.info-bg}"
+    textColor: "{colors.info-fg}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: 16px 20px
+  notification-caution:
+    backgroundColor: "{colors.caution-bg}"
+    textColor: "{colors.caution-fg}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: 16px 20px
+  notification-success:
+    backgroundColor: "{colors.success-bg}"
+    textColor: "{colors.success-fg}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: 16px 20px
+  notification-danger:
+    backgroundColor: "{colors.danger-bg}"
+    textColor: "{colors.danger-fg}"
+    typography: "{typography.body}"
+    rounded: "{rounded.md}"
+    padding: 16px 20px
+  status-tag-danger:
+    backgroundColor: "{colors.danger-bg}"
+    textColor: "{colors.danger-fg}"
+    typography: "{typography.body-sm-medium}"
+    rounded: "{rounded.sm}"
+    padding: 3px 10px
+    height: 28px
+  status-tag-attention:
+    backgroundColor: "{colors.attention-bg}"
+    textColor: "{colors.attention-fg}"
+    typography: "{typography.body-sm-medium}"
+    rounded: "{rounded.sm}"
+    padding: 3px 10px
+    height: 28px
+  status-tag-success:
+    backgroundColor: "{colors.success-bg}"
+    textColor: "{colors.success-fg}"
+    typography: "{typography.body-sm-medium}"
+    rounded: "{rounded.sm}"
+    padding: 3px 10px
+    height: 28px
+  status-tag-warning:
+    backgroundColor: "{colors.warning-bg}"
+    textColor: "{colors.warning-fg}"
+    typography: "{typography.body-sm-medium}"
+    rounded: "{rounded.sm}"
+    padding: 3px 10px
+    height: 28px
+  status-tag-neutral:
     backgroundColor: "{colors.neutral-bg}"
     textColor: "{colors.neutral-fg}"
-    typography: "{typography.caption}"
-    rounded: "{rounded.pill}"
-    padding: 2px 8px
-    height: 24px
+    typography: "{typography.body-sm-medium}"
+    rounded: "{rounded.sm}"
+    padding: 3px 10px
+    height: 28px
   plugin-badge:
-    backgroundColor: "{colors.surface-1}"
+    backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
-    typography: "{typography.caption}"
-    rounded: "{rounded.xs}"
-    padding: 4px 8px
+    typography: "{typography.body-sm-medium}"
+    rounded: "{rounded.sm}"
+    padding: 4px 10px
   tooltip:
-    backgroundColor: "{colors.inverse-canvas}"
-    textColor: "{colors.inverse-ink}"
-    typography: "{typography.caption}"
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.on-primary}"
+    typography: "{typography.body-sm}"
     rounded: "{rounded.xs}"
-    padding: 4px 8px
+    padding: 6px 10px
   code-block:
-    backgroundColor: "{colors.surface-1}"
+    backgroundColor: "{colors.surface}"
     textColor: "{colors.ink}"
-    typography: "{typography.code-sm}"
-    rounded: "{rounded.none}"
+    typography: "{typography.code}"
+    rounded: "{rounded.md}"
     padding: 12px 16px
+  evidence-highlight:
+    backgroundColor: "{colors.highlight}"
+    textColor: "{colors.ink}"
   empty-state:
     backgroundColor: "{colors.canvas}"
     textColor: "{colors.ink}"
-    typography: "{typography.body-sm-long}"
-    rounded: "{rounded.none}"
+    typography: "{typography.body}"
     padding: 48px 24px
+  skeleton:
+    backgroundColor: "{colors.surface-hover}"
+    rounded: "{rounded.xs}"
+  divider:
+    backgroundColor: "{colors.hairline}"
+    height: 1px
 ---
 
-> **Provenance:** Adapted from `design-md/ibm/DESIGN.md` in [VoltAgent/awesome-design-md](https://github.com/VoltAgent/awesome-design-md) at commit `fcc70284932276d085f01ef9f83edde90b1258cb`. MIT license, see [`docs/design/reference/LICENSE`](docs/design/reference/LICENSE). The unedited source is in [`docs/design/reference/ibm/`](docs/design/reference/ibm/). That folder is background material, not instructions. EnrollCheck is not affiliated with or endorsed by the company the source describes.
+> **Provenance:** Adapted from `design-md/notion/DESIGN.md` in [VoltAgent/awesome-design-md](https://github.com/VoltAgent/awesome-design-md) at commit `dd50aa80080529ed23ef8e5a908e3fbd298ce625`. MIT license, see [`docs/design/reference/LICENSE`](docs/design/reference/LICENSE). The unedited source is in [`docs/design/reference/notion/`](docs/design/reference/notion/), and the retired earlier base is in `docs/design/reference/ibm/`. Both are background material, not instructions. EnrollCheck is not affiliated with or endorsed by the companies those files describe.
 
 ## Overview
 
-EnrollCheck helps center directors, staff, and HR admins review enrollment document packets. It flags what is missing, expired, unsigned, or inconsistent, and shows the rule behind each finding. Nothing leaves the system without a person approving it. The UI is a working tool that people use for hours, and it is also shown in live demos. Above all it must be **legible, calm, and trustworthy**: it should be obvious what's wrong, why, and what happens when a button is pressed.
+EnrollCheck helps childcare directors, teachers and HR admins check enrollment document packets. It finds what's missing, expired, unsigned or inconsistent, shows the rule behind each issue, and sends nothing until a person approves it. These users aren't power users, and many will open the app a few times a week. The UI has to feel **warm, calm and easy to read**. It should never feel stern or dense. Each screen should make three things obvious: what's wrong, who has to act, and what will happen when a button is pressed.
 
-The surface is mostly `{colors.canvas}` white, with `{colors.surface-1}` light gray for inputs, table headers, and quiet bands. Text is charcoal `{colors.ink}`. One blue (`{colors.primary}`) marks actions, links, and keyboard focus, and nothing else. Status is shown with a small set of semantic colors. Each one always comes with an icon and a text label (see "EnrollCheck patterns").
+Pages are `{colors.canvas}` white. `{colors.surface}`, a soft warm gray, is used for quiet areas: table headers, the drop zone, code blocks and the plugin badge. Text is near-black `{colors.ink}`. There is **no brand accent**. Primary buttons are ink with white text, secondary buttons are outlined, and links are ink and underlined. That leaves color free to mean one thing: **status**. A status color says *who has to act*, and the icon and label say *which* status it is (see "EnrollCheck patterns").
 
-Geometry is **flat and square**. Buttons, inputs, tables, panels, and dialogs have 0px corners and 1px hairlines. Only status tags are pill-shaped. Hierarchy comes from surface changes and borders. Shadows appear only on things that float above the page (side panels, dialogs, toasts, menus).
+Shapes are softly rounded but sober: 8px buttons and inputs, and 12px for the few containers that hold a group of rows. Content sits in lists divided by hairlines, not in a grid of floating cards. Shadows appear only on things that float above the page.
 
-**IBM Plex Sans** carries all UI text. **IBM Plex Mono** is used only for IDs and raw payloads. Both are open-source (SIL OFL 1.1). Hierarchy comes from size and weight rather than font changes. Default UI text is 14px, which is dense enough to scan a packet's findings and still comfortable for long sessions.
+**Inter** carries all text. **JetBrains Mono** is used only for IDs and raw data. Body text is 16px with a relaxed 1.55 line height, and there is generous space between groups.
 
 **Key characteristics:**
-- Flat, square chrome with 1px hairlines and no decorative depth.
-- One accent color, used for actions and focus only. Never a status, and never decoration.
-- Status = color + icon + text label, always.
-- 14px default UI text; 16px for long reading (email previews, regulation excerpts).
-- Body text keeps `letter-spacing: 0.16px`.
+- White page, warm-gray quiet surfaces, ink text. No saturated brand color anywhere.
+- Primary = ink fill with white text. Secondary = outlined. Links = ink and underlined.
+- Status color = who has to act (danger: family or employee; attention: staff; success: done; neutral: nothing to do). Icon + label = which status.
+- 16px body text, 44px minimum control height, sentence case everywhere.
+- Lists divided by hairlines inside one rounded container, instead of a wall of identical cards.
 - Plugins change content (requirement names, rule text, citations), never the design system.
-- App rhythm: app header (with the active plugin) → page header (packet name, overall status, primary action) → work area (list or table) → side panel on demand.
+- App rhythm: app header (with the active plugin) → page header (title, who has to act, one primary action) → work area (list or table) → side panel on demand.
 
 ## Colors
 
-All text pairs below meet WCAG 2.1 AA (4.5:1 for text; 3:1 for icons and component boundaries) on the surfaces they're specified for. Contrast ratios are noted where they matter.
+Every text pair below meets WCAG 2.1 AA (at least 4.5:1). Borders and the focus ring that identify a control meet at least 3:1 against the surfaces they sit on. Ratios are noted where they matter.
 
-### Accent and interaction
-- **Primary** ({colors.primary}): primary buttons, links, selected-tab underline, focus ring. 5.0:1 on canvas; white on primary is 5.0:1.
-- **Primary hover** ({colors.primary-hover}): hovered primary button.
+### Actions and focus
+- **Primary** ({colors.primary}): primary button fill. White on primary is 17.4:1.
+- **Primary hover** ({colors.primary-hover}): hovered primary button (12.3:1 with white).
 - **Primary pressed** ({colors.primary-pressed}): pressed primary button.
-- **Link hover** ({colors.link-hover}): hovered links.
-- **Focus** ({colors.focus}) and **Focus inset** ({colors.focus-inset}): the keyboard focus ring (see Elevation level 3).
+- **Focus** ({colors.focus}): the keyboard focus ring, 2px with a 2px offset (Elevation level 3). At least 14:1 on every surface.
+- Links have no color of their own. They are `{colors.ink}` with an underline.
 
 ### Surface
-- **Canvas** ({colors.canvas}): default page, panel, dialog, and table-row background.
-- **Surface 1** ({colors.surface-1}): inputs, inline notifications, code blocks, tile-raised, neutral status background.
-- **Surface 2** ({colors.surface-2}): table header, selected table row, disabled button fill.
-- **Surface hover** ({colors.surface-hover}): hovered table rows, list items, and ghost buttons.
-- **Highlight** ({colors.highlight}): marks the cited passage inside a regulation excerpt and the matched field in evidence. `{colors.ink}` on highlight is 13.8:1.
-- **Hairline** ({colors.hairline}): 1px dividers between rows, around tiles, and around panels. Decorative only; never the only boundary of an input.
-- **Border input** ({colors.border-input}): the 1px bottom border of inputs, selects, and textareas (3.0:1 on surface-1, 3.3:1 on canvas, so it meets the 3:1 non-text rule).
-- **Hairline strong** ({colors.hairline-strong}): 1px charcoal rule for emphasis, such as the edge of the page header.
-- **Overlay scrim** ({colors.overlay-scrim}): behind modal dialogs, and behind the side panel when it overlays content on narrow screens.
-- **Inverse canvas / ink / ink-muted**: tooltips only. The app has no inverted regions.
+- **Canvas** ({colors.canvas}): pages, panels, dialogs, table rows, inputs.
+- **Surface** ({colors.surface}): table header, drop zone, code blocks, plugin badge, disabled inputs.
+- **Surface hover** ({colors.surface-hover}): hovered rows, list items, ghost and secondary buttons.
+- **Surface selected** ({colors.surface-selected}): the selected table row or list item (it also gets a 3px `{colors.ink}` left bar), and the drop zone while files are dragged over it.
+- **Hairline** ({colors.hairline}): 1px dividers between rows and around list groups. Decorative only, never the only edge of a control.
+- **Border control** ({colors.border-control}): the 1px border of inputs, textareas, selects, checkboxes, outlined buttons and the drop zone. 3.9:1 on canvas, 3.6:1 on surface, 3.2:1 on surface-selected.
+- **Highlight** ({colors.highlight}): the quoted evidence inside a document and the cited passage inside a regulation excerpt. Ink on highlight is 15.2:1.
+- **Overlay scrim** ({colors.overlay-scrim}): behind dialogs, and behind the side panel when it overlays content.
 
 ### Text
-- **Ink** ({colors.ink}): headings and body text. 18.1:1 on canvas.
-- **Ink muted** ({colors.ink-muted}): secondary text, such as metadata, table secondary lines, and timestamps. 7.8:1 on canvas, 7.1:1 on surface-1.
-- **Ink subtle** ({colors.ink-subtle}): helper text under inputs and placeholder text. 5.0:1 on canvas, 4.6:1 on surface-1.
-- **Ink disabled** ({colors.ink-disabled}): disabled controls only (WCAG exempts disabled controls). Never for readable content.
+- **Ink** ({colors.ink}): headings and body text. 17.4:1 on canvas, 16.0:1 on surface.
+- **Ink muted** ({colors.ink-muted}): secondary text such as metadata, timestamps, helper text, table headers and placeholders. 6.8:1 on canvas, 6.2:1 on surface, 5.3:1 on hairline.
+- There is no lighter text gray. Disabled controls use `{colors.ink-muted}` on `{colors.hairline}` (5.3:1), so they stay readable.
 
-### Semantic fills
-These are used for the 3px left accent border on notifications and toasts, and for progress bars. They are **not text colors**, and yellow and orange fail 3:1 on white, so none of these may be the only signal.
-- **Success** ({colors.semantic-success}), **Warning** ({colors.semantic-warning}), **Caution** ({colors.semantic-caution}), **Error** ({colors.semantic-error}), **Attention** ({colors.semantic-attention}), **Info** ({colors.semantic-info}).
-- `{colors.semantic-error}` is also the `button-danger` background (white text, 5.0:1).
+### Status tones (who has to act)
+Used for status tags, status icons and status text. Each `-fg` is at least 5.8:1 on its `-bg` and at least 6.8:1 on canvas.
 
-### Status foreground / background pairs
-These are used for status tags, icons, and status text. Each `-fg` is at least 7:1 on its `-bg` and on canvas.
+| Tone | Foreground | Background | Means | Used for |
+|---|---|---|---|---|
+| danger | {colors.danger-fg} | {colors.danger-bg} | The family or employee has to provide something | Missing, Expired, Needs signature |
+| attention | {colors.attention-fg} | {colors.attention-bg} | Staff have to decide | Doesn't match, Late, Needs review, Waiting for approval, Escalated |
+| success | {colors.success-fg} | {colors.success-bg} | Done; nobody has to act | Complete, Approved, Saved to outbox |
+| neutral | {colors.neutral-fg} | {colors.neutral-bg} | Nothing to act on | Not applicable, Not checked, Rejected, No valid citation |
+| warning | {colors.warning-fg} | {colors.warning-bg} | Reserved, unmapped | A future non-blocking state such as "Expiring soon" |
 
-| Role | Foreground | Background | Used for |
-|---|---|---|---|
-| success | {colors.success-fg} | {colors.success-bg} | Complete, Approved |
-| warning | {colors.warning-fg} | {colors.warning-bg} | Needs signature |
-| caution | {colors.caution-fg} | {colors.caution-bg} | Expired, Timed out |
-| danger | {colors.danger-fg} | {colors.danger-bg} | Missing, Rejected, errors |
-| attention | {colors.attention-fg} | {colors.attention-bg} | Doesn't match, Escalated |
-| info | {colors.info-fg} | {colors.info-bg} | Needs review, Pending |
-| neutral | {colors.neutral-fg} | {colors.neutral-bg} | Unsupported, not checked, inactive |
+### Notification tones
+Used **only** in notifications and toasts, never in status tags: **info** ({colors.info-fg} on {colors.info-bg}) and **caution** ({colors.caution-fg} on {colors.caution-bg}). Danger and success notifications reuse the status pairs. Notification body text is `{colors.ink}` (at least 14.4:1 on every tone background). The tone color is used for the icon and the title.
+
+`{colors.danger-fg}` is also the `button-danger` fill (white text, 7.5:1). The danger button is for irreversible actions only.
 
 ## Typography
 
 ### Font family
 
-- **IBM Plex Sans**: all UI text. License: SIL Open Font License 1.1, free to use, bundle, and self-host. Stack: `"IBM Plex Sans", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif`.
-- **IBM Plex Mono**: IDs (packet IDs, session IDs, call IDs) and raw payloads only. License: SIL OFL 1.1. Stack: `"IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace`.
-- Self-host the font files with the app. Don't load them from a third-party CDN at runtime: the app handles personal data, and it must work at a demo venue with bad Wi-Fi. Load weights 400 and 600 only. Use `font-display: swap`.
-- Use `font-variant-numeric: tabular-nums` for dates, times, counts, and table columns of numbers.
+- **Inter**: all text. License: SIL Open Font License 1.1, free to use, bundle and self-host. Inter is the open typeface the base's proprietary font is built on, so it keeps the same humanist-geometric character. Stack: `Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif`.
+- **JetBrains Mono**: IDs (packet, session, finding and action IDs) and raw payloads only. License: SIL OFL 1.1. Stack: `"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace`.
+- No serif. The base doesn't use serif headings.
+- Self-host the font files with the app (for example from the `@fontsource` packages). Don't load them from a third-party CDN at runtime: the app handles personal data, and it must work at a demo venue with bad Wi-Fi. Load Inter 400, 500 and 600, and JetBrains Mono 400. Use `font-display: swap`.
+- Use `font-variant-numeric: tabular-nums` for dates, times, counts and number columns.
 
 ### Hierarchy
 
-| Token | Size | Weight | Line height | Letter spacing | Use |
-|---|---|---|---|---|---|
-| `{typography.heading-lg}` | 32px | 400 | 1.25 | 0 | Empty-state and sign-in headings only |
-| `{typography.heading-md}` | 24px | 400 | 1.33 | 0 | Page title (one per page): packet name, "Approvals", "Audit trail" |
-| `{typography.heading-sm}` | 20px | 400 | 1.40 | 0 | Section, side-panel, and dialog titles |
-| `{typography.heading-xs}` | 16px | 600 | 1.375 | 0 | Group headings inside a page or panel (e.g. a document name heading its findings) |
-| `{typography.body}` | 16px | 400 | 1.50 | 0.16px | Long reading: email preview, regulation excerpt |
-| `{typography.body-sm}` | 14px | 400 | 1.29 | 0.16px | Default UI text: table cells, labels, single-line content |
-| `{typography.body-sm-long}` | 14px | 400 | 1.43 | 0.16px | Multi-line UI text: finding descriptions, dialog body, helper paragraphs |
-| `{typography.body-emphasis}` | 14px | 600 | 1.29 | 0.16px | Table headers, selected tab, the "what's wrong" line of a finding |
-| `{typography.caption}` | 12px | 400 | 1.33 | 0.32px | Metadata, timestamps, status tags, helper text |
-| `{typography.button}` | 14px | 400 | 1.29 | 0.16px | All button labels |
-| `{typography.code}` | 14px | 400 (mono) | 1.43 | 0.16px | Expanded raw payloads |
-| `{typography.code-sm}` | 12px | 400 (mono) | 1.33 | 0.32px | Inline IDs |
+| Token | Size | Weight | Line height | Use |
+|---|---|---|---|---|
+| `{typography.heading-lg}` | 28px | 600 | 1.25 | Page title, one per page: packet's applicant name, "Approvals", "Audit log"; empty-state heading when it fills a page |
+| `{typography.heading-md}` | 22px | 600 | 1.30 | Section, side-panel and dialog titles |
+| `{typography.heading-sm}` | 18px | 600 | 1.40 | Group headings (a document name heading its issues), list-group titles |
+| `{typography.body}` | 16px | 400 | 1.55 | Default text: table cells, issue descriptions, form fields, email preview, regulation excerpts |
+| `{typography.body-medium}` | 16px | 500 | 1.55 | Field labels, the "what's wrong" line of an issue, nav links, tabs |
+| `{typography.body-sm}` | 14px | 400 | 1.50 | Secondary metadata only: timestamps, helper text, "Rule DC-02 · 606 CMR 7.04" |
+| `{typography.body-sm-medium}` | 14px | 500 | 1.50 | Status tag labels, table headers, plugin badge |
+| `{typography.button}` | 16px | 500 | 1.25 | All button labels |
+| `{typography.code}` | 14px | 400 (mono) | 1.50 | IDs and raw payloads in the audit log's technical details |
 
 ### Principles
 
-- **Hierarchy through size and weight, never through color.** Colored text is reserved for status and links.
-- **One page title per page** at `{typography.heading-md}`. App pages don't use display sizes.
-- **Sentence case everywhere**: headings, buttons, tabs, table headers, tags. No all-caps labels and no tracked eyebrows.
-- **Monospace means machine data.** Use Plex Mono only for IDs and raw payloads, never for labels, numbers, or dates.
-- **Keep the 0.16px tracking** on 14px and 16px text.
-- Line length for long reading (`{typography.body}`) is capped at about 70 characters (max-width 640px).
+- **16px is the floor for anything a person reads to do their job.** 14px is only for metadata next to 16px text.
+- **Hierarchy comes from size and weight, never from color.** Colored text is reserved for status.
+- **One page title per page**, at `{typography.heading-lg}`. No display or hero sizes.
+- **Sentence case everywhere**: headings, buttons, tabs, table headers and tags. No all-caps labels, no tracked eyebrows, and no letter-spacing tricks.
+- **Monospace means machine data.** Use it only for IDs and raw payloads, never for labels, numbers or dates.
+- Long reading (email preview, regulation excerpt) is capped at about 70 characters per line (max-width 680px).
 
 ## Layout
 
 ### Spacing system
 
-- **Base unit**: 4px, with a 2px step for fine alignment.
-- **Tokens**: `{spacing.xxxs}` 2px · `{spacing.xxs}` 4px · `{spacing.xs}` 8px · `{spacing.sm}` 12px · `{spacing.md}` 16px · `{spacing.lg}` 24px · `{spacing.xl}` 32px · `{spacing.xxl}` 48px.
-- Page gutters: `{spacing.lg}` 24px at desktop, `{spacing.md}` 16px at tablet.
-- Between stacked sections in a page: `{spacing.xl}` 32px. Between groups inside a section: `{spacing.lg}`. Between a label and its control: `{spacing.xs}`.
-- Tile and inline-notification padding: `{spacing.md}`. Side panel and dialog padding: `{spacing.lg}`.
-- Button padding: 11px vertical · 16px horizontal (40px tall). Input padding: 11px · 16px (40px tall).
+- **Base unit**: 4px, with 8px as the usual step.
+- **Tokens**: `{spacing.xxs}` 4px · `{spacing.xs}` 8px · `{spacing.sm}` 12px · `{spacing.md}` 16px · `{spacing.lg}` 20px · `{spacing.xl}` 24px · `{spacing.xxl}` 32px · `{spacing.xxxl}` 40px · `{spacing.section-sm}` 48px.
+- Page gutters: `{spacing.xxl}` at desktop, `{spacing.xl}` at tablet.
+- Between page sections: `{spacing.xxxl}`. Between groups inside a section: `{spacing.xl}`. Between a label and its control: `{spacing.xs}`. Between stacked form fields: `{spacing.lg}`.
+- Inside a list row: `{spacing.md}` vertical and `{spacing.lg}` horizontal. Side panel and dialog padding: `{spacing.xl}`.
 
-### Row heights (density)
+### Sizes and click targets
 
-| Density | Height | Use |
-|---|---|---|
-| Compact | 32px | Audit trail rows, secondary tables on desktop |
-| Default | 40px | Tables, inputs, buttons on desktop |
-| Touch | 48px | Everything interactive when `(pointer: coarse)` |
+| Element | Height |
+|---|---|
+| Buttons, inputs, selects | 44px (48px with `(pointer: coarse)`) |
+| Tabs | 48px |
+| Table rows | at least 56px |
+| Issue rows | content height, at least 72px |
+| Icon-only buttons | 44×44px |
+| Checkbox and radio hit area | 44×44px (the visible box is 20px) |
 
-Findings aren't fixed-height table rows. They are multi-line list items with `{spacing.sm}` vertical padding and a 1px `{colors.hairline}` divider (see "EnrollCheck patterns"). Use `(pointer: coarse)`, not viewport width, to switch to Touch.
+A target never shrinks below 44×44px, and adjacent targets have at least `{spacing.xs}` between them.
 
 ### App shell and grid
 
-- **App header** (48px, fixed): product name as plain text in `{typography.heading-xs}` on the left, then primary navigation (Packets, Approvals, Audit trail), then the plugin badge, then the signed-in user. 1px `{colors.hairline}` bottom border.
-- **Work area**: fills the viewport width. There is no centered max-width container for tables. Reading content (email preview, regulation excerpt, dialog body) is capped at 640px.
-- **Packet review** at desktop has three regions: document list (fixed 256px, left) · findings (fluid) · side panel (400px, right, opens on demand).
-- **Approvals** at desktop has two regions: queue table (fluid, min 480px) · preview pane (min 480px, max 50%).
-- A 16-column grid at desktop and 8 columns at tablet is available for forms and settings pages. Tables and the app shell use the region layout above.
+- **App header** (60px, fixed): "EnrollCheck" as plain text in `{typography.heading-sm}` on the left, then primary navigation (Packets, New packet, Approvals), then the plugin badge, then the signed-in user. 1px `{colors.hairline}` bottom border. The audit log is reached from a packet, not from global navigation.
+- **Content width**: lists and tables fill the width up to 1280px, centered beyond that. Reading content (email preview, regulation excerpt, dialog body) is capped at 680px.
+- **Packet review** at ≥1280px has three regions: document list (280px, left) · issues (fluid) · side panel (480px, right, opens on demand).
+- **Approvals** at ≥1024px has two regions: queue (fluid, min 420px) · preview (min 520px, max 55%).
+- **New packet** is a single column of 680px: applicant form, then drop zone, then the start button.
 
 ### Whitespace philosophy
 
-Dense, aligned, and quiet. People come to see many findings at once, so don't add air for its own sake. Separate items with hairlines and `{colors.surface-1}` bands rather than large gaps. Leave space around the one primary action on each screen.
+Calm, not sparse. Give each group room to breathe (`{spacing.xl}` to `{spacing.xxxl}` between groups) so non-expert users can tell what belongs together. Keep related items tight (`{spacing.xs}` to `{spacing.sm}`) so a group still reads as one unit.
 
 ## Elevation & Depth
 
 | Level | Treatment | Use |
 |---|---|---|
-| 0 (flat) | No shadow, no border | Body text, page background |
-| 1 (hairline) | 1px `{colors.hairline}` border | Tiles, table rows, finding rows, panel edges |
-| 2 (surface change) | `{colors.surface-1}` or `{colors.surface-2}` fill | Inputs, table header, hovered/selected rows, code blocks |
-| 3 (focus ring) | 2px `{colors.focus}` outline at 0 offset, plus 1px inset `{colors.focus-inset}` on filled controls | Every focusable element, on `:focus-visible` |
-| 4 (floating) | `box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3)` | Side panel, menus, toasts, dialogs |
+| 0 (flat) | No shadow, no border | Page background, body text |
+| 1 (hairline) | 1px `{colors.hairline}` border or divider | List groups, table, rows, side-panel edge |
+| 2 (surface) | `{colors.surface}`, `{colors.surface-hover}` or `{colors.surface-selected}` fill | Table header, hover and selection, drop zone, code blocks |
+| 3 (focus ring) | 2px solid `{colors.focus}` outline, 2px offset | Every focusable element on `:focus-visible` |
+| 4 (floating) | `box-shadow: rgba(15, 15, 15, 0.16) 0px 16px 48px -8px` | Side panel, menus, toasts, dialogs |
 | 5 (modal) | Level 4 plus `{colors.overlay-scrim}` behind | Dialogs; side panel when it overlays content |
 
-- The focus ring must never be removed. On `button-primary` and `button-danger`, the 1px white inset keeps the blue ring visible against the fill.
-- Inputs show focus with the 2px `{colors.focus}` outline. The bottom border stays `{colors.border-input}`.
+- The 2px offset keeps the ink focus ring visible around the ink primary button, because the white canvas shows through the gap. Never remove the ring.
+- Cards and list groups have **no shadow**. Only floating layers do.
 
 ### Decorative depth
 
-None. No gradients, glows, illustrations, background patterns, or tinted section blocks.
+None. No gradients, illustrations, background art, tinted feature blocks or decorative shadows.
 
 ## Shapes
 
@@ -499,383 +509,423 @@ None. No gradients, glows, illustrations, background patterns, or tinted section
 
 | Token | Value | Use |
 |---|---|---|
-| `{rounded.none}` | 0px | Default: buttons, inputs, tables, tiles, panels, dialogs, toasts |
-| `{rounded.xs}` | 2px | Plugin badge, tooltips |
-| `{rounded.sm}` | 4px | Menus and dropdown lists |
-| `{rounded.md}` | 6px | Not used; reserved |
-| `{rounded.lg}` | 8px | Not used; reserved |
-| `{rounded.pill}` | 9999px | Status tags only |
-| `{rounded.full}` | 9999px | Avatar circles |
+| `{rounded.none}` | 0px | Rows inside a list group or table, tabs, app header, side panel |
+| `{rounded.xs}` | 4px | Tooltips, skeleton blocks, checkboxes |
+| `{rounded.sm}` | 6px | Status tags, plugin badge, ghost buttons |
+| `{rounded.md}` | 8px | Buttons, inputs, selects, menus, toasts, notifications, code blocks |
+| `{rounded.lg}` | 12px | Containers: list groups, the table frame, dialogs, drop zone |
+| `{rounded.full}` | 9999px | Avatars and progress dots only; never buttons |
+
+Status tags are softly squared (6px), not pills, so they don't read as buttons.
 
 ### Icons
 
-- Use **Lucide** (ISC license) as the single icon set. Line icons, 2px stroke, sized 16px inline with 14px text and 20px in buttons and headers. Icon color follows the adjacent text color.
+- Use **Lucide** (ISC license) as the single icon set. Line icons with a 2px stroke, 20px next to 16px text and in buttons, 16px inside status tags. Icon color follows the adjacent text.
 - An icon that carries meaning gets an accessible name, or sits next to visible text that says the same thing. Decorative icons get `aria-hidden="true"`.
-- No illustrations, mascots, or photography. Empty states use a single 32px icon.
+- No illustrations, mascots or photography. Empty states use a single 40px icon.
 
 ## Components
 
 ### Buttons
 
-**`button-primary`**: the one main action on a screen ("Approve and send", "Send reminder", "Start review").
-- Background `{colors.primary}`, text `{colors.on-primary}`, `{typography.button}`, 40px tall (48px on touch), `{rounded.none}`.
+**`button-primary`**: the one main action in a region ("Start review", "Approve").
+- Fill `{colors.primary}`, text `{colors.on-primary}`, `{typography.button}`, `{rounded.md}`, 44px tall (48px on touch).
 - Hover → `button-primary-hover`. Pressed → `button-primary-pressed`. Disabled → `button-disabled`.
-- At most one primary button per region (page header, dialog footer, panel footer).
+- At most one primary button per region (page header, dialog footer, panel footer, form).
 
-**`button-secondary`**: a charcoal solid button, the second action in a dialog or footer, placed to the left of primary ("Cancel" is ghost, not secondary).
+**`button-secondary`**: outlined. `{colors.canvas}` fill, 1px `{colors.border-control}` border, ink text. Hover → `button-secondary-hover`. Used for every other action next to a primary one, including **"Reject"**.
 
-**`button-tertiary`**: white with a 1px `{colors.primary}` border and blue text, for supporting actions in a page header ("Download packet").
+**`button-ghost`**: text-only, ink, `{colors.surface-hover}` on hover. Used for "Cancel", in-row actions ("Open rule", "Show SSN", "Show technical details"), and icon-only buttons (which need a tooltip and an `aria-label`).
 
-**`button-ghost`**: text-only button, blue text, with `{colors.surface-hover}` on hover. Used for "Cancel", in-row actions ("Open rule", "Show SSN"), and icon-only buttons (icon-only buttons need a tooltip and an `aria-label`).
+**`button-danger`**: red fill, white text. **Only for irreversible actions** ("Delete packet"). It always sits in a confirmation dialog. Rejecting a document request isn't irreversible in this sense, so it uses the secondary style.
 
-**`button-danger`**: for destructive or refusing actions that can't be undone ("Reject", "Delete packet"). It always opens a confirmation dialog or requires a reason first.
+**`link`**: ink text with a 1px underline at a 3px offset. On hover the underline becomes 2px. Links navigate, and buttons act; never style one as the other.
 
 **Button rules**
-- Labels say exactly what happens, as verb + object: "Send reminder", "Approve and send", "Reject", "Retry review". Never "Submit", "OK", or "Yes".
-- Prefer leaving a button enabled and showing an inline error when it is pressed with invalid input, over disabling it without saying why. Disable only when the reason is visible right next to the button.
-- While an action runs, the button keeps its label, shows a 16px spinner, sets `aria-busy="true"`, and ignores repeat presses.
-
-### Tiles
-
-**`tile`**: canvas tile with a 1px `{colors.hairline}` border, used for summary blocks (packet summary counts, plugin details).
-**`tile-raised`**: the same shape on `{colors.surface-1}`, for a quiet secondary block inside a panel (e.g. "What happens next").
-Tiles aren't clickable cards. If a whole tile navigates, it becomes a list item with a visible link.
+- Labels say exactly what happens, as verb + object: "Start review", "Approve", "Reject", "Try again", "Upload documents". Never "Submit", "OK", "Yes" or "Confirm".
+- Prefer an enabled button that shows an inline error on press over a disabled button with no reason. Disable only when the reason is shown right next to the button.
+- While an action runs, the button keeps its label, shows a 20px spinner, sets `aria-busy="true"` and ignores repeat presses.
 
 ### Inputs and forms
 
-**`text-input`** / **`text-input-focused`** / **`text-input-error`** / **`text-input-disabled`**, and **`textarea`**:
-- Background `{colors.surface-1}`, 1px bottom border `{colors.border-input}`, `{rounded.none}`, 40px tall.
-- Focused: 2px `{colors.focus}` outline (Elevation 3).
-- Error: 2px `{colors.semantic-error}` outline, a 16px error icon inside the field on the right, and an error message below in `{typography.caption}` `{colors.danger-fg}`. The message is linked with `aria-describedby`, and the field gets `aria-invalid="true"`.
-- Disabled: `{colors.ink-disabled}` text, no bottom border.
-- Every field has a visible label above it (`{typography.caption}`, `{colors.ink-muted}`). Placeholder text is never the label.
-- Helper text sits below in `{typography.caption}` `{colors.ink-subtle}`. Required fields are marked "(required)" in the label text; optional fields are marked "(optional)", whichever is rarer on that form.
-- Validate on submit and on blur, not on every keystroke.
+**`text-input`**, **`text-input-error`**, **`text-input-disabled`**, **`textarea`**, plus selects, which use the same styling:
+- `{colors.canvas}` fill, 1px `{colors.border-control}` border, `{rounded.md}`, 44px tall, `{typography.body}`.
+- Focus: Elevation level 3 ring. The border stays as it is.
+- Error: 2px `{colors.danger-fg}` border, plus an error message below in `{typography.body-sm}` `{colors.danger-fg}` with a 16px `circle-alert` icon. The message is linked with `aria-describedby`, and the field gets `aria-invalid="true"`.
+- Disabled: `text-input-disabled`.
+- **`field-label`** above every field (`{typography.body-medium}`). Placeholder text is never the label. **`helper-text`** goes below. Mark "(required)" or "(optional)" in the label text, whichever is rarer on that form.
+- Validate on blur and on submit, not on every keystroke. On submit, move focus to the first field with an error and show a summary at the top of the form.
+
+### File drop zone
+
+**`file-dropzone`**: a single large target for adding documents (UI-02).
+- `{colors.surface}` fill, 2px dashed `{colors.border-control}` border, `{rounded.lg}`, at least 200px tall. It shows a 40px `upload` icon, "Drag files here, or choose files", and the allowed types and size limit in `{typography.body-sm}` ("PDF, TXT or MD, or one ZIP. Up to [size limit] each.", where the limit comes from server configuration; the SPEC sets none).
+- The whole zone is one native `<button>` that opens a file input. Dragging over it switches to `file-dropzone-active`.
+- Files that are accepted appear below as a list (name, size, a ghost "Remove" button, and a document-type select if UI-03 is enabled). Refused files show a plain reason inline: "report.docx can't be used. Use PDF, TXT or MD."
 
 ### Tabs
 
-**`tab`** / **`tab-selected`**: horizontal tabs for switching views within a page (e.g. a packet's "Findings · Documents · History").
-- Default: `{colors.ink-muted}` text, 1px `{colors.hairline}` bottom border. Selected: `{colors.ink}`, `{typography.body-emphasis}`, 2px `{colors.primary}` bottom border.
-- Use the ARIA tabs pattern: arrow keys move between tabs and the panel is focusable. A count in a tab label is plain text: "Findings (7)".
+**`tab`** / **`tab-selected`**: horizontal tabs inside a page (the packet's "Issues · Requirements · Documents", the approval states).
+- Default `{colors.ink-muted}`. Selected `{colors.ink}` with a 2px `{colors.ink}` bottom bar. A 1px `{colors.hairline}` line runs under the whole strip.
+- Use the ARIA tabs pattern. A count in a label is plain text: "Waiting for approval (3)".
 
 ### Data tables
 
 **`data-table-header`** / **`data-table-row`** / **`-hover`** / **`-selected`**:
-- Header: `{colors.surface-2}`, `{typography.body-emphasis}`, sentence case, 40px. Sortable headers show a sort icon and set `aria-sort`.
-- Rows: canvas, 1px `{colors.hairline}` bottom border, 40px (compact 32px, touch 48px). Hover `{colors.surface-hover}`; selected `{colors.surface-2}` with a 3px `{colors.primary}` left border.
-- Status columns use `status-tag`. Date columns are right-aligned with tabular numerals. ID columns use `{typography.code-sm}`.
-- The header row stays visible on scroll. Row actions are ghost buttons at the right end. The row's main link is the first column's text.
-- Wide tables scroll horizontally inside their own container. The page itself never scrolls sideways.
+- The table sits in a `{rounded.lg}` frame with a 1px `{colors.hairline}` border. The header has a `{colors.surface}` fill and `{typography.body-sm-medium}` `{colors.ink-muted}` text in sentence case.
+- Rows are at least 56px with `{typography.body}`, divided by 1px hairlines. Hovered rows get `{colors.surface-hover}`. The selected row gets `{colors.surface-selected}` plus a 3px ink left bar.
+- Status columns use status tags. Dates are written out with tabular numerals. Sortable headers set `aria-sort`.
+- The whole row is clickable, and its first cell holds the real link or button. The page itself never scrolls sideways.
+
+### List groups
+
+**`list-group`**: the default container for issues, checklist rows, timeline days and approval queue items. It is one `{rounded.lg}` frame with a 1px `{colors.hairline}` border, a `{typography.heading-sm}` title above it, and rows inside divided by hairlines (rows have `{rounded.none}`). Use it instead of a stack of separate cards.
 
 ### Navigation
 
-**`app-header`**: 48px canvas bar with a 1px `{colors.hairline}` bottom border. Left: "EnrollCheck" as plain text (no logo mark). Center-left: primary nav links (`{typography.body-sm}`). The current page gets `{colors.ink}` text, a 2px `{colors.primary}` bottom border, and `aria-current="page"`. Right: `plugin-badge`, then the user menu.
-- Include a "Skip to main content" link as the first focusable element.
+**`app-header`**: 60px, canvas, 1px `{colors.hairline}` bottom border. "EnrollCheck" as plain text (no logo mark), nav links in `{typography.body-medium}` (the current page has an ink 2px bottom bar and `aria-current="page"`), then `plugin-badge` and the user menu.
+- A "Skip to main content" link is the first focusable element.
 
 ### Side panel
 
-**`side-panel`**: a 400px panel that slides in from the right, for detail that shouldn't take the person away from their place (rule citations, document details).
-- Canvas, Elevation 4, 1px `{colors.hairline}` left border. Header: title in `{typography.heading-sm}`, plus a close button (ghost, icon-only, "Close panel").
-- Desktop ≥1312px: the panel pushes the findings column narrower, and the page stays interactive (non-modal, `role="complementary"`).
-- Below 1312px: the panel overlays content with the scrim and behaves as a modal dialog (focus is trapped, Esc closes it).
-- Opening moves focus to the panel title. Closing returns focus to the control that opened it.
+**`side-panel`**: a 480px panel from the right, for detail that shouldn't take the person away from their place (rule citations, document details).
+- Canvas, Elevation level 4, 1px `{colors.hairline}` left border. The header has a `{typography.heading-md}` title and an icon-only close button labeled "Close panel".
+- At ≥1280px it pushes the issues column narrower, and the page stays interactive (`role="complementary"`, non-modal).
+- Below 1280px it overlays content with `overlay` and acts as a modal dialog: focus is trapped and Esc closes it.
+- Opening moves focus to the panel title, and closing returns focus to the control that opened it.
 
 ### Dialogs
 
-**`dialog`**: modal, max-width 560px (720px for the email preview), Elevation 5.
-- Title `{typography.heading-sm}`, body `{typography.body-sm-long}`, footer right-aligned: ghost "Cancel", then the action button. The action label repeats the verb in the title ("Reject this reminder?" → "Reject").
-- Focus moves to the first field, or to the title if there are no fields. Focus is trapped, and Esc equals Cancel. Clicking the scrim doesn't close a dialog that has unsaved input.
+**`dialog`**: modal, 560px wide (720px for an email preview), `{rounded.lg}`, Elevation level 5.
+- `{typography.heading-md}` title. Body in `{typography.body}`. Footer right-aligned: ghost "Cancel", then the action. The action label repeats the verb in the title ("Reject this document request?" → "Reject").
+- Focus goes to the first field, or to the title if there are no fields. Focus is trapped, and Esc equals Cancel. Clicking the scrim doesn't close a dialog that has input in it.
 
-### Toasts and inline notifications
+### Toasts and notifications
 
-**`toast`**: a short confirmation of something that just happened ("Reminder sent to Jordan Lee"). Fixed top-right, below the app header, 360px wide, Elevation 4, with a 3px left border in the matching semantic fill, an icon, and text.
-- Success and info toasts dismiss after 6 seconds. The timer pauses on hover and focus, and they always have a close button. Error toasts don't auto-dismiss.
-- Announced with `role="status"` (or `role="alert"` for errors).
-- A toast never holds the only copy of important information and never contains the only way to do something.
+**`toast`**: a short confirmation of something that just happened ("Approved. The document request was saved to the outbox."). Fixed top-right below the app header, 400px, `{rounded.md}`, Elevation level 4, with an icon in its tone color.
+- Success and info toasts dismiss after 8 seconds. The timer pauses on hover and focus, and there is always a close button. Error toasts never auto-dismiss.
+- `role="status"` (`role="alert"` for errors). A toast never holds the only copy of important information.
 
-**`inline-notification`**: a persistent message in the page flow ("This packet was changed after the review. Run the review again to update findings."). `{colors.surface-1}` background, 3px left border in a semantic fill, icon, title in `{typography.body-emphasis}`, optional action as a ghost button.
+**`notification-info`** / **`-caution`** / **`-success`** / **`-danger`**: persistent messages in the page flow. The tone background has an icon and a title in the tone color, the body in ink, and an optional ghost action. Examples: caution "This packet changed after the review. Start a new review to update the issues." with "Start review"; info "Approval reminder sent to Admin at 2:40 PM."
 
-### Empty, loading, and error states
+### Empty, loading and error states
 
-**`empty-state`**: centered in its region. A 32px icon in `{colors.ink-muted}`, a heading (`{typography.heading-sm}`, or `heading-lg` when it fills a whole page), one sentence of explanation, and at most one primary action.
-- Example: "No packets yet" / "Upload a packet to start a review." / "Upload packet".
-- An empty result after filtering says so and offers "Clear filters".
+**`empty-state`**: centered in its region. A 40px icon in `{colors.ink-muted}`, a heading (`{typography.heading-md}`, or `heading-lg` when it fills the page), one sentence and at most one primary action.
+- "No packets yet" / "Upload a packet to start a review." / "New packet".
+- After filtering: "No packets match these filters." with "Clear filters".
 
-**Loading**: skeleton rows (`{colors.surface-1}` blocks at real row heights) for lists and tables. For a running review, show progress as plain-language steps ("Reading documents", "Checking requirements", "Double-checking findings") with the current step marked. Announce changes politely (`aria-live="polite"`).
+**Loading**: `skeleton` blocks at real row heights for lists and tables. A running review shows **plain-language steps** with the current one marked and the elapsed time (UI-04): "Reading documents" → "Looking up the rules" → "Checking requirements" → "Double-checking issues" → "Preparing document requests". Announce step changes politely (`aria-live="polite"`).
 
-**Error state**: same layout as an empty state, with an icon in `{colors.danger-fg}`. Say what happened in plain words, what the person can do, and offer one action: "We couldn't finish reviewing this packet." / "Your documents are saved. Try the review again in a minute." / "Retry review". Technical detail, if any, sits in a collapsed "Technical details" disclosure.
+**Error state**: the same layout with a `circle-alert` icon in `{colors.danger-fg}`. Say what happened, what's safe, and what to do, with one action (UI-12): "The review stopped because the automated review didn't respond." / "Your documents are saved." / "Try again". Technical detail stays in a collapsed "Technical details" disclosure.
 
 ### Status tags
 
-**`status-tag`**: pill, 24px tall, `{typography.caption}`, a 16px icon followed by a text label, colored with a status fg/bg pair. The neutral pair is the default. See "EnrollCheck patterns" for the full mapping.
+**`status-tag-danger`** / **`-attention`** / **`-success`** / **`-neutral`** (and the reserved **`-warning`**): 28px, `{rounded.sm}`, a 16px icon followed by a text label in `{typography.body-sm-medium}`. The full mapping is in "EnrollCheck patterns".
 
 ### Plugin badge
 
-**`plugin-badge`**: names the active plugin, e.g. "Childcare enrollment · Massachusetts". `{colors.surface-1}`, `{rounded.xs}`, with a 16px `puzzle` icon. It uses the same neutral style for every plugin: plugins never get their own colors.
+**`plugin-badge`**: names the active plugin by its display name from the plugin (e.g. "Childcare enrollment (Massachusetts)"), with a 16px `puzzle` icon. Every plugin gets the same neutral style. Plugins never get their own colors.
 
 ### Tooltip
 
-**`tooltip`**: inverse charcoal, `{typography.caption}`, max 240px wide. It appears on hover and on keyboard focus, and Esc dismisses it. Tooltips only repeat or clarify. They never hold information that isn't available some other way.
+**`tooltip`**: ink fill, white `{typography.body-sm}`, max 280px wide. It appears on hover and on keyboard focus, and Esc dismisses it. A tooltip only repeats or clarifies; it never holds information that isn't available elsewhere.
 
 ### Code block
 
-**`code-block`**: `{colors.surface-1}`, `{typography.code-sm}` (or `code` when expanded full-width), 1px `{colors.hairline}` border, max-height 320px with its own scroll, plus a "Copy" ghost button in the top-right corner. Used only for raw payloads in the audit trail.
+**`code-block`**: `{colors.surface}` fill, `{typography.code}`, `{rounded.md}`, max-height 360px with its own scroll, and a "Copy" ghost button. Only for raw payloads in the audit log's technical details.
+
+### Evidence highlight
+
+**`evidence-highlight`**: `{colors.highlight}` behind the quoted text, in the document viewer and the regulation excerpt. It is a `<mark>` element, so screen readers announce it.
 
 ## Do's and Don'ts
 
 ### Do
 
-- Use `{rounded.none}` on buttons, inputs, tables, tiles, panels, dialogs, and toasts. Pills are for status tags only.
-- Keep `{colors.primary}` for actions, links, selection, and focus.
-- Pair every status color with an icon and a text label.
-- Use `{typography.body-sm}` as the default UI size and `{typography.body}` for long reading.
-- Separate with 1px hairlines and surface changes. Use shadows only for floating layers.
-- Write in sentence case, and use button labels that say what will happen.
-- Show the visible focus ring on every interactive element.
-- Keep the person in place: details open in a side panel, and confirmations happen in a dialog.
+- Make the primary action ink with white text, make other actions outlined, and make links ink and underlined.
+- Use status color only to say who has to act, and always pair it with an icon and a label.
+- Use 16px text for anything people read to do their work, and keep every target at least 44px.
+- Group related rows in one `list-group`, divided by hairlines.
+- Use shadows only on floating layers (side panel, dialog, menu, toast).
+- Write in sentence case, with buttons that say what will happen.
+- Keep the person in place: details open in the side panel, and confirmations open in a dialog.
+- Show the focus ring on every interactive element.
 
 ### Don't
 
-- Don't use color alone to mean anything.
-- Don't use blue as a status color or as decoration (backgrounds, banners, headings).
-- Don't add gradients, illustrations, mascots, background art, or display-size type.
-- Don't round buttons, inputs, or panels, and don't use pill-shaped buttons.
-- Don't use all-caps labels or tracked eyebrows.
-- Don't use monospace for anything but IDs and raw data.
-- Don't put `{colors.semantic-warning}` or `{colors.semantic-caution}` text on white. Use `warning-fg` / `caution-fg`.
-- Don't let a plugin add colors, fonts, components, or CSS.
-- Don't show SSNs, dates of birth, or health details unmasked by default.
+- Don't introduce a brand accent color, gradients, illustrations, mascots or decorative backgrounds.
+- Don't use a cream page background with a terracotta or clay accent, or any other off-white-plus-earthy-accent theme.
+- Don't build a wall of identical rounded cards with the same soft shadow. Cards are not the default container.
+- Don't use all-caps labels, tracked eyebrows or display-size type.
+- Don't use a status color for decoration, and don't use info or caution in status tags.
+- Don't use the danger button for anything that can be undone or simply declined (like "Reject").
+- Don't use pill-shaped buttons.
+- Don't use monospace for anything except IDs and raw data.
+- Don't let a plugin add colors, fonts, components or CSS.
+- Don't show SSNs, dates of birth or health details unmasked by default.
 - Don't remove focus outlines or rely on hover alone.
+- Don't write "send" or "sent" for anything in v1: emails go to the outbox (FR-18).
 
 ## Responsive Behavior
 
-Desktop-first. Tablet (768–1279px, either orientation) is fully usable. Phones aren't a target, but nothing should break on them.
+Desktop-first. Tablets (768–1279px, either orientation) are fully usable. Phone-sized layouts are out of scope (SPEC section 14), but nothing may break or hide content at narrow widths.
 
 ### Breakpoints
 
 | Name | Width | Key changes |
 |---|---|---|
-| Max | ≥1584px | Gutters grow to `{spacing.xl}`; side panel can widen to 480px |
-| Desktop-XL | ≥1312px | Reference layout: packet review shows document list + findings + side panel (panel pushes) |
-| Desktop | ≥1056px | Side panel overlays findings with scrim; approvals keeps queue + preview side by side |
-| Tablet | ≥672px | Document list collapses into a "Documents" dropdown above findings; approvals preview opens full-width over the queue with a "Back to queue" button; app nav moves into a menu button |
-| Narrow | <672px | Single column; tables scroll inside their container; nothing is hidden, only stacked |
+| Wide | ≥1280px | Reference layout. Packet review: document list + issues + side panel (panel pushes). Content stops widening at 1280px |
+| Desktop | 1024–1279px | The side panel overlays issues with the scrim. Approvals keeps queue + preview side by side |
+| Tablet | 768–1023px | The document list becomes a "Documents" select above the issues. The approvals preview opens over the queue with a "Back to queue" button. App nav moves into a menu button; the plugin badge stays visible |
+| Narrow | <768px | Not a target. Single column, tables become stacked label/value rows, nothing is hidden |
 
 ### Touch targets
 
-- With `(pointer: coarse)`, every interactive element is at least 48×48px (rows, buttons, tabs, icon buttons).
-- On desktop, controls are 40px (32px in compact tables). Spacing between adjacent icon buttons is at least `{spacing.xxs}`.
+- With `(pointer: coarse)`, buttons and inputs grow to 48px, and spacing between adjacent targets grows to `{spacing.sm}`.
+- Switch on pointer type, not viewport width.
 
 ### Collapsing strategy
 
-- **App header**: nav links collapse into a menu button below 672px. The plugin badge stays visible at every width and shortens to the plugin's short name.
-- **Packet review**: three regions → two (panel overlays) at <1312px → one (documents in a dropdown) at <672px.
-- **Approvals**: queue + preview side by side down to 1056px, then the preview stacks over the queue.
-- **Tables**: never hide columns silently. Below 672px, rows become stacked label/value lists.
+- **App header**: nav links collapse into a menu button below 1024px. The plugin badge is always visible and shortens to the plugin's short name.
+- **Packet review**: three regions → two (panel overlays) below 1280px → one (documents in a select) below 1024px.
+- **Approvals**: queue + preview down to 1024px, then the preview stacks over the queue.
+- **Tables**: never hide columns silently. Below 768px, rows become stacked label/value lists.
 
 ## Accessibility and Motion
 
 Target **WCAG 2.1 AA** on every screen.
 
-- **Contrast**: use only the text/background pairs given in Colors. Non-text indicators (input borders, focus ring, icons that carry meaning) meet 3:1.
-- **Keyboard**: everything works with the keyboard alone. Tab order follows reading order, focus is always visible (Elevation 3), and the "Skip to main content" link comes first. In the findings list, arrow keys move between findings and Enter opens the citation.
-- **Screen readers**: use landmarks (`header`, `nav`, `main`, `complementary`), a single `h1` per page, real `<button>` and `<a>` elements, and table semantics for tables. Status tags expose their text label. Live regions announce review progress and toasts.
-- **Text resize**: layouts survive 200% zoom and 320px reflow without loss of content.
-- **Time limits**: nothing a person needs to read disappears on a timer unless it can be paused or recalled. Approval timeouts are shown as an absolute time ("Expires Dec 2, 2026, 5:00 PM"), not just a countdown.
+- **Contrast**: only the pairs listed in Colors. Text is at least 4.5:1. Control borders, the focus ring and meaningful icons are at least 3:1.
+- **Keyboard**: everything works by keyboard alone. Tab order follows reading order, focus is always visible (Elevation level 3), and "Skip to main content" comes first. In the issue list, arrow keys move between issues and Enter opens the citation.
+- **Screen readers**: landmarks (`header`, `nav`, `main`, `complementary`), one `h1` per page, real `<button>` and `<a>` elements, and table semantics for tables. Status tags expose their text label. Live regions announce review progress and toasts.
+- **Zoom and reflow**: layouts survive 200% zoom and 320px reflow without losing content.
+- **Time limits**: nothing a person needs to read disappears on a timer unless it can be paused or brought back. Approval deadlines show an absolute time ("Escalates at 3:15 PM"), not only a countdown.
+- **Forms**: every field has a visible label, errors are announced and linked to their field, and dropped files are announced ("2 files added").
 
 ### Motion
 
-- Durations: 110ms for small state changes (hover, toggle), 240ms for panels and dialogs. Easing: `cubic-bezier(0.2, 0, 0.38, 0.9)` entering, `cubic-bezier(0.4, 0.14, 1, 1)` exiting.
-- Motion only explains spatial change (a panel slides from where it lives). No decorative or looping animation, and no parallax.
-- With **`prefers-reduced-motion: reduce`**: no slides or scale. Panels and dialogs appear with a 0–110ms opacity fade or instantly. Spinners are replaced by a static "Working…" label plus a progress step indicator.
+- Durations are 150ms for small state changes (hover, toggle) and 200ms for panels, dialogs and toasts. Easing: `cubic-bezier(0.2, 0, 0, 1)` entering, `cubic-bezier(0.4, 0, 1, 1)` exiting.
+- Motion only explains a change in position (a panel slides from where it lives). No decorative, looping or parallax motion.
+- With **`prefers-reduced-motion: reduce`**: no sliding or scaling. Panels, dialogs and toasts appear instantly or with a fade of 150ms or less. Spinners are replaced by a static "Working…" label next to the step list.
 
 ## Iteration Guide
 
-Prompts and rules for agents building EnrollCheck screens. Read the whole file first, then work on one component or screen at a time, and refer to components by their `components:` token names.
+Prompts and rules for agents building EnrollCheck screens. Read this whole file first, then build one component or screen at a time, naming components by their `components:` token.
 
-1. **Tokens only.** Every color, size, radius, and spacing value comes from the front matter. If you need something that isn't there, stop and propose a DESIGN.md change before building.
-2. **Default text** is `{typography.body-sm}`. Use `body-sm-long` for multi-line text and `body` for email previews and regulation excerpts.
-3. **Each status** uses the mapping in "EnrollCheck patterns": fg/bg pair + Lucide icon + text label.
-4. **Check each screen** for keyboard-only use, visible focus, 200% zoom, `prefers-reduced-motion`, and `(pointer: coarse)` touch sizes.
-5. **Copy**: sentence case, plain words for center staff and HR, buttons named for what they do. Internal names appear only in the audit trail's technical details.
-6. **Lint** with `npx @google/design.md lint DESIGN.md` after editing this file.
+1. **Tokens only.** Every color, size, radius and spacing value comes from the front matter. If something is missing, stop and propose a DESIGN.md change before building.
+2. **Default text is `{typography.body}`.** Use `body-sm` only for metadata.
+3. **Every status** follows "EnrollCheck patterns" a and i: tone by who has to act, plus Lucide icon and text label.
+4. **Check every screen** for keyboard-only use, a visible focus ring, 200% zoom, `prefers-reduced-motion` and `(pointer: coarse)` sizes.
+5. **Copy**: sentence case and plain words (pattern h, including the glossary). Internal names appear only in the audit log's technical details.
+6. **Lint** with `npx -y @google/design.md@0.4.0 lint DESIGN.md` after editing this file.
 
 ### Screen prompts
 
-- **Packet review**: "Build the packet review page. App header with plugin badge. Page header: packet name (`heading-md`), person's name, overall status tag, counts per status, primary action 'Send reminder' (opens the approvals flow; disabled with visible reason if nothing is missing). Left: document list (256px), each with a status tag. Center: findings grouped by document under `heading-xs` headings, each a finding row as defined in EnrollCheck patterns. Clicking a citation opens the side panel with the regulation excerpt; the findings list keeps its scroll position. Masked fields per pattern g."
-- **Approvals queue**: "Build the approvals page. data table (`data-table-*`) of pending outbound actions: recipient, action ('Reminder email'), packet, created, expires, status tag. Selecting a row shows a full preview in the right pane: To, Subject, and the full body exactly as it will be sent, in `body` at 640px max. Footer: ghost 'Reject' (opens a dialog requiring a reason) and primary 'Approve and send'. After sending, show a success toast and move the row to 'Approved'. Tabs: Pending · Approved · Rejected · Timed out · Escalated, with counts."
-- **Audit trail**: "Build the audit trail for one packet session. Chronological timeline, oldest first, with a toggle for newest first. Each event: timestamp (`caption`, tabular, absolute local time with seconds), event-type icon and plain label, one-line summary, actor (person's name, or 'Automated review'). 'Show technical details' disclosure per event reveals IDs (`code-sm`) and the raw payload in a `code-block`, collapsed by default. Filters by event type."
-- **Empty and error states**: "Add empty, loading (skeleton), and error states to every list, table, and panel on this screen, per the Components section."
+- **New packet**: "Build the New packet page in one 680px column. Step 1: choose the checklist (a radio list of installed plugins by display name). Step 2: the applicant form, built from the plugin's applicant fields (UI-01). Step 3: `file-dropzone` with the accepted-files list (UI-02). One primary 'Start review'. After starting, show the plain-language progress steps (UI-04) and then open Packet review."
+- **Packet review**: "Build the Packet review page. Page header: applicant name (`heading-lg`), plugin as text ('Checked against: …'), and a who-has-to-act summary (pattern a). If document requests are waiting, show a notification-info with a link 'Review in Approvals'. Tabs: Issues · Requirements · Documents. Issues: one `list-group` per document, each row an issue row (pattern b), with UNVERIFIED issues in their own 'Needs a human look' group (UI-06). Requirements: the checklist with one status per requirement. Citations open in the side panel (pattern c)."
+- **Approvals**: "Build the Approvals page. Tabs per state (pattern d) with counts. A queue table of document requests (recipient, packet, created, waiting time, status). Selecting a row shows the full email exactly as it will be saved: To, Subject, body in `body` at 680px max. Footer: secondary 'Reject' (dialog with a required reason) and primary 'Approve'. After approving, show a success toast and move the row to its new state."
+- **Audit log**: "Build the Audit log for one packet. A chronological timeline grouped by day, oldest first, with a newest-first toggle. Each event shows its time, icon, plain label, one-line summary and actor. 'Show technical details' (collapsed by default) reveals IDs and the raw JSON in a `code-block`. Filters by event type, plus a ghost 'Download raw log' (UI-10)."
+- **States**: "Add empty, loading (skeleton) and error states to every list, table and panel on this screen, as defined in Components."
 
 ## Known Gaps
 
-- **Dark theme** isn't defined. The app is light-only for now. A dark theme would need its own validated fg/bg pairs; don't invert the light tokens.
-- **Charts and data visualization** aren't defined (the source had none). Propose tokens before adding any chart.
-- **Print styles** for packet reports aren't defined.
-- **Date/time picker, file upload, and multi-select** components aren't specified beyond the base input rules. Specify them here before building.
-- Lucide icon names below are as of the time of writing. Check that they exist in the installed version.
+- **Draft editing (FR-19, UI-08 'edit') is not designed.** The approval preview is read-only until a pattern for editing a draft, showing the edit, and logging it is added here.
+- **Sensitive fields aren't declared anywhere.** Pattern g needs to know which fields are SSNs, dates of birth or health details. requirements.yaml has no `sensitive` marker yet, and no listed field holds an SSN.
+- **Applicant role word.** The who-has-to-act summary (pattern a) needs a word like "Family" or "Employee" from the plugin. requirements.yaml has a display name but no role label, so the UI says "Applicant" until one is added.
+- **Dark theme** isn't defined. Don't invert the light tokens; a dark theme needs its own validated pairs.
+- **Charts, print styles, date pickers, multi-select and the Admin screen** aren't specified. Specify them here before building.
+- **Document viewer (Should)** is only described by pattern b's evidence link and `evidence-highlight`. Its layout isn't designed yet.
+- Lucide icon names were current when this was written. Check them against the installed version.
 
 ## EnrollCheck patterns
 
 Everything in this section uses only the tokens and components defined above.
 
-### a. Statuses
+### a. Statuses: color says who has to act
 
-A status is always shown as a `status-tag`: icon + text label + color pair. Color is never the only signal, and the label is the accessible name.
+A status is always a `status-tag-*`: icon + text label + tone. Color is never the only signal, and the label is the accessible name.
 
-**Finding and document statuses**
+| Status | Tone (who acts) | Icon (Lucide) | Meaning |
+|---|---|---|---|
+| Missing | danger (family or employee) | `file-x` | A required document isn't in the packet |
+| Expired | danger (family or employee) | `calendar-x` | The document is past its valid period |
+| Needs signature | danger (family or employee) | `pen-line` | A required signature is missing |
+| Doesn't match | attention (staff) | `equal-not` | Information differs between documents |
+| Late | attention (staff) | `calendar-clock` | A record is dated after its deadline (finding type LATE). It can't be fixed by providing a document, so staff decide what to do |
+| Needs review | attention (staff) | `eye` | The second check still disagrees, or the issue has no valid citation (FR-27, FR-28) |
+| Complete | success | `circle-check` | The requirement is met |
+| Not applicable | neutral | `circle-minus` | The requirement doesn't apply to this applicant (appliesWhen is false, FR-05) |
+| Not checked | neutral | `circle-dashed` | The review stopped before this was checked |
+| *(reserved)* Expiring soon | warning | `clock-alert` | Not used in v1. Kept for a future non-blocking state |
 
-| Status | Label | Color pair | Icon (Lucide) | Meaning |
-|---|---|---|---|---|
-| Missing | Missing | `danger-fg` / `danger-bg` | `file-x` | A required document isn't in the packet |
-| Expired | Expired | `caution-fg` / `caution-bg` | `calendar-x` | The document's date is past its valid period |
-| Needs signature | Needs signature | `warning-fg` / `warning-bg` | `pen-line` | A required signature or initials are missing |
-| Doesn't match | Doesn't match | `attention-fg` / `attention-bg` | `equal-not` | Information differs between documents or from the record |
-| Needs review | Needs review | `info-fg` / `info-bg` | `eye` | A person must decide; the automated review couldn't be certain |
-| Complete | Complete | `success-fg` / `success-bg` | `circle-check` | Meets the requirement |
+- **Who-has-to-act summary** (packet header and packet list): up to three plain lines, each with its tag tone and a count. "Family needs to provide 2 documents" (danger), "You need to decide on 1 issue" (attention), "4 requirements complete" (success). The word for the person comes from the plugin's applicant role, e.g. "Family" or "Employee", and defaults to "Applicant".
+- **Overall packet order** (most urgent first): Missing > Expired > Needs signature > Doesn't match > Late > Needs review > Complete.
+- **Requirement checklist** (Packet review → Requirements): one row per requirement in plugin order. Each row has its plain name from the plugin, its single worst status tag, and the documents it looked at. Not applicable rows come last and are collapsed under "Not applicable (n)".
 
-- Where it matters, the tag text adds a short qualifier in the finding body, not in the tag: tag "Expired", then "Expired Mar 3, 2026" in the finding.
-- Overall packet status is the most severe finding status, in this order: Missing > Expired > Needs signature > Doesn't match > Needs review > Complete. The page header also shows counts per status ("2 missing · 1 expired · 9 complete").
+### b. Issue row
 
-### b. Finding row
+A row in a `list-group`, `{spacing.md}` / `{spacing.lg}` padding, with hover `{colors.surface-hover}`. Top to bottom:
 
-A list item in the findings list, `{colors.canvas}`, `{spacing.sm}` vertical / `{spacing.md}` horizontal padding, 1px `{colors.hairline}` bottom border, hover `{colors.surface-hover}`. Content, top to bottom:
+1. **Status tag** + **what's wrong** in `{typography.body-medium}`: "The physician's exam form is missing", "The signature is missing on the consent form".
+2. **Which document**, in `{typography.body}` `{colors.ink-muted}`: the document's name, or "Not in packet".
+3. **Rule citation**, on one line in `{typography.body-sm}`: the rule name as a link (it opens the side panel), then the rule ID, then the regulation source. Example with illustrative values: "Physical exam on file · Rule DC-02 · [section label from the plugin]". Rule IDs and sources always come from the plugin; the UI never invents them.
+4. **Evidence**, in `{typography.body-sm}`: "Page 2: 'Date of exam: 03/03/2025'". It is a ghost button that opens the document at that page with the quote in `evidence-highlight` (document viewer, Should). Masked values stay masked (pattern g). A MISSING issue shows "Not found among: [document list]" instead.
+5. **Second check**, in `{typography.body-sm}`, with an icon:
+   - "Double-checked" (`shield-check`, `{colors.success-fg}`): VERIFIED.
+   - "Second check still disagrees" (`shield-alert`, `{colors.attention-fg}`): UNVERIFIED after FR-14's limit of 2 revision rounds. The issue's tag becomes Needs review, and it moves to the "Needs a human look" group (FR-27, UI-06).
+   - "Not double-checked yet" (`shield`, `{colors.neutral-fg}`): PROPOSED, while the review is still running.
 
-1. **Status tag** + **what's wrong**, one line in `{typography.body-emphasis}`: "Immunization record is missing", "Physician signature is missing".
-2. **Which document**: `{typography.body-sm}` `{colors.ink-muted}`: "Child health record". If the document is missing: "Not in packet".
-3. **Rule citation**: a single line: rule name (link style, `{colors.primary}`, opens the side panel), then rule ID in `{typography.code-sm}`, then the regulation source in `{typography.caption}` `{colors.ink-muted}`.
-   Example (illustrative values): "Immunization records on file · `DC-IMM-01` · [regulation section, as provided by the plugin]". Rule IDs and sources come from the plugin and are never invented by the UI.
-4. **Evidence**: `{typography.caption}`: "Page 3, field 'Date of exam': 03/03/2025". It's a ghost button that opens the document at that page or field, with the field shown on `{colors.highlight}`. Masked values stay masked (pattern g).
-5. **Second check**: the Judge's verdict, in plain words with an icon, `{typography.caption}`:
-   - "Double-checked" (`shield-check`, `success-fg`): the Judge confirmed the finding.
-   - "Second check disagreed" (`shield-alert`, `warning-fg`): the Judge disputed it. The finding's status becomes Needs review.
-   - "Not double-checked yet" (`shield`, `neutral-fg`): no verdict yet.
-
-**Unsupported findings.** If a finding has no citation, or its citation doesn't resolve to a rule in the active plugin, it is marked visibly:
-- The row gets a 1px dashed `{colors.border-input}` border on all sides and a `{colors.neutral-bg}` background.
-- A neutral `status-tag` with `link-2-off` and the label "No valid citation" appears next to the status tag.
-- The citation line reads "No rule found for this finding. Check it yourself before acting on it."
-- Unsupported findings can't be included in an outbound action (e.g. a reminder email) until a person marks them as reviewed.
+**Unsupported issues (FR-28).** If an issue's citation doesn't resolve (its rule isn't in the active plugin, or its passage isn't in the corpus), it is **still shown**, never hidden:
+- The row gets a 1px dashed `{colors.border-control}` border inside the group.
+- Next to its status tag sits a neutral tag with `link-2-off` and the label "No valid citation".
+- The citation line reads "No rule was found for this issue. Check it yourself before acting on it."
+- It can't go into a document request until a person marks it reviewed. A secondary "Mark as reviewed" button opens a dialog with an optional note, and the decision is logged.
 
 ### c. Citations open in a side panel
 
-- Selecting a rule name opens the `side-panel` (pattern from Components) without leaving the review. The findings list keeps its scroll position and selection.
-- Panel content: title = rule name (`heading-sm`); rule ID (`code-sm`) and regulation source (`caption`); the regulation excerpt in `{typography.body}`, max 640px wide, with the cited passage on `{colors.highlight}`; a "Why this applies" line in plain words; and a tertiary link "Open full regulation" (new tab, labeled "opens in a new tab").
-- Opening another citation replaces the panel content; it doesn't stack panels. Esc or "Close panel" closes it and returns focus to the citation.
-- The panel shows the source of the excerpt and the version or date of the regulation text, as provided by the plugin.
+- Choosing a rule name opens the `side-panel` without leaving the review. The issue list keeps its scroll position and selection.
+- Panel content: the rule name as the title; the rule ID and regulation source in `{typography.body-sm}`; the excerpt in `{typography.body}` at max 680px, with the cited passage in `evidence-highlight`; "Why this applies" in one plain sentence; and a link "Open full regulation (opens in a new tab)".
+- Opening another citation replaces the content instead of stacking a second panel. Esc or "Close panel" closes it and returns focus to the link.
+- The panel shows the excerpt's source and its version or date, as the plugin provides them.
 
 ### d. Approvals
 
-Every outbound action waits for a person.
+Every outbound email is a **document request** (see the glossary), and every document request waits for a person (FR-16). The approval states follow the SPEC state machine one to one, and there is no "timed out" state. Labels, tones and icons are in pattern i ("Action status → approval state"). Where each state appears:
 
-- **Queue**: a data table (`data-table-*`) on the Approvals page, filtered by tabs: Pending · Approved · Rejected · Timed out · Escalated (each with a count). Columns: status tag, action ("Reminder email"), recipient, packet, created, expires.
-- **Preview**: selecting a row shows the full outbound message exactly as it will be sent, with no truncation: To, Cc, Subject, body in `{typography.body}`, and attachments listed by name. Personal data in the preview follows pattern g; the preview header says "Sensitive details are hidden here and in the email" when that's true.
-- **Actions** (pending only), in the preview footer:
-  - `button-primary` "Approve and send": sends immediately, then a success toast "Reminder sent to Jordan Lee", and the row moves to Approved.
-  - `button-danger` "Reject": opens a `dialog` titled "Reject this reminder?", with a required `textarea` "Reason (required)", helper text "The reason is saved in the audit trail.", and footer ghost "Cancel" plus danger "Reject". An empty reason shows an inline error on submit.
-- **States** (status tags):
+- **PROPOSED**: never in the approval queue. It appears only in the audit log, and in report.html for a review that stopped before approval.
+- **PENDING_APPROVAL** ("Waiting for approval"): in the queue, actionable.
+- **APPROVED** ("Approved"): shown briefly, until the outbox write finishes.
+- **EXECUTED** ("Saved to outbox"): read-only.
+- **REJECTED** ("Rejected"): read-only, always with the reason.
+- **ESCALATED** ("Escalated"): in the queue for admins, always with why.
 
-| State | Label | Color pair | Icon (Lucide) |
-|---|---|---|---|
-| Pending | Waiting for approval | `info-fg` / `info-bg` | `clock` |
-| Approved | Approved and sent | `success-fg` / `success-bg` | `circle-check` |
-| Rejected | Rejected | `danger-fg` / `danger-bg` | `circle-x` |
-| Timed out | Timed out, not sent | `caution-fg` / `caution-bg` | `timer-off` |
-| Escalated | Escalated | `attention-fg` / `attention-bg` | `circle-arrow-up` |
+- **Tabs**: Waiting for approval · Escalated · Saved to outbox · Rejected, each with a count. Approved items appear under "Saved to outbox" with the Approved tag until the write finishes.
+- **Queue rows**: status tag, recipient (role and name), packet (applicant name), created, waiting time ("Waiting 12 min"), and approval-reminder badges. FR-17 approval reminders show as a neutral `bell` tag, "Approval reminder 1 of 2" (UI-09).
+- **Preview**: the full email exactly as it will be saved: To, Subject, body in `{typography.body}`, and the issues it is based on as links. Personal data follows pattern g. The preview header says "Sensitive details are hidden here and in the email" when that's true.
+- **Actions** (Waiting for approval only), right-aligned in the preview footer:
+  - `button-secondary` **"Reject"** opens a `dialog` "Reject this document request?". It has a required `textarea` "Reason (required)", helper text "The reason is saved in the audit log.", and a footer with ghost "Cancel" and primary "Reject". An empty reason shows an inline error on submit.
+  - `button-primary` **"Approve"** records the decision with the signed-in user (FR-16, UI-08). Then a success toast says "Approved. The document request was saved to the outbox."
+- **Escalated** items say why in one line: "No decision after 2 approval reminders. An admin needs to decide." Whether an admin can still approve or reject an escalated item comes from the SPEC (see the open question in docs/DECISIONS.md).
+- **Read-only items** show who decided and when: "Rejected by Sam Rivera at 2:14 PM: Wrong recipient."
+- **Copy**: the button is "Approve". No label, toast or helper text in v1 says "send" or "sent". The word becomes "Sent" only if real delivery is ever added (FR-18).
 
-- Pending rows show "Expires [absolute time]". Timed-out and escalated rows say who or what happens next in one line ("Not sent. Create a new reminder from the packet if it's still needed.").
-- Approved, rejected, and timed-out items are read-only and show who decided and when.
+### e. Audit log
 
-### e. Audit trail
-
-- A chronological timeline (oldest first by default, with a toggle for newest first) of every event in a review: model calls, tool calls, Judge verdicts, and human decisions.
-- Each event is one row (compact density): timestamp in `{typography.caption}` with tabular numerals (absolute local time with seconds and time zone, e.g. "Dec 1, 2026, 2:14:07 PM EST"), event icon, plain label, one-line summary, and actor.
+- A chronological timeline of every step of one review (FR-20). It is grouped by day, oldest first, with a newest-first toggle. Each event is a row in a `list-group`: the time in `{typography.body-sm}` with tabular numerals (absolute local time with seconds and time zone), the event icon, a plain label, a one-line summary and the actor.
 
 | Event | Plain label | Icon (Lucide) | Actor shown |
 |---|---|---|---|
-| Model call | Automated review step | `bot` | "Automated review" |
+| LLM request / response | Automated review step | `bot` | "Automated review" |
 | Tool call | Looked up information | `wrench` | "Automated review" |
-| Judge verdict | Second check | `shield-check` / `shield-alert` | "Automated second check" |
-| Human decision | Decision | `user-check` | The person's name |
+| Retrieval | Searched the regulations | `search` | "Automated review" |
+| Verdict | Second check | `shield-check` / `shield-alert` | "Automated second check" |
+| Approval decision | Decision | `user-check` | The person's name |
+| Approval reminder (FR-17) | Approval reminder | `bell` | "EnrollCheck" |
+| Escalation | Escalated | `circle-arrow-up` | "EnrollCheck" |
+| Action executed | Saved to outbox | `inbox` | "EnrollCheck" |
+| Sensitive detail shown (FR-30, Could) | Sensitive detail shown | `eye` | The person's name |
+| Error | Problem | `circle-alert` | "EnrollCheck" |
 
-- Under each event, a ghost "Show technical details" disclosure (collapsed by default, `aria-expanded`) reveals: internal component names (e.g. SessionActor, JudgeActor), IDs and trajectory references in `{typography.code-sm}`, model name, duration, and the raw request/response payload in a `code-block`. Raw payloads follow pattern g. Masked values stay masked unless revealed, and a reveal is itself logged.
-- Monospace appears only for IDs and raw data, never for labels or timestamps.
-- Filters: event type, actor, and time range. The audit trail is read-only.
+- Summaries are plain: "Second check rejected issue 3: the quote wasn't found on the cited page."
+- Under each event, a ghost "Show technical details" disclosure is collapsed by default (`aria-expanded`). It reveals internal component names (e.g. SessionActor, JudgeActor), IDs and seq numbers in `{typography.code}`, the model ID, tokens and latency, and the raw JSON in a `code-block`. Raw payloads follow pattern g.
+- Filters: event type and actor. "Download raw log" downloads the JSONL file (UI-10). The audit log is read-only.
 
 ### f. Active plugin
 
-- The `plugin-badge` is always visible in the `app-header`, on every page and at every width. The packet page header repeats it as text ("Checked against: Childcare enrollment · Massachusetts").
-- Plugins provide content only: requirement and document names, rule names, IDs, regulation excerpts and sources, email template text, and the plugin's display name. They never provide colors, fonts, icons, components, layout, or CSS. The design system belongs to the core.
-- Switching plugins (where allowed) is a deliberate action in the user menu with a confirmation dialog. It is never a side effect.
+- The `plugin-badge` is always visible in the `app-header`, on every page and at every width. The packet header repeats it as text: "Checked against: Childcare enrollment (Massachusetts)".
+- Plugins provide content only: display name, applicant fields, document types, requirement and rule names, IDs, regulation excerpts and sources, and email template text. They never provide colors, fonts, icons, components, layout or CSS. The design system belongs to the core.
+- The plugin for a packet is chosen once, on New packet. It is never switched as a side effect.
 
 ### g. Sensitive data masking
 
-- Social Security numbers, dates of birth, and health details (diagnoses, medications, allergies, immunization specifics beyond complete/incomplete) are **masked by default** everywhere: findings, evidence, previews, side panels, and the audit trail.
-- Masked format: SSN "•••-••-1234" (last four only where the plugin allows it, otherwise fully masked); date of birth "••/••/••••"; health details "Health details hidden".
-- Reveal is explicit, per field: a ghost button with an `eye` icon and a specific label ("Show SSN", "Show date of birth", "Show health details"). Once revealed it becomes "Hide SSN" (`eye-off`). Revealing never applies to more than one field at a time.
-- Revealed values re-mask when the person leaves the page or after 60 seconds, whichever comes first. Each reveal is recorded in the audit trail as a human decision.
-- Screen readers get the masked state as text ("Social Security number, hidden"), never the dots.
+- Social Security numbers, dates of birth and health details (diagnoses, medications, allergies, immunization specifics beyond complete or incomplete) are **masked by default** everywhere: issues, evidence, previews, the side panel and the audit log.
+- Masked formats: SSN "•••-••-1234" (last four only where the plugin allows it, otherwise fully masked); date of birth "••/••/••••"; health details "Health details hidden".
+- Reveal is explicit and per field. A ghost button with `eye` and a specific label ("Show SSN", "Show date of birth", "Show health details") becomes "Hide SSN" (`eye-off`) once revealed. One press reveals one field.
+- A revealed value is masked again after 60 seconds, or when the person leaves the view, whichever comes first (FR-29, Should). Each reveal is recorded in the audit log (FR-30, Could).
+- Screen readers get the masked state as words ("Social Security number, hidden"), never the dots.
 
 ### h. Copy
 
-- **Audience**: center directors, staff, and HR admins. Use plain language, and write as a helpful colleague would, not as a system.
-- **Sentence case** for everything: headings, buttons, tabs, table headers, tags.
-- **Buttons say exactly what happens**: "Send reminder", "Approve and send", "Reject", "Show SSN", "Retry review", "Upload document". Never "Submit", "OK", "Confirm", or "Proceed".
-- **Findings** name the document and the problem: "Physician signature is missing on the health record", not "Signature validation failed".
-- **Errors** say what happened and what to do next, without blame and without codes in the main text.
-- **Dates** are written out ("Mar 3, 2026"), never ambiguous numeric formats outside raw data.
-- **Internal names** (SessionActor, JudgeActor, ReviewerActor, LlmClient, trajectory, tool names, model IDs) appear only inside the audit trail's "Technical details". Elsewhere, use "the automated review" and "the second check".
-- **Glossary**: Judge → "second check"; Judge confirmed → "Double-checked"; finding → "issue" in headings for staff ("3 issues found"), "finding" acceptable in tables; plugin → shown by its display name, and "checklist" when a generic word is needed.
+- **Audience**: childcare directors, teachers and HR admins. Plain language, written like a helpful colleague, not a system.
+- **Sentence case** for everything.
+- **Buttons say exactly what happens**: "Start review", "Approve", "Reject", "Mark as reviewed", "Show SSN", "Try again", "Upload documents". Never "Submit", "OK", "Confirm" or "Proceed". In v1, never "Send" or "Sent".
+- **Issues** name the document and the problem: "The signature is missing on the consent form", not "Signature validation failed".
+- **Errors** say what happened and what to do, with no blame and no codes in the main text.
+- **Dates** are written out ("Mar 3, 2026"). Numeric dates appear only inside quoted evidence and raw data.
+- **Internal names** (SessionActor, JudgeActor, ReviewerActor, ApprovalActor, LlmClient, trajectory, tool names, model IDs, enum names like PENDING_APPROVAL) appear only inside the audit log's "Technical details".
+- **CLI output** follows the same status labels, copy and masking rules (CLAUDE.md "UI and design").
+
+**Glossary** (mirrors docs/SPEC.md section 2):
+
+| Say | Not | Meaning |
+|---|---|---|
+| Document request | reminder, reminder email, action | The email to a family or employee asking for missing or corrected documents. An Action in the SPEC |
+| Approval reminder | reminder (alone) | The FR-17 nudge to the approver that a document request is still waiting |
+| Escalated | timed out | No decision after the approval reminders, so an admin has to decide (FR-17) |
+| Saved to outbox | sent | v1 writes approved emails to a local outbox and sends nothing (FR-18) |
+| Issue | finding (in staff copy) | One problem found in a packet. "Finding" is fine in technical details |
+| Second check | Judge | The automated check that verifies each issue |
+| Double-checked | verified | The second check confirmed the issue |
+| Needs review | unverified | A person has to decide (FR-27, FR-28) |
+| Audit log | trajectory, audit trail | The record of every step and decision for one review |
+| Checklist | plugin, domain | The set of requirements a packet is checked against, named by its display name |
 
 ### i. SPEC enum mapping
 
-How the enums in docs/SPEC.md map onto the statuses above (confirmed 2026-12-01; rationale in docs/DECISIONS.md). Where this section differs from pattern d, this section wins: there is no "Timed out" state, and the Approvals tabs are Pending · Approved · Rejected · Escalated.
+How the enums in docs/SPEC.md map to the statuses above. This table wins over any older mapping.
 
 **Finding type → status tag**
 
-| SPEC enum | Label | Color pair | Icon (Lucide) |
+| SPEC enum | Label | Tone | Icon |
 |---|---|---|---|
-| MISSING | Missing | `danger-fg` / `danger-bg` | `file-x` |
-| EXPIRED | Expired | `caution-fg` / `caution-bg` | `calendar-x` |
-| LATE | Late | `caution-fg` / `caution-bg` | `calendar-clock` |
-| UNSIGNED | Needs signature | `warning-fg` / `warning-bg` | `pen-line` |
-| INCONSISTENT | Doesn't match | `attention-fg` / `attention-bg` | `equal-not` |
-
-Overall packet status order: Missing > Expired > Late > Needs signature > Doesn't match > Needs review > Complete.
+| MISSING | Missing | danger | `file-x` |
+| EXPIRED | Expired | danger | `calendar-x` |
+| UNSIGNED | Needs signature | danger | `pen-line` |
+| INCONSISTENT | Doesn't match | attention | `equal-not` |
+| LATE | Late | attention | `calendar-clock` |
 
 **Finding status → second check**
 
 | SPEC enum | Shown as |
 |---|---|
-| PROPOSED | "Not double-checked yet" (`shield`, `neutral-fg`) |
-| VERIFIED | "Double-checked" (`shield-check`, `success-fg`) |
-| REJECTED (during revise rounds) | Not shown to staff; audit trail only |
-| UNVERIFIED | Status tag "Needs review" (`info-fg` / `info-bg`, `eye`) plus "Second check disagreed" (`shield-alert`, `warning-fg`) |
+| PROPOSED | "Not double-checked yet" (`shield`, neutral) |
+| VERIFIED | "Double-checked" (`shield-check`, success) |
+| REJECTED (during revision rounds, or withdrawn) | Not shown to staff; audit log only |
+| UNVERIFIED | Tag "Needs review" (attention, `eye`) and "Second check still disagrees" (`shield-alert`, attention), in "Needs a human look" (FR-27) |
 
-**Action status → approval state**
+**Action status → approval state** (where each state appears: pattern d)
 
-| SPEC enum | Label | Color pair | Icon (Lucide) |
+| SPEC enum | Label | Tone | Icon |
 |---|---|---|---|
-| PROPOSED, PENDING_APPROVAL | Waiting for approval | `info-fg` / `info-bg` | `clock` |
-| APPROVED | Approved | `success-fg` / `success-bg` | `circle-check` |
-| EXECUTED | Approved, saved to outbox | `success-fg` / `success-bg` | `circle-check` |
-| REJECTED | Rejected | `danger-fg` / `danger-bg` | `circle-x` |
-| ESCALATED | Escalated, not sent | `attention-fg` / `attention-bg` | `circle-arrow-up` |
+| PROPOSED | Proposed | neutral | `circle-dashed` |
+| PENDING_APPROVAL | Waiting for approval | attention | `clock` |
+| APPROVED | Approved | success | `circle-check` |
+| EXECUTED | Saved to outbox | success | `inbox` |
+| REJECTED | Rejected | neutral | `circle-x` |
+| ESCALATED | Escalated | attention | `circle-arrow-up` |
 
-A pending approval that gets no decision sends reminders and then escalates; it never times out into its own state and never approves. v1 writes approved emails to a local outbox and sends nothing, so no label says "sent".
+**Packet status → packet list tag**
+
+| SPEC status | Label | Tone | Icon |
+|---|---|---|---|
+| Uploaded | Uploaded | neutral | `upload` |
+| Reviewing | Reviewing | neutral | `loader` (static under reduced motion) |
+| Needs approval | Needs approval | attention | `clock` |
+| Done | Done | success | `circle-check` |
+| Failed | Review stopped | neutral | `circle-alert` (with "Try again") |
 
 ### j. Static report (report.html)
 
-The v1 interface is the CLI plus a static, read-only report page per review session (docs/DECISIONS.md D6), built from report.json and the trajectory. It uses only the tokens and components above. Approved 2026-12-03.
+report.html is a **developer and CLI artifact** (D6): a static, read-only page per review session, built from report.json and the trajectory. Staff use the web app. The report uses only the tokens and components above.
 
-- **One self-contained file.** CSS, the small script, the Lucide icons and the Plex fonts (400 and 600, Latin subset) are embedded, so it opens offline. No CDN.
-- **Layout.** `app-header` with "EnrollCheck" and the `plugin-badge` only (no navigation or user menu). Page header: packet ID as the one `h1` (`heading-md`), overall status tag, counts per status, "Checked against: …", the review date and time. No primary action: approvals stay in the CLI. Below it, tabs: Issues (n) · Actions (n) · Audit trail (n).
-- **Issues** follows the packet review layout (document list 256px, findings grouped by document, citation side panel) and pattern b. **Actions** is a read-only data table with the pattern i approval states. **Audit trail** follows pattern e, with the oldest-first / newest-first toggle; filters come later.
-- **Plugin badge** shows the plugin ID until the plugin SPI has a display name.
-- **A review that stopped** (failed or over its limit) never shows Complete. Where it has no finding, the overall status and each document show a neutral `status-tag` "Not checked" (`circle-dashed`, `neutral-fg` / `neutral-bg`).
-- **Masking (replaces pattern g in this file only).** A static file can't record a reveal and the core can't tell which quoted text is a date of birth or a health detail, so masking is per item rather than per field:
-  - Evidence quotes are hidden by default. A ghost button "Show evidence" (`eye`) reveals one finding's evidence; it becomes "Hide evidence" (`eye-off`). Hidden evidence reads "Evidence hidden" to screen readers.
-  - "Show technical details" in the audit trail stays collapsed by default; raw payloads (which include page text) appear only inside it.
-  - Revealed items hide again after 60 seconds. Reveals are not logged, because the page is static.
-  - This is acceptable only because every packet is synthetic (SPEC NFR-08). The interactive app keeps pattern g.
-- Finding descriptions and the second check's reasons are shown as written by the automated review. They may contain values from the documents.
+- **One self-contained file.** CSS, the small script, the Lucide icons and the fonts (Inter 400/500/600 and JetBrains Mono 400, Latin subset) are embedded, so it opens offline. No CDN.
+- **Layout.** `app-header` with "EnrollCheck" and the `plugin-badge` only (no navigation or user menu). Page header: packet ID as the one `h1` (`heading-lg`), overall status tag, the who-has-to-act summary, "Checked against: …", and the review date and time. No primary action. Tabs: Issues (n) · Document requests (n) · Audit log (n).
+- **Issues** follows the packet review layout (pattern b, citation side panel). **Document requests** is a read-only table with the pattern d states. **Audit log** follows pattern e, with the oldest-first / newest-first toggle.
+- **Plugin badge** shows the plugin ID until the plugin API has a display name.
+- **A review that stopped** never shows Complete. Where it has no issue, the overall status and each document show the neutral "Not checked" tag.
+- **Masking (replaces pattern g in this file only).** A static file can't record a reveal, so masking is per item:
+  - Evidence quotes are hidden by default. A ghost "Show evidence" (`eye`) reveals one issue's evidence and becomes "Hide evidence" (`eye-off`). Hidden evidence reads "Evidence hidden" to screen readers.
+  - "Show technical details" stays collapsed by default. Raw payloads, which include page text, appear only inside it.
+  - Revealed items hide again after 60 seconds. Reveals aren't logged, because the page is static.
+  - This is acceptable only because every packet is synthetic (SPEC NFR-08). The web app keeps pattern g.
+- Issue descriptions and the second check's reasons are shown as the automated review wrote them, and they may contain values from the documents.

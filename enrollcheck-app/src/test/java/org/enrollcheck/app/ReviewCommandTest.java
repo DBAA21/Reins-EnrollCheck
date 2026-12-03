@@ -56,7 +56,7 @@ class ReviewCommandTest {
     Path page = out.resolve("report-html").resolve(report.sessionId() + ".html");
     assertThat(page).exists();
     assertThat(r.stdout()).contains("Report page: " + page);
-    assertThat(Files.readString(page)).contains("LC-01").contains("Approved, saved to outbox");
+    assertThat(Files.readString(page)).contains("LC-01").contains("Saved to outbox");
   }
 
   @Test
