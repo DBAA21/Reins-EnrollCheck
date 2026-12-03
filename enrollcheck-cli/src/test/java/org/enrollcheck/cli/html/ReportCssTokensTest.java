@@ -80,8 +80,10 @@ class ReportCssTokensTest {
     String html = ReportHtml.render(ReportFixtures.fullReport(),
         new ReportHtml.TrajectoryInput(ReportFixtures.fullTrajectory(), null), java.util.Optional.empty(),
         java.time.ZoneId.of("UTC"));
-    assertThat(html).contains("font-family:\"IBM Plex Sans\";font-style:normal;font-weight:400")
-        .contains("font-weight:600").contains("font-family:\"IBM Plex Mono\"").contains("font-display:swap")
+    assertThat(html).contains("font-family:\"Inter\";font-style:normal;font-weight:400")
+        .contains("font-family:\"Inter\";font-style:normal;font-weight:500")
+        .contains("font-family:\"Inter\";font-style:normal;font-weight:600")
+        .contains("font-family:\"JetBrains Mono\"").contains("font-display:swap")
         .contains("src:url(data:font/woff2;base64,");
     // Nothing loads from the network: no http(s) URLs in src/href attributes or CSS url().
     assertThat(html).doesNotContainPattern("(src|href)=\"https?:").doesNotContainPattern("url\\(\"?https?:");

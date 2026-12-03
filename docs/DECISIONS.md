@@ -1,13 +1,13 @@
 # EnrollCheck — Decisions
 
-This file records the choices behind docs/SPEC.md (v0.2 since 2026-12-02). It tracks the decisions D1–D15 from SPEC section 15, plus the build settings fixed during setup. Section numbers in rows written before 2026-12-02 refer to SPEC v0.1 (v0.1 → v0.2: 4 → 5, 7 → 8, 10 → 11, 11 → 13, 13 → 15). When a decision is settled, it is folded into the relevant SPEC section and marked settled here.
+This file records the choices behind docs/SPEC.md (v0.2 since 2026-12-02). It tracks the decisions D1–D16 from SPEC section 15, plus the build settings fixed during setup. Section numbers in rows written before 2026-12-02 refer to SPEC v0.1 (v0.1 → v0.2: 4 → 5, 7 → 8, 10 → 11, 11 → 13, 13 → 15). When a decision is settled, it is folded into the relevant SPEC section and marked settled here.
 
 Status values:
 - **settled**: decided; build on it.
 - **default for now**: the working choice; it can still change, and a change is logged in docs/PROGRESS.md.
 - **open**: not decided. The recommended default from the spec is shown, and the build may use it until the decision is made.
 
-## D1–D15 (SPEC section 15)
+## D1–D16 (SPEC section 15)
 
 | # | Decision | Status | Choice | Reason |
 |---|---|---|---|---|
@@ -16,7 +16,7 @@ Status values:
 | D3 | Packet input format | default for now | (a) manifest + text-based PDF/TXT/MD, local extraction with Apache PDFBox | Quotes can be checked in code (FR-12, NFR-02) |
 | D4 | LLM client library | settled | (a) Anthropic Java SDK (`com.anthropic:anthropic-java`); exact version pinned in the milestone that adds it | There is no midterm repo using Spring AI; the SDK's async client returns CompletableFuture for pipeToSelf |
 | D5 | Embedding model | settled (not yet folded into SPEC) | (a) local in-process all-MiniLM-L6-v2 (langchain4j, as in HW3), stored in the Neo4j vector index. Qdrant is not used | Chosen in the setup interview: free, offline, and works in CI (NFR-09) |
-| D6 | Human interface | settled (SPEC v0.2, 2026-12-02) | Staff work only in the web app (SPEC section 4); the CLI is for developers (ingest, scripted review, eval). The static report.html from the slice after v0.1's M3 stays as a developer/CLI artifact; its `AuditRows` and `StatusMapping` are reused for the web audit log and status labels. Earlier choice (superseded): CLI approvals, browser app as a stretch | v0.2 makes the web app the staff interface |
+| D6 | Human interface | settled (SPEC v0.2, 2026-12-02) | Staff work only in the web app (SPEC section 4); the CLI is for developers (ingest, scripted review, eval). The static report.html from the slice after v0.1's M3 stays as a developer/CLI artifact; its `AuditRows` and `StatusMapping` are reused for the web audit log and status labels. Restated 2026-12-02 (owner): the web app is a required deliverable for staff (upload a packet, read the issues, approve document requests, read the audit log) | v0.2 makes the web app the staff interface; staff can't use a command line |
 | D7 | Repository and starting point | settled (SPEC v0.2, 2026-12-02) | One public repo, Reins-EnrollCheck, written from scratch, with the v0.2 module table (SPEC section 11): bom, plugin-api, plugin-testkit, core, web, frontend, cli, plugin-stub and the two plugins. Plugins move to their own repos after submission (SPEC section 12). HW3 and HW4 are references only | Clean module graph for the core/plugin boundary, and plugins that can be extracted mechanically |
 | D8 | Cluster setup | settled (M3-6) | (b) single node, Supervisor as cluster singleton, no sharding. `core.actors.ReviewSystem` starts the node with `enrollcheck-cluster.conf` (provider cluster, artery on 127.0.0.1 port 0, self-join) and `ClusterSingleton.init` for the Supervisor; the CLI and eval ask its proxy. Unit tests still spawn the Supervisor directly | Shows the cluster concept (SPEC section 7) without multi-node work |
 | D9 | Finding type for missed deadlines | default for now | Add LATE | A late record and an expired one need different fixes, and the I-9 and PFML rules are deadline rules |
@@ -25,7 +25,8 @@ Status values:
 | D11a | DC-01 12-month immunization expiry | settled (owner, 2026-12-03: keep it) | The rule and labels still apply D11's 12-month expiry on the immunization certification date. In the real config 3 eval the Judge rejected both such EXPIRED findings (dc-g03, dc-g20): 606 CMR 7.04(7)(a)13.a and (b)1 set no expiry for an immunization certificate, only for the physical exam. Options: keep it and cite the annual-update basis more explicitly, or drop it and relabel DC-01 EXPIRED in the generator and test set (then re-run the configs) | Found by the Judge on 2026-12-03 (`eval/results/daycare-ma-claude-20261203-004200/`) |
 | D12 | Nonresident-alien withholding form | settled (owner, 2026-12-03; folded into SPEC OB-04) | (a) No variant: OB-04 is "Form M-4 on file and signed" for every employee (presence, signature; no appliesWhen). DOR lists no Form M-4A. Its employee withholding forms are Form M-4 (every employee; without one, withholding is at the single rate with no exemptions), M-4-MS (nonresident military spouse, renewed yearly) and M-4P (pensions and annuities, not onboarding). A Comptroller policy (about 2006) says nonresident aliens use the regular M-4 and file a new one each year if they claim exemption; treaty claims use federal forms (W-8BEN, 8233), outside DOR. Rejected: (b) an M-4-MS variant, (c) a yearly re-filing rule from the old Comptroller policy alone. The applicant form's tax-residency field is no longer used by any requirement (owner question). Sources: Form M-4 (Rev. 3/24: signature and date lines, no nonresident-alien variant), Withholding Tax Guide, DOR withholding tax forms list. The owner downloaded the M-4 and the guide on 2026-12-02; they are in `sources/onboarding-ma/` (checksums in `sources/README.md`) | Checked by web search on 2026-12-03, as D12 asked, before OB-04 is written |
 | D13 | Web stack | settled (owner, 2026-12-02) | (a) Spring Boot web layer (REST, uploads, server-sent events) hosting the ActorSystem and the Supervisor singleton (D8), with React, TypeScript, Vite and Tailwind in `frontend/`, built by Maven into enrollcheck-web. Versions pinned in the slice that adds them | Uploads and live updates built in; keeps Spring AI open (D4) |
-| D14 | Design guidance | settled | The IBM file from awesome-design-md, adapted as DESIGN.md (provenance in its header, commit fcc7028). Already in use since setup; its tokens go into the Tailwind theme in M1 | Light, dense, reading-friendly; already adopted |
+| D14 | Design guidance | settled (owner, 2026-12-02) | The notion file from awesome-design-md (`design-md/notion/DESIGN.md` at commit dd50aa8), adapted as DESIGN.md: Inter and JetBrains Mono, ink primary actions, color only for statuses. Replaces the IBM base (commit fcc7028, 2026-12-01 to 2026-12-02), which is kept in docs/design/reference/ibm/ as history. Lint pinned to `@google/design.md@0.4.0`. Its tokens go into the Tailwind theme | Staff need a warm, calm, easy-to-read look, not a dense enterprise one |
+| D16 | Unsupported findings and FR-15 | settled (owner, 2026-12-02; see the D16 row under Reopened M1–M3 choices) | FR-28 says a finding without a valid citation can go into a document request once a person marks it reviewed; FR-15 says actions are built only from VERIFIED findings, and such a finding can never be VERIFIED (NFR-02). Options: (a) a review mark is an explicit exception to FR-15; (b) FR-15 holds and the mark only clears the unsupported flag. DESIGN.md pattern b works with either | Raised when FR-28 was added, 2026-12-02 |
 | D15 | Sign-in | settled (owner, 2026-12-02) | (b) simple local accounts with Staff and Admin roles (UI-13), in the reopened M3. Every ApprovalDecision records the signed-in user (FR-16, UI-08) | The owner chose accounts over typed names |
 
 ## Build settings fixed at setup (2026-12-01)
@@ -88,49 +89,20 @@ The setup interview on 2026-12-01 produced these choices. They conflict with the
 
 ## DESIGN.md ↔ SPEC alignment
 
-The DESIGN.md status vocabulary was written before the v0.1 enums. Mismatches:
+**Status: superseded on 2026-12-02 (owner).** The 2026-12-01 mapping (finding types in danger / caution / warning / attention tones, "Approved, saved to outbox", "Escalated, not sent") was replaced when the design base moved from ibm to notion (D14). The current mapping lives only in DESIGN.md, "EnrollCheck patterns" a, d and i. The decisions behind it:
 
-1. SPEC has finding type **LATE**, and DESIGN.md has no label for it.
-2. DESIGN.md has approval state **"Timed out"**, but SPEC has no TIMED_OUT. A pending approval sends reminders and then ESCALATES (FR-17), and a timeout never approves.
-3. SPEC has **EXECUTED**, and DESIGN.md has no separate state for it. DESIGN.md's "Approved and sent" also says "sent", but v1 only writes the email to a local outbox (FR-18).
-4. SPEC finding status PROPOSED → VERIFIED / REJECTED / UNVERIFIED maps onto DESIGN.md's "second check" line, and that mapping is not written down.
-5. SPEC action states PROPOSED and APPROVED are short-lived internal states with no DESIGN.md label.
+- Color says who has to act; the icon and label say which status. Danger (family or employee must provide something): Missing, Expired, Needs signature. Attention (staff must decide): Doesn't match, Needs review. Success: Complete. Neutral: Not applicable (appliesWhen false, FR-05). Warning (orange) stays unmapped, reserved for a non-blocking state such as "Expiring soon". Info and caution appear only in notifications and toasts.
+- Approval states follow SPEC one to one, with no "timed out": PROPOSED (audit log only), PENDING_APPROVAL "Waiting for approval", APPROVED "Approved", EXECUTED "Saved to outbox", REJECTED "Rejected" plus the reason, ESCALATED "Escalated" plus why. The button is "Approve"; v1 copy never says "send" or "sent" (FR-18).
+- The email to a family or employee is a "document request"; "reminder" means only the FR-17 approval reminder (SPEC section 2 glossary).
+- Primary actions are ink with white text, secondary actions are outlined (including "Reject"), links are ink and underlined; the danger button is for irreversible actions only.
+- New requirements: FR-27 (UNVERIFIED after FR-14's 2 rounds → Needs review), FR-28 (unsupported findings shown and gated; see D16), FR-29 (re-mask after 60 s or leaving the view), FR-30 (log each reveal).
 
-The mapping below uses only existing DESIGN.md tokens and Lucide icons. **Status: settled (confirmed 2026-12-01).** It was copied into DESIGN.md as "EnrollCheck patterns → i. SPEC enum mapping". DESIGN.md tokens were not changed.
+Open points from this change (owner to confirm):
 
-### Finding type → status tag
-
-| SPEC enum | Label | Color pair | Icon (Lucide) |
-|---|---|---|---|
-| MISSING | Missing | `danger-fg` / `danger-bg` | `file-x` |
-| EXPIRED | Expired | `caution-fg` / `caution-bg` | `calendar-x` |
-| LATE | Late | `caution-fg` / `caution-bg` | `calendar-clock` |
-| UNSIGNED | Needs signature | `warning-fg` / `warning-bg` | `pen-line` |
-| INCONSISTENT | Doesn't match | `attention-fg` / `attention-bg` | `equal-not` |
-
-LATE shares the caution pair with EXPIRED: both are date problems. The icon and label tell them apart. Overall packet order becomes: Missing > Expired > Late > Needs signature > Doesn't match > Needs review > Complete.
-
-### Finding status → second-check line / tag
-
-| SPEC enum | Shown as |
-|---|---|
-| PROPOSED | Second-check line "Not double-checked yet" (`shield`, `neutral-fg`) |
-| VERIFIED | Second-check line "Double-checked" (`shield-check`, `success-fg`) |
-| REJECTED (during revise rounds) | Not shown to staff; only in the audit trail |
-| UNVERIFIED (still rejected after the cap) | Status tag "Needs review" (`info-fg` / `info-bg`, `eye`) plus second-check line "Second check disagreed" (`shield-alert`, `warning-fg`) |
-
-### Action status → approval state
-
-| SPEC enum | Label | Color pair | Icon (Lucide) |
-|---|---|---|---|
-| PROPOSED, PENDING_APPROVAL | Waiting for approval | `info-fg` / `info-bg` | `clock` |
-| APPROVED (before the executor finishes) | Approved | `success-fg` / `success-bg` | `circle-check` |
-| EXECUTED | Approved, saved to outbox | `success-fg` / `success-bg` | `circle-check` |
-| REJECTED | Rejected | `danger-fg` / `danger-bg` | `circle-x` |
-| ESCALATED | Escalated, not sent | `attention-fg` / `attention-bg` | `circle-arrow-up` |
-
-- DESIGN.md's "Timed out" state is not used. A timeout always ends in ESCALATED, never in a separate state. The Approvals tabs become Pending · Approved · Rejected · Escalated.
-- "Approved, saved to outbox" replaces "Approved and sent" while v1 writes to an outbox and sends nothing (FR-18, section 12).
+1. **LATE** has no tone in the owner's list. DESIGN.md puts it in attention (staff decide): a late record can't be fixed by providing a document.
+2. **Rejected** and **Escalated** tones: DESIGN.md uses neutral for Rejected (nobody has to act) and attention for Escalated (an admin has to decide). SPEC doesn't say whether an admin can still approve or reject an escalated document request.
+3. **Sensitive fields** (FR-29, FR-30): resolved by the owner on 2026-12-03, see "Sensitive fields" under Reopened M1–M3 choices (plugin API 1.3.0 `sensitiveFields`).
+4. **UI-10's example** "Judge rejected finding 3" uses internal words; DESIGN.md writes "Second check rejected issue 3".
 
 ## Reopened M1–M3 choices (2026-12-02)
 

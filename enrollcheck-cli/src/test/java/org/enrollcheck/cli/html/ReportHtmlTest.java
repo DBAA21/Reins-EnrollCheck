@@ -66,7 +66,7 @@ class ReportHtmlTest {
     for (String id : List.of("f-missing", "f-expired", "f-unsigned", "f-late", "f-inconsistent")) {
       assertThat(html).contains("<code>" + id + "</code>");
     }
-    assertThat(html).contains("Issues (5)").contains("Actions (3)").contains("Audit trail (10)");
+    assertThat(html).contains("Issues (5)").contains("Document requests (3)").contains("Audit log (10)");
     // One audit row per event, in seq order.
     assertThat(count(html, "<li class=\"audit-event\">")).isEqualTo(10);
     int last = -1;
@@ -76,23 +76,23 @@ class ReportHtmlTest {
       last = at;
     }
     // Actions: pattern i labels, drafts exactly as written, who decided.
-    assertThat(html).contains("Approved, saved to outbox").contains("Escalated, not sent").contains(">Rejected<")
+    assertThat(html).contains(">Saved to outbox<").contains(">Escalated<").contains(">Rejected<")
         .contains("Dear parent,\nplease send the exam form.").contains("<code>out/outbox/s-a1.txt</code>")
         .contains(">jordan<").contains("Automated policy");
     // Documents come from PACKET_LOADED with the plugin's labels; the missing one is "Not in packet".
     assertThat(html).contains(">Immunization record<").contains(">Child face sheet with emergency contacts<")
         .contains("Not in packet").contains(">Physical examination statement<");
-    // Header: overall status is the most severe, counts per status, as-of date.
+    // Header: overall status is the most severe, who has to act (pattern a), as-of date.
     assertThat(html).contains("<div class=\"page-status\"><span class=\"status-tag tag-danger\">")
-        .contains("1 missing · 1 late · 1 needs signature · 1 doesn&#39;t match · 1 needs review")
+        .contains("Applicant needs to provide 2 documents · Staff need to decide on 3 issues")
         .contains("As of Sep 1, 2026");
   }
 
   @Test
   void unverifiedShowsNeedsReviewWithTheJudgesReason() {
     String row = findingRow(render(fullReport(), fullTrajectory()), "f-expired");
-    assertThat(row).contains("tag-info").contains(">Needs review<").doesNotContain(">Expired<")
-        .contains("Second check disagreed").contains("The second check said: The cited passage sets no expiry.");
+    assertThat(row).contains("tag-attention").contains(">Needs review<").doesNotContain(">Expired<")
+        .contains("Second check still disagrees").contains("The second check said: The cited passage sets no expiry.");
 
     assertThat(findingRow(render(fullReport(), fullTrajectory()), "f-missing")).contains("Double-checked")
         .doesNotContain("The second check said");
@@ -194,7 +194,7 @@ class ReportHtmlTest {
     for (String id : List.of("f-bad", "f-none")) {
       assertThat(findingRow(html, id)).startsWith("<li class=\"finding-row unsupported\">")
           .contains("No valid citation")
-          .contains("No rule found for this finding. Check it yourself before acting on it.");
+          .contains("No rule was found for this issue. Check it yourself before acting on it.");
     }
     assertThat(findingRow(html, "f-bad")).doesNotContain("data-passage").contains("Made-up section");
     assertThat(findingRow(html, "f-good")).startsWith("<li class=\"finding-row\">").doesNotContain("No valid citation");
@@ -222,7 +222,7 @@ class ReportHtmlTest {
   void aCompletedReportWithoutFindingsSaysSo() {
     String html = render(withFindings(fullReport(), List.of()), fullTrajectory());
     assertThat(html).contains("<span class=\"status-tag tag-success\">").contains(">Complete<")
-        .contains("No issues found").contains("No outbound actions").doesNotContain("role=\"alert\"");
+        .contains("No issues found").contains("No document requests").doesNotContain("role=\"alert\"");
   }
 
   @Test
@@ -244,7 +244,7 @@ class ReportHtmlTest {
   void aMissingTrajectoryStillRendersWithANotice() {
     String html = ReportHtml.render(fullReport(), ReportHtml.TrajectoryInput.missing("Not found at x.jsonl."),
         DAYCARE, UTC);
-    assertThat(html).contains("Audit trail (0)").contains("The audit trail isn&#39;t available.")
+    assertThat(html).contains("Audit log (0)").contains("The audit log isn&#39;t available.")
         .contains("Not found at x.jsonl.").contains("<code>f-missing</code>");
   }
 

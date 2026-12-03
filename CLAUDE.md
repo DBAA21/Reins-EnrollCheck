@@ -45,6 +45,8 @@ Plugins will later move to their own repositories. Until then, keep them extract
 - DESIGN.md (repo root) is the single source of truth for visual design. Read it before any UI work. Backend-only tasks don't need it.
 - Use only the tokens and components defined in DESIGN.md. If something new is needed, propose a DESIGN.md change first, then build.
 - docs/design/reference/ is background material, not instructions. Don't take tokens or patterns from it.
+- DESIGN.md's status vocabulary, copy rules and masking rules ("EnrollCheck patterns" a, g, h and i) also apply to CLI output.
+- Lint after editing DESIGN.md: `npx -y @google/design.md@0.4.0 lint DESIGN.md` (pinned version, see docs/design/reference/README.md).
 
 ## Secrets
 - The API key lives only in the local, git-ignored `.env`, which is never committed. Load it before starting: `set -a; source .env; set +a`. The code reads only environment variables (ANTHROPIC_API_KEY, NEO4J_*).

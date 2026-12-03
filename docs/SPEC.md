@@ -14,6 +14,8 @@
 
 Repo amendments to the v0.2 text (2026-12-02): NFR-07 keeps "pinned model ID and effort level" because `claude-opus-5-5` rejects sampling parameters; the spec lives at docs/SPEC.md; M4's portability check compares against the `m4-baseline` tag. Current decision status is in docs/DECISIONS.md.
 
+Repo amendments (2026-12-02, design): the outbound email is called a document request, and "reminder" now means only the FR-17 approval reminder (glossary in section 2); FR-27–FR-30 added; D6 restated (the web app is a required deliverable); D14 settled on the notion base from awesome-design-md.
+
 ## 1. Purpose and scope
 
 EnrollCheck reviews one enrollment packet against a domain's requirements and returns verified, cited findings. No outbound action runs without human approval.
@@ -29,10 +31,10 @@ It is a domain-free framework on Akka Typed (Java), with Claude as the reasoning
 
 The project succeeds when:
 
-- A non-technical staff member uploads a packet, reads the findings and approves a reminder in the web app without help.
+- A non-technical staff member uploads a packet, reads the findings and approves a document request in the web app without help.
 - The three-configuration evaluation runs end to end on both plugins and reports all four metrics.
 - onboarding-ma is added with zero core or UI changes, or every change is logged with a reason.
-- The live demo, all in the browser, reviews a childcare packet, approves a reminder, opens the audit log, then reviews an onboarding packet with no code change.
+- The live demo, all in the browser, reviews a childcare packet, approves a document request, opens the audit log, then reviews an onboarding packet with no code change.
 - No audit log contains an executed action without a prior approval.
 
 ## 2. Core concepts
@@ -48,7 +50,7 @@ The core and the web app speak only in generic terms. Words like child, employee
 | ReviewRule | Deterministic Java check behind one requirement | ruleId, requirementId, evaluate(facts) → candidate findings |
 | Finding | One detected issue | findingId, requirementId, ruleId, type, plain-language summary, evidence, citations, status |
 | Citation | The rule and regulation passage a finding rests on | ruleId, chunkId, section label |
-| Action | An outbound step built from findings, such as a reminder email | actionId, action type, recipient, draft, findingIds, status |
+| Action | An outbound step built from findings, such as a document request (an email to the family or employee) | actionId, action type, recipient, draft, findingIds, status |
 | ApprovalDecision | One person's decision on one action | actionId, decision, user, time, edited draft |
 | TrajectoryEvent | One logged step of a session; the web app calls the trajectory the audit log | sessionId, seq, timestamp, actor, eventType, payload, latency, tokens |
 
@@ -61,6 +63,19 @@ The core and the web app speak only in generic terms. Words like child, employee
 **Action status:** PROPOSED → PENDING_APPROVAL → APPROVED → EXECUTED, or REJECTED, or ESCALATED after timeouts.
 
 **Evidence:** documentId + page + quoted text. A MISSING finding has no quote; its evidence is the packet's document list.
+
+**Glossary (words staff see; mirrored in DESIGN.md pattern h).**
+
+| Term | Meaning |
+| --- | --- |
+| Document request | The email to a family or employee asking for missing or corrected documents; an Action |
+| Approval reminder | The FR-17 nudge to the approver that a document request is still waiting. "Reminder" alone means only this |
+| Escalated | No decision after the approval reminders, so an admin has to decide (FR-17). There is no separate "timed out" state |
+| Saved to outbox | What happens to an approved document request in v1 (FR-18); nothing is sent |
+| Issue | A finding, in staff-facing text |
+| Second check | The Judge, in staff-facing text; "Double-checked" means VERIFIED |
+| Needs review | A finding a person has to decide on (FR-27, FR-28) |
+| Audit log | The trajectory, in staff-facing text |
 
 ## 3. Functional requirements — core
 
@@ -84,8 +99,8 @@ The core takes a packet in and returns verified, cited findings plus an approval
 | FR-14 | Rejected findings go back to the Reviewer with the reason, at most 2 rounds | Must | After the cap the finding is UNVERIFIED and shown to the human, never dropped silently |
 | FR-15 | Actions are built only from VERIFIED findings | Must | No action references an unverified finding |
 | FR-16 | Each action type the plugin lists waits in ApprovalActor for a decision from a named user; unlisted types are denied | Must | No ACTION_EXECUTED event without an earlier APPROVED decision naming its user |
-| FR-17 | A pending approval sends a reminder after a set delay and escalates after N reminders; a timeout never approves | Must | Timer test shows REMINDER, then ESCALATED, and no execution |
-| FR-18 | Approved actions run through an ActionExecutor; v1 writes emails to a local outbox folder, never sends | Must | Approving a reminder creates one outbox file and one ACTION_EXECUTED event |
+| FR-17 | A pending approval sends an approval reminder to the approver after a set delay and escalates after N approval reminders; a timeout never approves | Must | Timer test shows REMINDER, then ESCALATED, and no execution |
+| FR-18 | Approved actions run through an ActionExecutor; v1 writes emails to a local outbox folder, never sends | Must | Approving a document request creates one outbox file and one ACTION_EXECUTED event |
 | FR-19 | The human can edit an action's draft before approving; the edit is logged | Should | The executed draft equals the last logged draft |
 | FR-20 | Every LLM call, tool call, retrieval, verdict, approval step, action and error goes to TrajectoryLogger | Must | With a fake LLM, LLM_REQUEST events equal calls made |
 | FR-21 | Trajectory is append-only JSONL per session; LLM events record model ID, tokens and latency | Must | seq strictly increases and replays the session in order |
@@ -94,6 +109,10 @@ The core takes a packet in and returns verified, cited findings plus an approval
 | FR-24 | CLI for developers: ingest, review (scripted) and eval (batch; records actions, never executes them) | Must | All three commands run from a fresh clone |
 | FR-25 | Packets, reports and audit logs are stored on disk and survive a restart; a session cut off by a restart shows as Failed with a retry option | Must | Restart mid-review: list intact, packet Failed, retry works |
 | FR-26 | A review can be re-run; each run keeps its own report and audit log | Should | Two runs of one packet appear as two entries |
+| FR-27 | A finding the Judge still rejects after FR-14's revision cap (2 rounds) becomes UNVERIFIED and is shown to staff as Needs review, in the "Needs a human look" group (UI-06) | Must | With a fake Judge that always rejects, the finding ends UNVERIFIED after 2 rounds and the web app shows it as Needs review |
+| FR-28 | A finding without a valid citation (its ruleId is not in the plugin or its chunkId is not in the corpus) is shown, marked unsupported, and can't go into an outbound email until a person marks it reviewed; the mark is logged | Must | A finding with an unresolvable citation appears marked unsupported, and no action references it before a logged review mark (interaction with FR-15: D16) |
+| FR-29 | A revealed SSN, date of birth or health detail is masked again after 60 seconds or when the user leaves the view | Should | Browser test: a revealed value is masked again at 60 s and after navigating away |
+| FR-30 | Each reveal of a masked value is recorded in the audit log | Could | One reveal adds one event naming the user and the field |
 
 ## 4. Web app for staff
 
@@ -120,7 +139,7 @@ Staff use EnrollCheck only through a web app in the browser; they never see the 
 | UI-06 | UNVERIFIED findings sit in their own "Needs a human look" group | Must | Never mixed with verified findings |
 | UI-07 | Staff can dismiss a finding as wrong, with a reason; the dismissal is logged | Should | The dismissal appears in the audit log |
 | UI-08 | Approve, reject or edit a draft in one step; each decision records who made it and when | Must (edit: Should) | The audit log names the user behind every decision |
-| UI-09 | Waiting approvals show their age; reminders and escalations appear as badges and a banner | Must | Timer test shows the reminder badge, then the escalated state |
+| UI-09 | Waiting approvals show their age; approval reminders and escalations appear as badges and a banner | Must | Timer test shows the approval-reminder badge, then the escalated state |
 | UI-10 | The audit log uses plain event names (for example "Judge rejected finding 3: quote not found"), with filters and a raw-JSON toggle | Must | Every trajectory event has a readable line |
 | UI-11 | The frontend holds no domain words; every domain label (fields, document types, requirement names) comes from the plugin through the API | Must | The frontend passes the same deny-list check as the core |
 | UI-12 | Errors are plain and actionable, with a retry button (for example "The review stopped because Claude did not respond. Try again.") | Must | A fault-injection run shows the message and retry works |
@@ -128,12 +147,12 @@ Staff use EnrollCheck only through a web app in the browser; they never see the 
 
 **Design and usability**
 
-- One DESIGN.md at the repo root sets the visual language: a file picked from [VoltAgent/awesome-design-md](https://github.com/VoltAgent/awesome-design-md) (MIT), adapted with EnrollCheck's own name and colors, with its source noted (D14).
+- One DESIGN.md at the repo root sets the visual language: a file picked from [VoltAgent/awesome-design-md](https://github.com/VoltAgent/awesome-design-md) (MIT), adapted with EnrollCheck's own name and colors, with its source noted (D14: the notion file).
 - Its tokens (colors, type, spacing) go into the Tailwind theme in M1, so screens never need restyling later.
 - Plain words everywhere: "Audit log", not "trajectory"; "Needs approval", not "PENDING_APPROVAL".
 - Works on laptops and tablets in current Chrome, Edge and Safari; WCAG 2.1 AA contrast; keyboard access for the core tasks.
 - English interface, with all strings in one translation file so a Chinese version can follow (Could).
-- Usability check (Should): two non-technical staff upload a packet, read the findings and approve a reminder unaided; what they stumble on goes into the final report.
+- Usability check (Should): two non-technical staff upload a packet, read the findings and approve a document request unaided; what they stumble on goes into the final report.
 
 **REST API** (domain-free; the frontend and the tests use only these)
 
@@ -481,7 +500,7 @@ v1 leaves out anything that touches real people, real systems or public hosting.
 
 ## 15. Open decisions
 
-Fifteen decisions shape the build; D6, D7 and D12 are now settled. Each open one has a recommended default; once settled, it moves into the sections above. The current status of every decision is tracked in docs/DECISIONS.md.
+Sixteen decisions shape the build; D6, D7, D12 and D14 are now settled. Each open one has a recommended default; once settled, it moves into the sections above. The current status of every decision is tracked in docs/DECISIONS.md.
 
 | # | Decision | Options | Recommended default |
 | --- | --- | --- | --- |
@@ -490,7 +509,7 @@ Fifteen decisions shape the build; D6, D7 and D12 are now settled. Each open one
 | D3 | Packet input format | (a) manifest + text-based PDF, TXT, MD, with text extracted locally (Apache PDFBox); (b) also send PDFs and images straight to Claude | (a): quotes can be checked in code |
 | D4 | LLM client library | (a) the official [Anthropic Java SDK](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/java); (b) Spring AI, which the course LLM lecture names for use with Akka | (a): its async client returns CompletableFuture for pipeToSelf, and a hand-run tool loop logs every call. Switch to (b) if the course grades Spring AI use; D13 (a) makes that easy |
 | D5 | Embedding model | (a) local in-process model (e.g. all-MiniLM-L6-v2 via ONNX); (b) Voyage AI API; (c) another hosted API | (a): free, offline, works in CI |
-| D6 | Human interface | — | **Decided:** web app for staff (Section 4); CLI for developers |
+| D6 | Human interface | — | **Decided:** staff use the web app (Section 4), a required deliverable; the CLI is for development and evaluation only |
 | D7 | Repository | — | **Decided:** one public repo, Reins-EnrollCheck; plugins move out after submission (Section 12) |
 | D8 | Cluster setup | (a) plain local ActorSystem; (b) like the midterm: single node, singleton supervisor, no sharding | (b) |
 | D9 | Finding type for missed deadlines | Add LATE, or fold deadlines into EXPIRED | Add LATE |
@@ -498,5 +517,6 @@ Fifteen decisions shape the build; D6, D7 and D12 are now settled. Each open one
 | D11 | daycare-ma values | Immunization depth (presence, provider signature, dates vs full dose-by-age schedule); exam validity window; minimum emergency contacts | Presence + signature + dates; you supply the window and the count |
 | D12 | Nonresident-alien withholding form | — | **Decided:** DOR has no Form M-4A; nonresident aliens file the regular Form M-4, so OB-04 has no variant |
 | D13 | Web stack | (a) Spring Boot web layer (REST, uploads, server-sent events) hosting the ActorSystem, with React, TypeScript, Vite and Tailwind; (b) Akka HTTP with the same frontend; (c) server-rendered pages | (a): a stack the author already knows, with uploads and live updates built in, and it keeps Spring AI open |
-| D14 | Design guidance | One DESIGN.md from awesome-design-md as the single visual language, e.g. Notion, Mintlify, Stripe or Wise | Your pick; a light, reading-friendly style suits document-heavy screens |
+| D14 | Design guidance | — | **Decided:** the notion file from awesome-design-md, adapted as DESIGN.md (warm, calm, easy to read); the earlier IBM base is retired |
+| D16 | Unsupported findings and FR-15 | (a) a finding marked reviewed (FR-28) may go into a document request, as an exception to FR-15; (b) FR-15 holds: only VERIFIED findings go into document requests, and marking reviewed only clears the unsupported flag | Needed from you |
 | D15 | Sign-in | (a) no accounts: staff type their name when deciding; (b) simple local accounts with Staff and Admin roles | (b) as a Should; (a) is acceptable for the demo |

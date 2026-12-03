@@ -102,14 +102,14 @@ public final class ReportHtml {
         .append(pageHeader(shown, events))
         .append("<div class=\"tabs\" role=\"tablist\" aria-label=\"Review sections\">")
         .append(tab("issues", "Issues (" + shown.size() + ")", true))
-        .append(tab("actions", "Actions (" + report.actions().size() + ")", false))
-        .append(tab("audit", "Audit trail (" + events.size() + ")", false))
+        .append(tab("actions", "Document requests (" + report.actions().size() + ")", false))
+        .append(tab("audit", "Audit log (" + events.size() + ")", false))
         .append("</div>\n")
         .append(panel("issues", issues)).append(panel("actions", actions)).append(panel("audit", audit))
         .append("</main>\n")
         .append("<div class=\"scrim\" hidden></div>\n")
         .append("<aside id=\"side-panel\" class=\"side-panel\" role=\"complementary\" aria-labelledby=\"panel-title\" hidden>")
-        .append("<div class=\"side-panel-header\"><h2 id=\"panel-title\" class=\"heading-sm\" tabindex=\"-1\"></h2>")
+        .append("<div class=\"side-panel-header\"><h2 id=\"panel-title\" class=\"heading-md\" tabindex=\"-1\"></h2>")
         .append("<button type=\"button\" id=\"panel-close\" class=\"button-ghost icon-only\" aria-label=\"Close panel\" ")
         .append("title=\"Close panel\">").append(icon("x", 20)).append("</button></div>")
         .append("<div id=\"panel-body\" class=\"side-panel-body\"></div></aside>\n")
@@ -121,7 +121,7 @@ public final class ReportHtml {
 
   private String pageHeader(List<Finding> shown, List<TrajectoryEvent> events) {
     StringBuilder sb = new StringBuilder("<div class=\"page-header\">");
-    sb.append("<h1 class=\"heading-md\">Packet ").append(esc(report.packetId())).append("</h1>");
+    sb.append("<h1 class=\"heading-lg\">Packet ").append(esc(report.packetId())).append("</h1>");
     sb.append("<div class=\"page-status\">").append(tag(StatusMapping.overall(shown, report.status())))
         .append("<span class=\"counts\">").append(esc(counts(shown, report.status()))).append("</span></div>");
     List<String> meta = new ArrayList<>();
@@ -160,20 +160,25 @@ public final class ReportHtml {
     String title = budget ? "The review stopped at its spending limit." : "We couldn't finish reviewing this packet.";
     String body = "The issues below are what the review found before it stopped, so the list may be incomplete. "
         + "Run the review again to get a complete result.";
-    return "<div class=\"inline-notification notification-error\" role=\"alert\">" + icon("circle-alert", 20)
+    return "<div class=\"inline-notification notification-danger\" role=\"alert\">" + icon("circle-alert", 20)
         + "<div><p class=\"notification-title\">" + esc(title) + "</p><p>" + esc(body) + "</p></div></div>";
   }
 
+  /** Pattern a: who has to act. The applicant role word defaults to "Applicant" (DESIGN.md Known Gaps). */
   private static String counts(List<Finding> shown, SessionStatus status) {
-    Map<Tag, Integer> byTag = new LinkedHashMap<>();
-    shown.stream().map(StatusMapping::finding)
-        .sorted((a, b) -> Integer.compare(b.severity(), a.severity()))
-        .forEach(t -> byTag.merge(t, 1, Integer::sum));
-    if (byTag.isEmpty()) {
+    Map<String, Integer> byTone = StatusMapping.byTone(shown);
+    if (byTone.isEmpty()) {
       return status == SessionStatus.COMPLETED ? "No issues found" : "No issues reported before it stopped";
     }
     List<String> parts = new ArrayList<>();
-    byTag.forEach((t, n) -> parts.add(n + " " + t.label().toLowerCase(Locale.ROOT)));
+    if (byTone.containsKey("danger")) {
+      int n = byTone.get("danger");
+      parts.add("Applicant needs to provide " + n + (n == 1 ? " document" : " documents"));
+    }
+    if (byTone.containsKey("attention")) {
+      int n = byTone.get("attention");
+      parts.add("Staff need to decide on " + n + (n == 1 ? " issue" : " issues"));
+    }
     return String.join(" · ", parts);
   }
 
@@ -213,7 +218,7 @@ public final class ReportHtml {
     }
 
     StringBuilder sb = new StringBuilder("<div class=\"review-layout\">");
-    sb.append("<nav class=\"doc-list\" aria-label=\"Documents\"><h2 class=\"heading-xs\">Documents</h2><ul>");
+    sb.append("<nav class=\"doc-list\" aria-label=\"Documents\"><h2 class=\"heading-sm\">Documents</h2><ul>");
     for (Group g : groups.values()) {
       Tag t = g.findings().stream().map(StatusMapping::finding)
           .max((a, b) -> Integer.compare(a.severity(), b.severity())).orElse(
@@ -238,7 +243,7 @@ public final class ReportHtml {
         continue;
       }
       sb.append("<section class=\"finding-group\" id=\"").append(esc(g.key())).append("\" aria-labelledby=\"")
-          .append(esc(g.key())).append("-h\"><h2 class=\"heading-xs\" id=\"").append(esc(g.key())).append("-h\">")
+          .append(esc(g.key())).append("-h\"><h2 class=\"heading-sm\" id=\"").append(esc(g.key())).append("-h\">")
           .append(esc(g.label()));
       if (g.docId() != null) {
         sb.append(" <code>").append(esc(g.docId())).append("</code>");
@@ -265,7 +270,7 @@ public final class ReportHtml {
 
     sb.append("<div class=\"finding-citation\">");
     if (!supported) {
-      sb.append("<span>No rule found for this finding. Check it yourself before acting on it.</span>");
+      sb.append("<span>No rule was found for this issue. Check it yourself before acting on it.</span>");
     }
     for (Citation c : f.citations()) {
       sb.append("<span class=\"citation\">");
@@ -327,8 +332,8 @@ public final class ReportHtml {
     if (!hidden.isEmpty()) {
       String id = "evidence-" + (++evidenceCounter);
       sb.append("<div class=\"reveal-row\"><button type=\"button\" class=\"button-ghost reveal\" aria-expanded=\"false\" ")
-          .append("aria-controls=\"").append(id).append("\"><span class=\"icon-show\">").append(icon("eye"))
-          .append("</span><span class=\"icon-hide\" hidden>").append(icon("eye-off"))
+          .append("aria-controls=\"").append(id).append("\"><span class=\"icon-show\">").append(icon("eye", 20))
+          .append("</span><span class=\"icon-hide\" hidden>").append(icon("eye-off", 20))
           .append("</span><span class=\"reveal-label\">Show evidence</span></button>")
           .append("<span class=\"masked\">Evidence hidden</span></div><ul class=\"evidence-items\" id=\"").append(id)
           .append("\" hidden>");
@@ -411,7 +416,7 @@ public final class ReportHtml {
           sb.append("<p>").append(esc(para.strip())).append("</p>");
         }
       }
-      sb.append("</div><div class=\"tile-raised\"><p class=\"body-emphasis\">Why this applies</p><ul>");
+      sb.append("</div><div class=\"why-applies\"><p class=\"why-title\">Why this applies</p><ul>");
       for (String reqId : chunkRequirements.getOrDefault(chunkId, List.of())) {
         String desc = plugin.flatMap(pl -> pl.requirements().requirement(reqId)).map(r -> r.description()).orElse("");
         sb.append("<li>Cited for requirement ").append(esc(reqId)).append(desc.isEmpty() ? "" : ": " + esc(desc))
@@ -426,11 +431,11 @@ public final class ReportHtml {
 
   private String actionsPanel(List<TrajectoryEvent> events) {
     if (report.actions().isEmpty()) {
-      return emptyState("clock", "No outbound actions",
-          "Nothing was proposed to send for this packet. Actions are built only from double-checked issues.");
+      return emptyState("inbox", "No document requests",
+          "No document request was proposed for this packet. They are built only from double-checked issues.");
     }
     StringBuilder sb = new StringBuilder("<div class=\"table-wrap\"><table class=\"data-table\"><thead><tr>")
-        .append("<th scope=\"col\">Status</th><th scope=\"col\">Action</th><th scope=\"col\">Recipient</th>")
+        .append("<th scope=\"col\">Status</th><th scope=\"col\">Type</th><th scope=\"col\">Recipient</th>")
         .append("<th scope=\"col\">Issues</th><th scope=\"col\">Decided by</th><th scope=\"col\">Outbox file</th>")
         .append("</tr></thead><tbody>");
     for (int i = 0; i < report.actions().size(); i++) {
@@ -450,7 +455,7 @@ public final class ReportHtml {
     for (int i = 0; i < report.actions().size(); i++) {
       Action a = report.actions().get(i);
       sb.append("<section class=\"draft\" id=\"draft-").append(i).append("\" aria-labelledby=\"draft-")
-          .append(i).append("-h\"><h2 class=\"heading-xs\" id=\"draft-").append(i)
+          .append(i).append("-h\"><h2 class=\"heading-sm\" id=\"draft-").append(i)
           .append("-h\">").append(esc(Html.humanize(a.actionType()))).append(" to ")
           .append(esc(a.recipientRole())).append(" <code>").append(esc(a.actionId())).append("</code></h2>")
           .append("<p class=\"caption muted\">").append(esc(nextStep(a))).append("</p>")
@@ -483,22 +488,23 @@ public final class ReportHtml {
 
   private static String nextStep(Action a) {
     return switch (a.status()) {
-      case PROPOSED, PENDING_APPROVAL -> "Not sent. It was waiting for a person to approve it.";
+      case PROPOSED -> "Proposed, but the review stopped before anyone was asked to approve it.";
+      case PENDING_APPROVAL -> "Waiting for a person to approve it. Nothing was saved to the outbox.";
       case APPROVED -> "Approved, but not saved to the outbox.";
-      case EXECUTED -> "Saved to the outbox exactly as shown. Nothing was sent.";
-      case REJECTED -> "Not sent.";
-      case ESCALATED -> "Not sent. Create a new reminder from the packet if it's still needed.";
+      case EXECUTED -> "Saved to the outbox exactly as shown.";
+      case REJECTED -> "Rejected. Nothing was saved to the outbox.";
+      case ESCALATED -> "No decision after the approval reminders, so an admin needs to decide. Nothing was saved to the outbox.";
     };
   }
 
-  // ---------------------------------------------------------------- audit trail
+  // ---------------------------------------------------------------- audit log
 
   private String auditPanel(List<TrajectoryEvent> events) {
     StringBuilder sb = new StringBuilder();
     if (trajectory.problem() != null) {
-      sb.append("<div class=\"inline-notification notification-warning\" role=\"status\">").append(icon("circle-alert", 20))
+      sb.append("<div class=\"inline-notification notification-caution\" role=\"status\">").append(icon("circle-alert", 20))
           .append("<div><p class=\"notification-title\">")
-          .append(esc(events.isEmpty() ? "The audit trail isn't available." : "Part of the audit trail couldn't be read."))
+          .append(esc(events.isEmpty() ? "The audit log isn't available." : "Part of the audit log couldn't be read."))
           .append("</p><p>").append(esc(trajectory.problem())).append("</p></div></div>");
     }
     if (events.isEmpty()) {
@@ -508,7 +514,7 @@ public final class ReportHtml {
       return sb.toString();
     }
     sb.append("<div class=\"toolbar\"><button type=\"button\" id=\"audit-sort\" class=\"button-ghost\" aria-pressed=\"false\">")
-        .append(icon("arrow-down-up")).append("<span>Show newest first</span></button></div>");
+        .append(icon("arrow-down-up", 20)).append("<span>Show newest first</span></button></div>");
     sb.append("<ol class=\"audit-list\" id=\"audit-list\">");
     for (TrajectoryEvent e : events) {
       AuditRows.Row row = AuditRows.row(e);
@@ -530,7 +536,7 @@ public final class ReportHtml {
             e.inputTokens() == null ? 0 : e.inputTokens(), e.outputTokens() == null ? 0 : e.outputTokens())));
       }
       sb.append("</dl><div class=\"code-block\"><button type=\"button\" class=\"button-ghost copy\">")
-          .append(icon("copy")).append("<span>Copy</span></button><pre><code>").append(esc(json(e.payload())))
+          .append(icon("copy", 20)).append("<span>Copy</span></button><pre><code>").append(esc(json(e.payload())))
           .append("</code></pre></div></details></li>");
     }
     return sb.append("</ol>\n").toString();
@@ -552,7 +558,7 @@ public final class ReportHtml {
   }
 
   private static String emptyState(String iconName, String title, String text) {
-    return "<div class=\"empty-state\">" + icon(iconName, 32) + "<h2 class=\"heading-sm\">" + esc(title) + "</h2><p>"
+    return "<div class=\"empty-state\">" + icon(iconName, 40) + "<h2 class=\"heading-md\">" + esc(title) + "</h2><p>"
         + esc(text) + "</p></div>";
   }
 
@@ -579,9 +585,10 @@ public final class ReportHtml {
   }
 
   private static String fontFaces() {
-    return face("IBM Plex Sans", 400, "IBMPlexSans-Regular-Latin1.woff2")
-        + face("IBM Plex Sans", 600, "IBMPlexSans-SemiBold-Latin1.woff2")
-        + face("IBM Plex Mono", 400, "IBMPlexMono-Regular-Latin1.woff2");
+    return face("Inter", 400, "Inter-400-Latin.woff2")
+        + face("Inter", 500, "Inter-500-Latin.woff2")
+        + face("Inter", 600, "Inter-600-Latin.woff2")
+        + face("JetBrains Mono", 400, "JetBrainsMono-400-Latin.woff2");
   }
 
   private static String face(String family, int weight, String file) {

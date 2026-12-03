@@ -26,13 +26,13 @@
   });
   if (tabs.length) { select(tabs[0], false); }
 
-  // Side panel: pushes the page at >= 1312px, a modal dialog with the scrim below.
+  // Side panel: pushes the page at >= 1280px, a modal dialog with the scrim below.
   var panel = document.getElementById("side-panel");
   var scrim = document.querySelector(".scrim");
   var title = document.getElementById("panel-title");
   var body = document.getElementById("panel-body");
   var opener = null;
-  var wide = window.matchMedia("(min-width: 1312px)");
+  var wide = window.matchMedia("(min-width: 1280px)");
   var main = document.getElementById("main");
   var header = document.querySelector(".app-header");
   function isModal() { return !wide.matches; }

@@ -30,19 +30,19 @@ public final class AuditRows {
       case SESSION_STARTED -> new Row("Review started", "file-text", AUTOMATED, "");
       case PACKET_LOADED -> new Row("Documents read", "file-text", AUTOMATED, "");
       case GRAPH_LOADED -> new Row("Packet recorded for lookups", "file-text", AUTOMATED, "");
-      case RETRIEVAL -> new Row("Looked up regulations", "search", AUTOMATED, "");
+      case RETRIEVAL -> new Row("Searched the regulations", "search", AUTOMATED, "");
       case LLM_REQUEST, LLM_RESPONSE -> new Row("Automated review step", "bot", AUTOMATED, "");
       case TOOL_CALL -> new Row("Looked up information", "wrench", AUTOMATED, "");
       case RULE_RESULT -> new Row("Checked a requirement", "list-checks", AUTOMATED, "");
       case FINDING_PROPOSED -> new Row("Issue found", "circle-alert", AUTOMATED, "");
       case VERDICT -> new Row("Second check", "shield-check", SECOND_CHECK, "");
-      case ACTION_PROPOSED -> new Row("Action proposed", "clock", AUTOMATED, "");
+      case ACTION_PROPOSED -> new Row("Document request proposed", "clock", AUTOMATED, "");
       case APPROVAL_REQUESTED -> new Row("Waiting for approval", "clock", AUTOMATED, "");
       case APPROVAL_DECIDED -> new Row("Decision", "user-check", "", "");
-      case REMINDER -> new Row("Reminder", "clock", AUTOMATED, "");
-      case ESCALATED -> new Row("Escalated, not sent", "circle-arrow-up", AUTOMATED, "");
-      case ACTION_EXECUTED -> new Row("Saved to outbox", "circle-check", AUTOMATED, "");
-      case ERROR -> new Row("Something went wrong", "circle-alert", AUTOMATED, "");
+      case REMINDER -> new Row("Approval reminder", "bell", AUTOMATED, "");
+      case ESCALATED -> new Row("Escalated", "circle-arrow-up", AUTOMATED, "");
+      case ACTION_EXECUTED -> new Row("Saved to outbox", "inbox", AUTOMATED, "");
+      case ERROR -> new Row("Problem", "circle-alert", AUTOMATED, "");
       case BUDGET_EXCEEDED -> new Row("Spending limit reached", "circle-alert", AUTOMATED, "");
       case SESSION_COMPLETED -> new Row("Review finished", "circle-check", AUTOMATED, "");
       case FINDING_DISMISSED -> new Row("Issue dismissed", "user-check", "", "");
@@ -75,10 +75,10 @@ public final class AuditRows {
       case APPROVAL_REQUESTED -> b.with(Html.humanize(str(p, "actionType")) + " to "
           + str(p, "recipientRole") + " is waiting for a person to approve it");
       case APPROVAL_DECIDED -> decision(b, p);
-      case REMINDER -> b.with("Reminder " + str(p, "reminder") + " of " + str(p, "of") + " sent to the approver");
-      case ESCALATED -> b.with("Nobody decided after " + plural(intOf(p.get("reminders")), "reminder")
-          + ". The action was not approved");
-      case ACTION_EXECUTED -> b.with(Html.humanize(str(p, "actionType")) + " saved to the outbox. Nothing was sent");
+      case REMINDER -> b.with("Approval reminder " + str(p, "reminder") + " of " + str(p, "of") + " to the approver");
+      case ESCALATED -> b.with("Nobody decided after " + plural(intOf(p.get("reminders")), "approval reminder")
+          + ". An admin needs to decide");
+      case ACTION_EXECUTED -> b.with(Html.humanize(str(p, "actionType")) + " saved to the outbox");
       case ERROR -> b.with("A step of the review failed" + (str(p, "step").isEmpty() ? "" : ": " + step(str(p, "step"))));
       case BUDGET_EXCEEDED -> b.with("The review stopped at its limit for automated steps or cost");
       case SESSION_COMPLETED -> b.with(switch (str(p, "status")) {
@@ -140,7 +140,7 @@ public final class AuditRows {
     if (a instanceof Map<?, ?> m) {
       return Html.humanize(String.valueOf(m.get("actionType"))) + " to " + m.get("recipientRole");
     }
-    return "Outbound action";
+    return "Document request";
   }
 
   private static String tool(Map<String, Object> p) {
@@ -148,7 +148,7 @@ public final class AuditRows {
     Object input = p.get("input");
     Map<?, ?> in = input instanceof Map<?, ?> m ? m : Map.of();
     if (Boolean.TRUE.equals(p.get("isError"))) {
-      return "A step's input was not accepted and was sent back for correction";
+      return "A step's input was not accepted and was returned for correction";
     }
     return switch (name) {
       case "record_document_fields" -> "Recorded the fields of document " + in.get("documentId");

@@ -16,7 +16,7 @@ The REST API (SPEC section 4) so far: `GET /api/plugins`, `POST /api/packets` (m
 ## Report page
 
 Every `review` writes a static, read-only report page next to its report.json:
-`<output-dir>/report-html/<sessionId>.html`. It shows the issues with their citations, the actions and the audit trail, and it opens offline (fonts, icons and script are embedded). Approvals stay in the CLI.
+`<output-dir>/report-html/<sessionId>.html`. It shows the issues with their citations, the document requests and the audit log, and it opens offline (fonts, icons and script are embedded). It is a developer and CLI artifact (D6): staff use the web app.
 
 To write pages for existing reports, such as an eval run's:
 
@@ -25,4 +25,4 @@ java -jar enrollcheck-cli/target/enrollcheck.jar report eval/results/<run>/predi
 ```
 
 The page follows DESIGN.md pattern j. Evidence quotes and raw payloads are hidden until shown, one item at a time.
-Bundled third-party files: IBM Plex Sans and Mono (SIL OFL 1.1) and Lucide icons (ISC); their licenses are in `enrollcheck-cli/src/main/resources/report/`.
+Bundled third-party files: Inter and JetBrains Mono (SIL OFL 1.1, Latin subsets from @fontsource 5.3.0) and Lucide icons (ISC, lucide-static 1.70.0); their licenses are in `enrollcheck-cli/src/main/resources/report/`.

@@ -61,8 +61,8 @@ class ReportCommandTest {
     assertThat(r.exit()).as(r.stderr()).isZero();
     assertThat(r.stdout()).contains("Report page: " + page);
     String html = Files.readString(page);
-    assertThat(html).contains("Packet ").contains("DC-02").contains("Approved, saved to outbox")
-        .contains("<li class=\"audit-event\">").doesNotContain("The audit trail isn&#39;t available");
+    assertThat(html).contains("Packet ").contains("DC-02").contains("Saved to outbox")
+        .contains("<li class=\"audit-event\">").doesNotContain("The audit log isn&#39;t available");
   }
 
   @Test
@@ -101,7 +101,7 @@ class ReportCommandTest {
 
     assertThat(r.exit()).as(r.stderr()).isZero();
     String html = Files.readString(moved.resolve("report-html").resolve(id + ".html"));
-    assertThat(html).contains("<li class=\"audit-event\">").doesNotContain("The audit trail isn&#39;t available");
+    assertThat(html).contains("<li class=\"audit-event\">").doesNotContain("The audit log isn&#39;t available");
   }
 
   @Test
@@ -114,7 +114,7 @@ class ReportCommandTest {
 
     assertThat(r.exit()).as(r.stderr()).isZero();
     String html = Files.readString(out.resolve("run").resolve("report-html").resolve(id + ".html"));
-    assertThat(html).contains("The audit trail isn&#39;t available.").contains("Audit trail (0)").contains("DC-02");
+    assertThat(html).contains("The audit log isn&#39;t available.").contains("Audit log (0)").contains("DC-02");
   }
 
   @Test
@@ -128,7 +128,7 @@ class ReportCommandTest {
 
     assertThat(r.exit()).as(r.stderr()).isZero();
     String html = Files.readString(out.resolve("run").resolve("report-html").resolve(id + ".html"));
-    assertThat(html).contains("Part of the audit trail couldn&#39;t be read.").contains("1 line of")
+    assertThat(html).contains("Part of the audit log couldn&#39;t be read.").contains("1 line of")
         .contains("<li class=\"audit-event\">");
   }
 
@@ -145,7 +145,7 @@ class ReportCommandTest {
 
     assertThat(r.exit()).as(r.stderr()).isZero();
     String html = Files.readString(out.resolve("run").resolve("report-html").resolve(id + ".html"));
-    assertThat(html).contains("Part of the audit trail couldn&#39;t be read.").contains("<li class=\"audit-event\">");
+    assertThat(html).contains("Part of the audit log couldn&#39;t be read.").contains("<li class=\"audit-event\">");
   }
 
   @Test

@@ -103,3 +103,41 @@ jobs:
             rsync -a --exclude target "$p/" "$dest/"
             (cd "$dest" && mvn -B -q test)
           done
+
+  # Staff web app (SPEC section 4, D13). DESIGN.md is linted with the pinned CLI, theme.css must match a fresh
+  # export (docs/design/reference/README.md), the source must hold no domain words (UI-11), and every page must
+  # pass axe (WCAG 2.1 AA) in the runner's preinstalled Chrome. Mock data only; no secrets.
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Lint DESIGN.md
+        run: npm run design:lint
+
+      - name: theme.css is up to date with DESIGN.md
+        run: npm run design:check
+
+      - name: No domain words in the frontend
+        run: npm run check:domain
+
+      - name: Typecheck and build
+        run: npm run build
+
+      - name: Accessibility check (axe)
+        run: npm run test:a11y
+        env:
+          CI: 'true'

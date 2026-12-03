@@ -8,23 +8,26 @@ import org.enrollcheck.core.model.FindingStatus;
 import org.enrollcheck.api.model.FindingType;
 import org.enrollcheck.core.model.SessionStatus;
 
-/** DESIGN.md "EnrollCheck patterns", a and i: SPEC enums to label, color pair and Lucide icon. */
+/** DESIGN.md "EnrollCheck patterns", a and i: SPEC enums to label, tone and Lucide icon. The tone says who has to act. */
 public final class StatusMapping {
 
-  /** A status-tag. {@code role} names a fg/bg pair: danger, caution, warning, attention, info, success, neutral. */
+  /**
+   * A status-tag. {@code role} is the tone, a DESIGN.md fg/bg pair: danger (family or employee must provide something),
+   * attention (staff decide), success, neutral, or the reserved warning.
+   */
   public record Tag(String label, String role, String icon, int severity) {}
 
   /** The second-check line of a finding row (pattern b.5). {@code role} names the foreground color. */
   public record SecondCheck(String label, String role, String icon) {}
 
-  // Overall packet status order (pattern i): Missing > Expired > Late > Needs signature > Doesn't match
-  // > Needs review > Complete. A higher severity is worse.
+  // Overall packet order (pattern a): Missing > Expired > Needs signature > Doesn't match > Late > Needs review
+  // > Complete. A higher severity is worse.
   public static final Tag MISSING = new Tag("Missing", "danger", "file-x", 7);
-  public static final Tag EXPIRED = new Tag("Expired", "caution", "calendar-x", 6);
-  public static final Tag LATE = new Tag("Late", "caution", "calendar-clock", 5);
-  public static final Tag UNSIGNED = new Tag("Needs signature", "warning", "pen-line", 4);
-  public static final Tag INCONSISTENT = new Tag("Doesn't match", "attention", "equal-not", 3);
-  public static final Tag NEEDS_REVIEW = new Tag("Needs review", "info", "eye", 2);
+  public static final Tag EXPIRED = new Tag("Expired", "danger", "calendar-x", 6);
+  public static final Tag UNSIGNED = new Tag("Needs signature", "danger", "pen-line", 5);
+  public static final Tag INCONSISTENT = new Tag("Doesn't match", "attention", "equal-not", 4);
+  public static final Tag LATE = new Tag("Late", "attention", "calendar-clock", 3);
+  public static final Tag NEEDS_REVIEW = new Tag("Needs review", "attention", "eye", 2);
   public static final Tag COMPLETE = new Tag("Complete", "success", "circle-check", 1);
 
   /**
@@ -53,24 +56,41 @@ public final class StatusMapping {
     return f.status() == FindingStatus.UNVERIFIED ? NEEDS_REVIEW : type(f.type());
   }
 
-  /** Null for REJECTED: a withdrawn finding is shown only in the audit trail. */
+  /** Null for REJECTED: a withdrawn finding is shown only in the audit log. */
   public static SecondCheck secondCheck(FindingStatus s) {
     return switch (s) {
       case PROPOSED -> new SecondCheck("Not double-checked yet", "neutral", "shield");
       case VERIFIED -> new SecondCheck("Double-checked", "success", "shield-check");
-      case UNVERIFIED -> new SecondCheck("Second check disagreed", "warning", "shield-alert");
+      case UNVERIFIED -> new SecondCheck("Second check still disagrees", "attention", "shield-alert");
       case REJECTED -> null;
     };
   }
 
   public static Tag action(ActionStatus s) {
     return switch (s) {
-      case PROPOSED, PENDING_APPROVAL -> new Tag("Waiting for approval", "info", "clock", 0);
+      case PROPOSED -> new Tag("Proposed", "neutral", "circle-dashed", 0);
+      case PENDING_APPROVAL -> new Tag("Waiting for approval", "attention", "clock", 0);
       case APPROVED -> new Tag("Approved", "success", "circle-check", 0);
-      case EXECUTED -> new Tag("Approved, saved to outbox", "success", "circle-check", 0);
-      case REJECTED -> new Tag("Rejected", "danger", "circle-x", 0);
-      case ESCALATED -> new Tag("Escalated, not sent", "attention", "circle-arrow-up", 0);
+      case EXECUTED -> new Tag("Saved to outbox", "success", "inbox", 0);
+      case REJECTED -> new Tag("Rejected", "neutral", "circle-x", 0);
+      case ESCALATED -> new Tag("Escalated", "attention", "circle-arrow-up", 0);
     };
+  }
+
+  /**
+   * Pattern a, who-has-to-act summary: shown findings counted by tone, most urgent tone first (danger, then
+   * attention). Tones with no finding are left out.
+   */
+  public static java.util.Map<String, Integer> byTone(Collection<Finding> findings) {
+    java.util.Map<String, Integer> out = new java.util.LinkedHashMap<>();
+    for (String tone : java.util.List.of("danger", "attention")) {
+      int n = (int) findings.stream().filter(StatusMapping::shown).map(StatusMapping::finding)
+          .filter(t -> t.role().equals(tone)).count();
+      if (n > 0) {
+        out.put(tone, n);
+      }
+    }
+    return out;
   }
 
   /** Whether staff see the finding in the issues list (everything but REJECTED). */

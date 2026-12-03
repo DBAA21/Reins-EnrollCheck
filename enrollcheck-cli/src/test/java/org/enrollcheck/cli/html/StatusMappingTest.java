@@ -48,9 +48,9 @@ class StatusMappingTest {
   }
 
   private static void assertTagMatches(Tag t, List<String> row, String what) {
-    // row: label, "x-fg / x-bg", icon
+    // row: label, tone (a DESIGN.md x-fg / x-bg pair), icon
     assertThat(t.label()).as(what).isEqualTo(row.get(0));
-    assertThat(row.get(1)).as(what).isEqualTo(t.role() + "-fg / " + t.role() + "-bg");
+    assertThat(row.get(1)).as(what).isEqualTo(t.role());
     assertThat(t.icon()).as(what).isEqualTo(row.get(2));
   }
 
@@ -84,11 +84,11 @@ class StatusMappingTest {
         assertThat(s).isEqualTo(FindingStatus.REJECTED);
         assertThat(shownAs).contains("Not shown to staff");
       } else {
-        assertThat(shownAs).as(s.name()).contains("\"" + sc.label() + "\" (" + sc.icon() + ", " + sc.role() + "-fg)");
+        assertThat(shownAs).as(s.name()).contains("\"" + sc.label() + "\" (" + sc.icon() + ", " + sc.role() + ")");
       }
     }
     assertThat(rows.get("UNVERIFIED").get(0)).contains("\"" + StatusMapping.NEEDS_REVIEW.label() + "\"")
-        .contains(StatusMapping.NEEDS_REVIEW.role() + "-fg / " + StatusMapping.NEEDS_REVIEW.role() + "-bg")
+        .contains("(" + StatusMapping.NEEDS_REVIEW.role() + ", " + StatusMapping.NEEDS_REVIEW.icon() + ")")
         .contains(StatusMapping.NEEDS_REVIEW.icon());
   }
 
@@ -99,11 +99,11 @@ class StatusMappingTest {
 
   @Test
   void overallStatusIsTheMostSevere() throws Exception {
-    // DESIGN.md: Missing > Expired > Late > Needs signature > Doesn't match > Needs review > Complete.
-    String order = Files.readString(DESIGN).lines().filter(l -> l.startsWith("Overall packet status order:"))
+    // DESIGN.md pattern a: Missing > Expired > Needs signature > Doesn't match > Late > Needs review > Complete.
+    String order = Files.readString(DESIGN).lines().filter(l -> l.contains("**Overall packet order**"))
         .findFirst().orElseThrow();
-    List<Tag> expected = List.of(StatusMapping.MISSING, StatusMapping.EXPIRED, StatusMapping.LATE,
-        StatusMapping.UNSIGNED, StatusMapping.INCONSISTENT, StatusMapping.NEEDS_REVIEW, StatusMapping.COMPLETE);
+    List<Tag> expected = List.of(StatusMapping.MISSING, StatusMapping.EXPIRED, StatusMapping.UNSIGNED,
+        StatusMapping.INCONSISTENT, StatusMapping.LATE, StatusMapping.NEEDS_REVIEW, StatusMapping.COMPLETE);
     int last = -1;
     for (int i = 0; i < expected.size(); i++) {
       int at = order.indexOf(expected.get(i).label());
@@ -116,7 +116,7 @@ class StatusMappingTest {
 
     assertThat(StatusMapping.overall(List.of())).isEqualTo(StatusMapping.COMPLETE);
     assertThat(StatusMapping.overall(List.of(f(FindingType.INCONSISTENT, FindingStatus.VERIFIED),
-        f(FindingType.LATE, FindingStatus.VERIFIED)))).isEqualTo(StatusMapping.LATE);
+        f(FindingType.LATE, FindingStatus.VERIFIED)))).isEqualTo(StatusMapping.INCONSISTENT);
     // An UNVERIFIED MISSING shows as Needs review, so it doesn't make the packet "Missing".
     assertThat(StatusMapping.overall(List.of(f(FindingType.MISSING, FindingStatus.UNVERIFIED),
         f(FindingType.UNSIGNED, FindingStatus.PROPOSED)))).isEqualTo(StatusMapping.UNSIGNED);
