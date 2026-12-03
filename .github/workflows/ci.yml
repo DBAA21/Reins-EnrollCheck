@@ -97,7 +97,7 @@ jobs:
 
       - name: Build each plugin outside the repo
         run: |
-          for p in plugin-stub plugin-daycare-ma; do
+          for p in plugin-stub plugin-daycare-ma plugin-onboarding-ma; do
             dest="$RUNNER_TEMP/standalone/$p"
             mkdir -p "$dest"
             rsync -a --exclude target "$p/" "$dest/"

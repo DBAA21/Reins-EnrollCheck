@@ -1,0 +1,47 @@
+{
+  "d1" : {
+    "documentType" : "form-i9",
+    "fields" : {
+      "employeeName" : "Tomas Sample",
+      "dateOfBirth" : "1995-04-22",
+      "section1Date" : "2026-10-04",
+      "employeeSignature" : "Tomas Sample",
+      "section2Date" : "2026-10-06",
+      "employerSignature" : "Lee Manager"
+    }
+  },
+  "d2" : {
+    "documentType" : "form-w4",
+    "fields" : {
+      "employeeName" : "Tomas Sample",
+      "employeeSignature" : "Tomas Sample",
+      "signatureDate" : "10/1/2026"
+    }
+  },
+  "d3" : {
+    "documentType" : "form-m4",
+    "fields" : {
+      "employeeName" : "Tomas Sample",
+      "employeeSignature" : "Tomas Sample",
+      "signatureDate" : "9/30/2026"
+    }
+  },
+  "d4" : {
+    "documentType" : "pfml-acknowledgment",
+    "fields" : {
+      "employeeName" : "Tomas Sample",
+      "noticeDate" : "October 20, 2026",
+      "acknowledgment" : "I acknowledge receipt of this notice",
+      "employeeSignature" : "Tomas Sample"
+    }
+  },
+  "d5" : {
+    "documentType" : "new-hire-report",
+    "fields" : {
+      "employeeName" : "Tomas Sample",
+      "dateOfBirth" : "4/22/1995",
+      "firstDayOfWork" : "10/5/2026",
+      "filingDate" : "10/8/2026"
+    }
+  }
+}

@@ -72,6 +72,11 @@
         <artifactId>plugin-daycare-ma</artifactId>
         <version>${enrollcheck.version}</version>
       </dependency>
+      <dependency>
+        <groupId>org.enrollcheck</groupId>
+        <artifactId>plugin-onboarding-ma</artifactId>
+        <version>${enrollcheck.version}</version>
+      </dependency>
 
       <dependency>
         <groupId>org.junit</groupId>

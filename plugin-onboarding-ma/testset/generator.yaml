@@ -1,0 +1,118 @@
+# Seeded synthetic test set for onboarding-ma (SPEC section 10, D2). Every person, date and signature is made
+# up. Regenerate from this plugin's folder with the EnrollCheck CLI jar:
+#   java -jar "$ENROLLCHECK_JAR" generate testset/generator.yaml --out testset/packets
+#   python3 -I testset/make_hand_cases.py testset/packets
+plugin: onboarding-ma
+asOfDate: "2026-11-30"
+seed: 7375
+packets: 20
+packetPrefix: ob-g
+cleanShare: 0.2           # at least 20% clean with the hand cases (D2); 16 defect packets, one per defect
+secondDefectChance: 0.35
+# The deadlines count from startDate, so the applicant form carries it (templated from the values below).
+applicant:
+  employeeName: "{{employeeName}}"
+  dateOfBirth: "{{dateOfBirth}}"
+  startDate: "{{startDate}}"
+  residency: "resident"
+  email: "{{emailUser}}@example.org"
+
+values:
+  employeeFirst: { pick: [Samira, Jonah, Priya, Mateo, Ingrid, Kofi, Lena, Arjun, Mei, Tomas, Nadia, Owen] }
+  employeeLast: { pick: [Sample, Example, Testwood, Placeholder, Demoson, Fictiva, Mockley, Specimen] }
+  employeeName: { template: "{{employeeFirst}} {{employeeLast}}" }
+  emailUser: { template: "{{employeeFirst}}.{{employeeLast}}" }
+  dateOfBirth: { date: { daysBefore: [8000, 16000] } }
+  # 50 to 80 days back: every on-time and late date below is still before the as-of date.
+  startDate: { date: { daysBefore: [50, 80] } }
+  employeeSignature: { template: "{{employeeName}}" }
+  employerSignature: { pick: [Pat Boss, Lee Manager, Kim Hiring, Dana Supervisor] }
+  # Section 1 by the first day; Section 2 the same or the next calendar day (always within 3 business days).
+  section1Date: { date: { after: startDate, days: [-6, 0] } }
+  section2Date: { date: { after: startDate, days: [0, 1] } }
+  w4Date: { date: { after: startDate, days: [-6, 0] } }
+  m4Date: { date: { after: startDate, days: [-6, 0] } }
+  noticeDate: { date: { after: startDate, days: [0, 20] } }
+  acknowledgment: { pick: ["I accept receipt of this notice", "I acknowledge receipt of this notice"] }
+  filingDate: { date: { after: startDate, days: [2, 12] } }
+
+# One entry per document: its template, and the fields a perfect extraction would record (truth.json),
+# written exactly as they appear on the page.
+documents:
+  - documentId: d1
+    type: form-i9
+    file: form_i9.md
+    template: templates/form_i9.md
+    fields:
+      employeeName: "{{employeeName}}"
+      dateOfBirth: "{{dateOfBirth}}"
+      section1Date: "{{section1Date}}"
+      employeeSignature: "{{employeeSignature}}"
+      section2Date: "{{section2Date}}"
+      employerSignature: "{{employerSignature}}"
+  - documentId: d2
+    type: form-w4
+    file: form_w4.md
+    template: templates/form_w4.md
+    fields:
+      employeeName: "{{employeeName}}"
+      employeeSignature: "{{employeeSignature}}"
+      signatureDate: "{{w4Date|us}}"
+  - documentId: d3
+    type: form-m4
+    file: form_m4.md
+    template: templates/form_m4.md
+    fields:
+      employeeName: "{{employeeName}}"
+      employeeSignature: "{{employeeSignature}}"
+      signatureDate: "{{m4Date|us}}"
+  - documentId: d4
+    type: pfml-acknowledgment
+    file: pfml_notice.md
+    template: templates/pfml_notice.md
+    fields:
+      employeeName: "{{employeeName}}"
+      noticeDate: "{{noticeDate|long}}"
+      acknowledgment: "{{acknowledgment}}"
+      employeeSignature: "{{employeeSignature}}"
+  - documentId: d5
+    type: new-hire-report
+    file: new_hire_report.md
+    template: templates/new_hire_report.md
+    fields:
+      employeeName: "{{employeeName}}"
+      dateOfBirth: "{{dateOfBirth|us}}"
+      firstDayOfWork: "{{startDate|us}}"
+      filingDate: "{{filingDate|us}}"
+
+# Defects, assigned in this order to the non-clean packets (the first ones twice), plus a random compatible
+# second defect. Each declares the findings it causes, by construction.
+defects:
+  - { id: late-section2, op: setDate, value: section2Date, document: d1, date: { after: startDate, days: [8, 14] },
+      expect: [ { requirementId: OB-02, type: LATE, documentId: d1 } ] }
+  - { id: late-section1, op: setDate, value: section1Date, document: d1, date: { after: startDate, days: [2, 9] },
+      expect: [ { requirementId: OB-01, type: LATE, documentId: d1 } ] }
+  - { id: drop-i9, op: dropDocument, document: d1,
+      expect: [ { requirementId: OB-01, type: MISSING }, { requirementId: OB-02, type: MISSING } ] }
+  - { id: unsign-section1, op: blank, value: employeeSignature, document: d1,
+      expect: [ { requirementId: OB-01, type: UNSIGNED, documentId: d1 } ] }
+  - { id: unsign-section2, op: blank, value: employerSignature, document: d1,
+      expect: [ { requirementId: OB-02, type: UNSIGNED, documentId: d1 } ] }
+  - { id: drop-w4, op: dropDocument, document: d2, expect: [ { requirementId: OB-03, type: MISSING } ] }
+  - { id: unsign-w4, op: blank, value: employeeSignature, document: d2,
+      expect: [ { requirementId: OB-03, type: UNSIGNED, documentId: d2 } ] }
+  - { id: drop-m4, op: dropDocument, document: d3, expect: [ { requirementId: OB-04, type: MISSING } ] }
+  - { id: unsign-m4, op: blank, value: employeeSignature, document: d3,
+      expect: [ { requirementId: OB-04, type: UNSIGNED, documentId: d3 } ] }
+  - { id: late-pfml, op: setDate, value: noticeDate, document: d4, date: { after: startDate, days: [31, 45] },
+      expect: [ { requirementId: OB-05, type: LATE, documentId: d4 } ] }
+  - { id: unsign-pfml, op: blank, value: employeeSignature, document: d4,
+      expect: [ { requirementId: OB-05, type: UNSIGNED, documentId: d4 } ] }
+  - { id: drop-new-hire, op: dropDocument, document: d5, expect: [ { requirementId: OB-06, type: MISSING } ] }
+  - { id: late-new-hire, op: setDate, value: filingDate, document: d5, date: { after: startDate, days: [16, 30] },
+      expect: [ { requirementId: OB-06, type: LATE, documentId: d5 } ] }
+  - { id: misspell-name-w4, op: misspell, value: employeeName, document: d2,
+      expect: [ { requirementId: OB-07, type: INCONSISTENT } ] }
+  - { id: wrong-dob-new-hire, op: setDate, value: dateOfBirth, document: d5, date: { after: dateOfBirth, days: [2, 40] },
+      expect: [ { requirementId: OB-07, type: INCONSISTENT } ] }
+  - { id: drop-pfml, op: dropDocument, document: d4, expect: [ { requirementId: OB-05, type: MISSING } ] }

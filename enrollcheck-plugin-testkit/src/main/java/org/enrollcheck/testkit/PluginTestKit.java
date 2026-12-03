@@ -109,7 +109,7 @@ public final class PluginTestKit {
   }
 
   private static FoundIssue issue(Finding f) {
-    return new FoundIssue(f.requirementId(), f.ruleId(), f.type(), f.description(), f.evidence(),
+    return new FoundIssue(f.requirementId(), f.ruleId(), f.type(), f.summary(), f.description(), f.evidence(),
         f.citations().stream().map(c -> new CitationRef(c.ruleId(), c.chunkId(), c.section())).toList(),
         f.status().name());
   }

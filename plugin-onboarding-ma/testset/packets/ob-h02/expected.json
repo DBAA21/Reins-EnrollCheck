@@ -1,0 +1,11 @@
+{
+  "packetId": "ob-h02",
+  "source": "hand-written",
+  "note": "W-4 uses a short form of the first name",
+  "issues": [
+    {
+      "requirementId": "OB-07",
+      "type": "INCONSISTENT"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "packetId" : "ob-g15",
+  "source" : "generated",
+  "defects" : [ "drop-new-hire", "misspell-name-w4" ],
+  "issues" : [ {
+    "requirementId" : "OB-06",
+    "type" : "MISSING"
+  }, {
+    "requirementId" : "OB-07",
+    "type" : "INCONSISTENT"
+  } ]
+}

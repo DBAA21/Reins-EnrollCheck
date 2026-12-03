@@ -1,0 +1,47 @@
+{
+  "d1" : {
+    "documentType" : "form-i9",
+    "fields" : {
+      "employeeName" : "Lena Example",
+      "dateOfBirth" : "2000-11-27",
+      "section1Date" : "2026-09-20",
+      "employeeSignature" : "Lena Example",
+      "section2Date" : "2026-09-26",
+      "employerSignature" : "Dana Supervisor"
+    }
+  },
+  "d2" : {
+    "documentType" : "form-w4",
+    "fields" : {
+      "employeeName" : "Lena Example",
+      "employeeSignature" : "Lena Example",
+      "signatureDate" : "9/25/2026"
+    }
+  },
+  "d3" : {
+    "documentType" : "form-m4",
+    "fields" : {
+      "employeeName" : "Lena Example",
+      "employeeSignature" : "Lena Example",
+      "signatureDate" : "9/22/2026"
+    }
+  },
+  "d4" : {
+    "documentType" : "pfml-acknowledgment",
+    "fields" : {
+      "employeeName" : "Lena Example",
+      "noticeDate" : "October 14, 2026",
+      "acknowledgment" : "I accept receipt of this notice",
+      "employeeSignature" : "Lena Example"
+    }
+  },
+  "d5" : {
+    "documentType" : "new-hire-report",
+    "fields" : {
+      "employeeName" : "Lena Example",
+      "dateOfBirth" : "11/27/2000",
+      "firstDayOfWork" : "9/26/2026",
+      "filingDate" : "10/3/2026"
+    }
+  }
+}

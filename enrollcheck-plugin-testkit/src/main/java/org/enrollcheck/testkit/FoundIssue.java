@@ -9,6 +9,7 @@ public record FoundIssue(
     String requirementId,
     String ruleId,
     FindingType type,
+    String summary,
     String description,
     List<Evidence> evidence,
     List<CitationRef> citations,
