@@ -5,13 +5,15 @@ verbatim text of Massachusetts EEC regulations, one Markdown file per regulation
 label>` passage per section intro and numbered subsection. Each passage becomes a regulation chunk
 (SPEC section 6, KR-01) and is ingested into the Neo4j vector index by `enrollcheck ingest`.
 
-mass.gov refuses automated downloads, so the owner downloads the official PDFs by hand. The PDFs are
-not committed.
+mass.gov refuses automated downloads, so the owner downloads the official PDFs by hand. Since
+2026-12-03 the originals are kept in `sources/daycare-ma/`, with their checksums in `sources/README.md`.
+The Westlaw export of 606 CMR 14.00 is not committed (the repository is public); copy it into
+`sources/daycare-ma/` before a rebuild.
 
 ## Rebuild
 
 ```bash
-tools/corpus/build-daycare.sh ~/Downloads /tmp/corpus-work
+tools/corpus/build-daycare.sh sources/daycare-ma /tmp/corpus-work
 ```
 
 Steps per file:
