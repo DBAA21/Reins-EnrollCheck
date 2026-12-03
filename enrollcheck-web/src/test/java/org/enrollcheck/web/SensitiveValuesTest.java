@@ -28,6 +28,32 @@ class SensitiveValuesTest {
   }
 
   @Test
+  void spansGiveEachOccurrenceInOrderWithoutOverlap() {
+    var plugin = PluginRegistry.fromClasspath().find("daycare-ma").orElseThrow();
+    var sv = SensitiveValues.of(packet(Map.of("childName", "Jordan Sample", "childDateOfBirth", "2023-05-17")), plugin);
+    String text = "DOB 2023-05-17; again 2023-05-17. Jordan Sample";
+    assertThat(sv.spans(text)).containsExactly(new SensitiveValues.Span(4, 14, "dob"),
+        new SensitiveValues.Span(22, 32, "dob"));
+    assertThat(sv.spans("nothing here")).isEmpty();
+    // The same date written the US way is found too.
+    assertThat(sv.spans("Born 05/17/2023 or 5/17/2023")).containsExactly(new SensitiveValues.Span(5, 15, "dob"),
+        new SensitiveValues.Span(19, 28, "dob"));
+    assertThat(sv.mask("Born 05/17/2023")).isEqualTo("Born ••••");
+    assertThat(SensitiveValues.NONE.spans(text)).isEmpty();
+  }
+
+  @Test
+  void overlappingValuesAreHiddenAsOneRange() {
+    var plugin = PluginRegistry.fromClasspath().find("daycare-ma").orElseThrow();
+    // Two marked values that overlap in the text: no character of either may be left showing.
+    var sv = SensitiveValues.of(packet(Map.of("childDateOfBirth", "2023-05-17", "doseDates", "05-17 and 2024")),
+        plugin);
+    String text = "on 2023-05-17 and 2024.";
+    assertThat(sv.spans(text)).containsExactly(new SensitiveValues.Span(3, 22, "dob"));
+    assertThat(text.substring(3, 22)).isEqualTo("2023-05-17 and 2024");
+  }
+
+  @Test
   void withNothingMarkedNothingChanges() {
     var plugin = PluginRegistry.fromClasspath().find("daycare-ma").orElseThrow();
     var sv = SensitiveValues.of(packet(Map.of("childName", "Jordan Sample")), plugin);

@@ -99,6 +99,49 @@ public class PacketStore {
     return folder(packetId).resolve("upload");
   }
 
+  /**
+   * The uploaded file behind one of a packet's documents, looked up in its manifest.json (the id never becomes part
+   * of a path, so it can't point outside the packet). Empty when the packet or the document isn't there.
+   */
+  public Optional<Path> documentFile(String packetId, String documentId) {
+    Path upload = uploadFolder(packetId);
+    Path manifest = upload.resolve(org.enrollcheck.core.packet.ManifestLoader.MANIFEST);
+    if (find(packetId).isEmpty() || !Files.exists(manifest)) {
+      return Optional.empty();
+    }
+    try {
+      for (var d : Json.mapper().readTree(manifest.toFile()).path("documents")) {
+        if (d.path("documentId").asText().equals(documentId)) {
+          Path file = upload.resolve(d.path("file").asText()).normalize();
+          return file.startsWith(upload) && Files.isRegularFile(file) ? Optional.of(file) : Optional.empty();
+        }
+      }
+    } catch (IOException e) {
+      throw new UncheckedIOException("Can't read the manifest of packet " + packetId, e);
+    }
+    return Optional.empty();
+  }
+
+  private final Map<String, org.enrollcheck.api.model.Packet> loaded = new ConcurrentHashMap<>();
+
+  /**
+   * The packet's documents with their page text, read as the review read them (the uploaded files don't change, so
+   * this is read once).
+   */
+  public Optional<org.enrollcheck.api.model.Packet> documents(String packetId) {
+    if (find(packetId).isEmpty()) {
+      return Optional.empty();
+    }
+    return Optional.of(loaded.computeIfAbsent(packetId, k -> {
+      try {
+        return new org.enrollcheck.core.packet.ManifestLoader().load(uploadFolder(k));
+      } catch (org.enrollcheck.core.packet.PacketValidationException e) {
+        throw new UncheckedIOException(new IOException("Can't read the documents of packet " + k + ": "
+            + String.join("; ", e.problems())));
+      }
+    }));
+  }
+
   public synchronized void save(StoredPacket packet) {
     try {
       Path dir = folder(packet.packetId());

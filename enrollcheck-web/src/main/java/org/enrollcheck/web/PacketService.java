@@ -112,11 +112,10 @@ public class PacketService implements DisposableBean {
     List<Upload> uploads = new ArrayList<>();
     Map<String, String> types = new LinkedHashMap<>();
     try {
-      var manifest = Json.mapper().readTree(store.uploadFolder(packetId).resolve(ManifestLoader.MANIFEST).toFile());
-      var docs = manifest.path("documents");
-      for (int i = 0; i < old.documents().size(); i++) {
-        var d = old.documents().get(i);
-        byte[] bytes = Files.readAllBytes(store.uploadFolder(packetId).resolve(docs.get(i).path("file").asText()));
+      for (var d : old.documents()) {
+        Path file = store.documentFile(packetId, d.documentId())
+            .orElseThrow(() -> new IOException("no file for " + d.documentId()));
+        byte[] bytes = Files.readAllBytes(file);
         uploads.add(new Upload(d.fileName(), bytes));
         if (!d.typeId().equals(Document.UNTAGGED)) {
           types.put(d.fileName(), d.typeId());
