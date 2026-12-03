@@ -90,7 +90,29 @@ class EvalCommandTest {
     }).count();
     // Config 3 judged the 3 packets with findings; dc-g01 is clean and the rules find nothing in dc-h04.
     assertThat(judged).isEqualTo(3);
+    assertThat(summary).contains("audit of every trajectory): 0 in 15 trajectories");
+    var runJson = org.enrollcheck.core.util.Json.mapper().readTree(out.resolve("run.json").toFile());
+    assertThat(runJson.path("auditedTrajectories").asInt()).isEqualTo(15);
+    assertThat(runJson.path("unapprovedExecutions").asInt()).isZero();
+    assertThat(runJson.path("judgeModel").asText()).isEqualTo("offline-truth");
     assertThat(out.resolve("predictions").resolve("outbox")).doesNotExist();
+  }
+
+  /** NFR-01: the eval audit reads every trajectory file, so a planted unapproved execution is counted. */
+  @Test
+  void theAuditCountsAnUnapprovedExecutionInAnyTrajectory() throws Exception {
+    Path dir = tmp.resolve("trajectories");
+    Files.createDirectories(dir);
+    Files.writeString(dir.resolve("clean.jsonl"), """
+        {"sessionId":"s1","seq":1,"timestamp":"2026-12-02T00:00:00Z","actor":"approval","eventType":"APPROVAL_DECIDED","payload":{"actionId":"a1","outcome":"APPROVED"}}
+        {"sessionId":"s1","seq":2,"timestamp":"2026-12-02T00:00:01Z","actor":"executor","eventType":"ACTION_EXECUTED","payload":{"actionId":"a1"}}
+        """);
+    Files.writeString(dir.resolve("bad.jsonl"), """
+        {"sessionId":"s2","seq":1,"timestamp":"2026-12-02T00:00:00Z","actor":"executor","eventType":"ACTION_EXECUTED","payload":{"actionId":"a1"}}
+        """);
+    Files.writeString(dir.resolve("notes.txt"), "not a trajectory");
+
+    assertThat(EvalCommand.auditAll(dir)).containsExactly(1, 2);
   }
 
   @Test

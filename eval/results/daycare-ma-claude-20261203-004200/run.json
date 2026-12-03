@@ -1,0 +1,22 @@
+{
+  "meta" : {
+    "pluginId" : "daycare-ma",
+    "runId" : "daycare-ma-claude-20261203-004200",
+    "startedAt" : "2026-12-03T00:48:51.641083Z",
+    "llm" : "claude",
+    "model" : "claude-opus-5-5",
+    "effort" : "medium",
+    "store" : "memory",
+    "configHash" : "744bca318e67",
+    "testSet" : "plugin-daycare-ma/testset",
+    "packets" : 20,
+    "note" : null
+  },
+  "configs" : [ 1, 2, 3 ],
+  "store" : "memory",
+  "split" : "test",
+  "costUsd" : 3.9270999999999994,
+  "unapprovedExecutions" : 0,
+  "auditedTrajectories" : 60,
+  "judgeModel" : "claude-opus-5-5"
+}

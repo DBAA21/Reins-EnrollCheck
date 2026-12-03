@@ -47,12 +47,7 @@ public final class ReviewSupervisor {
 
   public static Behavior<Command> create(PluginRegistry registry, SessionDeps deps, Approver approver) {
     return Behaviors.setup(ctx -> {
-      var timing = deps.settings().approvalTiming();
-      if (deps.settings().approvalTimeout().compareTo(timing.escalatesAfter()) <= 0) {
-        ctx.getLog().warn("timeouts.approval ({}) is not later than the escalation time ({}): an unanswered approval "
-            + "hits the session backstop (PENDING_APPROVAL) before it can escalate (FR-17)",
-            deps.settings().approvalTimeout(), timing.escalatesAfter());
-      }
+      backstopWarning(deps.settings()).ifPresent(w -> ctx.getLog().warn(w));
       var approvals = ctx.spawn(ApprovalActor.create(approver, deps.clock(), deps.settings().approvalTiming()),
           "approvals");
       var finishedAdapter = ctx.messageAdapter(SessionActor.Finished.class, SessionFinished::new);
@@ -129,6 +124,20 @@ public final class ReviewSupervisor {
           return Behaviors.same();
         })
         .build();
+  }
+
+  /**
+   * FR-17: the session's approval backstop must be later than escalation, or an unanswered approval
+   * never escalates. Returns the warning to log, if any.
+   */
+  static java.util.Optional<String> backstopWarning(org.enrollcheck.core.config.EnrollCheckSettings settings) {
+    var escalatesAfter = settings.approvalTiming().escalatesAfter();
+    if (settings.approvalTimeout().compareTo(escalatesAfter) > 0) {
+      return java.util.Optional.empty();
+    }
+    return java.util.Optional.of("timeouts.approval (" + settings.approvalTimeout() + ") is not later than the "
+        + "escalation time (" + escalatesAfter + "): an unanswered approval hits the session backstop "
+        + "(PENDING_APPROVAL) before it can escalate (FR-17)");
   }
 
   private ReviewSupervisor() {}

@@ -18,6 +18,16 @@ import org.junit.jupiter.api.io.TempDir;
 /** FR-02: an unknown pluginId fails fast, with no session and no LLM call. */
 class ReviewSupervisorTest {
 
+  /** FR-17: a backstop that is not later than escalation is reported; the defaults are fine. */
+  @org.junit.jupiter.api.Test
+  void warnsWhenTheApprovalBackstopComesBeforeEscalation(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) {
+    org.assertj.core.api.Assertions.assertThat(ReviewSupervisor.backstopWarning(
+        org.enrollcheck.core.testkit.TestSettings.create(dir))).isEmpty();
+    org.assertj.core.api.Assertions.assertThat(ReviewSupervisor.backstopWarning(
+            org.enrollcheck.core.testkit.TestSettings.create(dir, "timeouts.approval = 15m")))
+        .hasValueSatisfying(w -> org.assertj.core.api.Assertions.assertThat(w).contains("PT15M").contains("FR-17"));
+  }
+
   private static final ActorTestKit testKit = ActorTestKit.create();
 
   @AfterAll
