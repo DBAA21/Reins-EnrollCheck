@@ -1,0 +1,80 @@
+package org.enrollcheck.web;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.enrollcheck.core.util.Json;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
+
+/** The packet endpoints of SPEC section 4 that M1 needs: upload (starts a review), list and report. */
+@RestController
+@RequestMapping("/api/packets")
+public class PacketController {
+
+  private final PacketService packets;
+  private final PacketStore store;
+  private final ReviewService reviews;
+
+  public PacketController(PacketService packets, PacketStore store, ReviewService reviews) {
+    this.packets = packets;
+    this.store = store;
+    this.reviews = reviews;
+  }
+
+  public record Created(String packetId) {}
+
+  /**
+   * Multipart: {@code pluginId}, {@code applicant} (JSON object of field id to value), optional
+   * {@code documentTypes} (JSON object of file name to document type id) and one or more {@code files}.
+   */
+  @PostMapping(consumes = "multipart/form-data")
+  @ResponseStatus(HttpStatus.ACCEPTED)
+  public Created create(@RequestParam(name = "pluginId", required = false) String pluginId,
+      @RequestParam(name = "applicant", required = false) String applicant,
+      @RequestParam(name = "documentTypes", required = false) String documentTypes,
+      @RequestParam(name = "files", required = false) List<MultipartFile> files) throws IOException {
+    List<PacketService.Upload> uploads = new ArrayList<>();
+    for (MultipartFile f : files == null ? List.<MultipartFile>of() : files) {
+      uploads.add(new PacketService.Upload(f.getOriginalFilename(), f.getBytes()));
+    }
+    var created = packets.create(pluginId, jsonMap(applicant, "applicant"), jsonMap(documentTypes, "documentTypes"),
+        uploads);
+    return new Created(created.packetId());
+  }
+
+  @GetMapping
+  public List<ApiViews.PacketSummary> list() {
+    return store.all().stream()
+        .map(s -> ApiViews.summary(s, store.report(s.packetId()), reviews.registry().find(s.pluginId())))
+        .toList();
+  }
+
+  @GetMapping("/{packetId}")
+  public ApiViews.PacketView get(@PathVariable("packetId") String packetId) {
+    var s = store.find(packetId).orElseThrow(() -> new NotFoundException("There is no packet " + packetId + "."));
+    var plugin = reviews.registry().find(s.pluginId())
+        .orElseThrow(() -> new NotFoundException("The domain of packet " + packetId + " is no longer installed."));
+    return ApiViews.packet(s, store.report(packetId), plugin, reviews.settings().approvalTiming().maxReminders());
+  }
+
+  private static Map<String, String> jsonMap(String json, String name) {
+    if (json == null || json.isBlank()) {
+      return Map.of();
+    }
+    try {
+      return Json.mapper().readValue(json, new TypeReference<Map<String, String>>() {});
+    } catch (IOException e) {
+      throw new UploadException("The " + name + " part of the upload is not a JSON object of text values.");
+    }
+  }
+}

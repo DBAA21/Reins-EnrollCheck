@@ -1,0 +1,16 @@
+# EnrollCheck web (SPEC section 4). NFR-13: listens on localhost only unless the operator changes it.
+server:
+  address: 127.0.0.1
+  port: 8080
+spring:
+  application:
+    name: enrollcheck-web
+  servlet:
+    multipart:
+      # Above the app's own limits (enrollcheck.web.max-file-bytes, max-packet-bytes), so its plain messages win.
+      max-file-size: 60MB
+      max-request-size: 60MB
+enrollcheck:
+  web:
+    data-dir: data
+    llm: fake

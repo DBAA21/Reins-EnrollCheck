@@ -19,6 +19,25 @@ Milestones are defined in docs/SPEC.md section 13 (v0.2, 2026-12-02). M1–M3 we
 - Next:
 -->
 
+### 2026-12-02 — M1-3 web backend (reopened M1, sub-slice 3)
+- Done (`enrollcheck-web`, Spring Boot 4.1.3, D13 a):
+  - `ReviewService` hosts the review system (single-node cluster, Supervisor singleton, D8) and submits with AskPattern; the completion is handled on a dedicated io thread, never an Akka thread (NFR-05). LLM: `enrollcheck.web.llm=fake|claude` (default fake). M1's approver rejects every action; the named-user web approver is reopened M3.
+  - `PacketService`: the upload is checked before any review (FR-01, UI-02). It checks the domain, the applicant form against the plugin's applicantFields (required, date, email, choice, unknown fields), each file's type and size, one byte budget for the whole packet, one zip at most (200 entries, junk skipped, nested zips refused), file names as plain strings (no folders, no control characters), duplicate names, and a type for every file. Then it writes `upload/` with manifest.json (UI-01) and loads it through the core's ManifestLoader. A refusal leaves nothing behind.
+  - `PacketStore`: `data/packets/<id>/packet.json` (atomic writes; `data/` git-ignored, NFR-08). Restart recovery is reopened M3.
+  - Endpoints `GET /api/plugins`, `POST /api/packets`, `GET /api/packets`, `GET /api/packets/{id}`. Their JSON follows the other session's `frontend/src/api/types.ts`. Requirement status comes from the audit log's RULE_RESULT outcomes: COMPLETE only when every check passed in a completed review, NOT_CHECKED otherwise.
+  - Plain errors (UI-12): refusals list each problem. A failed review shows "The review stopped before it finished. Try again." (or the limit message), and the technical cause goes to the log. Spring's 404/405/415 keep their status. A catch-all 500 has no internals (NFR-13). The server listens on 127.0.0.1 (NFR-13). At shutdown, reviews still running end Failed, never Reviewing.
+  - `WebBoundaryTest`: no plugin dependency, no domain words in `enrollcheck-web/src/main`.
+- Owner decision: another session owns the frontend; this run builds the API to its types (DECISIONS "Frontend ownership"). Untagged uploads are refused until the reopened M2 (UI-03).
+- Spec review (spec-reviewer subagent): 8 correctness findings, all fixed: internal error text in responses; a false COMPLETE after a failed review; Spring errors turned into 500s; a NUL in a file name gave a 500; zip size accounting and decompression cost; the recipient name was the first text field (now empty until a plugin names the recipient); nullable fields were dropped against the frontend contract; the shutdown order left packets Reviewing. Minor ones also fixed: `trajectoryPath` naming, types for files not uploaded, duplicate names. Left untested: the 413 path for bodies over Spring's 60 MB multipart limit, and PacketStore under concurrent saves.
+- Evidence:
+  - `mvn -q clean test`, exit 0: 342 tests (cli 79, core 182, plugin-api 18, testkit 11, web 20, daycare 30, stub 5), 0 failures.
+  - Web tests: `PacketApiTest` (11: plugins, stub upload to a verified MISSING finding with its summary and citation, complete packet, daycare requirement statuses, refusals with plain messages and nothing stored, an unreadable PDF, untagged refused, 404/405/415, localhost), `PacketUploadRulesTest` (7: zips, limits, odd names, recorded ends, shutdown), `FailedReviewTest`, `WebBoundaryTest` (2).
+  - Manual: `java -jar enrollcheck-web/target/enrollcheck-web.jar --server.port=18080 --enrollcheck.web.data-dir=<tmp>`: started in 1.5 s. `curl /api/plugins` listed both domains with their forms. A curl upload of `plugin-daycare-ma/samples/missing-exam` ended DONE with "Physical examination statement is missing." (VERIFIED, 606 CMR 7.04(7)). A .docx with an empty form got 400 listing all six problems.
+- Left / known issues:
+  - DC-03's contact-count rule and DC-05's consistency check report PASS when nothing was extracted, so with the offline LLM those requirements show COMPLETE. Revisit with FR-11 in reopened M2.
+  - M1 is not ticked. Its browser criterion waits for the other session's frontend, and its real Claude call is in the final phase.
+- Next: reopened M2 backend: FR-11 rules as Reviewer tools, the live events endpoint (UI-04), untagged documents (UI-03).
+
 ### 2026-12-02 — M1-2 SPI additions (reopened M1, sub-slice 2)
 - Done:
   - plugin-api 1.1.0 (additive, DECISIONS): `displayName` and `applicantFields` in requirements.yaml (loader validates type, options only for a choice, duplicates, booleans; unquoted yes/no get a quoting hint). Both plugins declare them; daycare's form follows SPEC section 6.

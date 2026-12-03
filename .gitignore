@@ -18,6 +18,8 @@ outbox/
 audit/
 eval/spend.json
 eval/results/*/predictions/
+# The web app's packets, uploads, reports and audit logs
+data/
 
 # Maven / Java
 target/

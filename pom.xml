@@ -19,6 +19,7 @@
     <module>plugin-stub</module>
     <module>plugin-daycare-ma</module>
     <module>enrollcheck-cli</module>
+    <module>enrollcheck-web</module>
   </modules>
 
   <properties>
