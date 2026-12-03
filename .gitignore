@@ -13,6 +13,7 @@ CLAUDE.local.md
 trajectories/
 trajectory/
 reports/
+report-html/
 outbox/
 audit/
 eval/spend.json

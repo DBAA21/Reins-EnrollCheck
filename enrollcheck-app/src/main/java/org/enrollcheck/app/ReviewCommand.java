@@ -13,6 +13,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
+import org.enrollcheck.app.html.ReportHtmlWriter;
 import org.enrollcheck.core.actors.ReviewSupervisor;
 import org.enrollcheck.core.actors.ReviewSystem;
 import org.enrollcheck.core.actors.SessionDeps;
@@ -36,7 +37,7 @@ import picocli.CommandLine.Parameters;
 
 /**
  * {@code enrollcheck review <packet-dir>}: loads and validates the packet (before any LLM call),
- * runs one session, asks for approval at the console, prints a Markdown summary.
+ * runs one session, asks for approval at the console, prints a Markdown summary and writes the report page.
  *
  * <p>Exit codes: 0 completed; 1 failed or over budget; 2 invalid packet or unknown plugin.
  */
@@ -89,6 +90,13 @@ public final class ReviewCommand implements Callable<Integer> {
   PrintStream stderr = System.err;
   BufferedReader stdin = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8));
   LlmClient llmOverride;
+
+  /** Writes the report page (D6). A failure here is printed and never changes the exit code. */
+  interface PageWriter {
+    Path write(ReviewReport report, Path outputDir) throws Exception;
+  }
+
+  PageWriter pageWriter;
 
   @Override
   public Integer call() throws Exception {
@@ -160,7 +168,7 @@ public final class ReviewCommand implements Callable<Integer> {
           stderr.println("Review rejected: " + r.reason());
           yield 2;
         }
-        case ReviewSupervisor.ReviewDone d -> print(d.report(), settings);
+        case ReviewSupervisor.ReviewDone d -> print(d.report(), settings, registry);
       };
     } finally {
       if (console != null) {
@@ -191,9 +199,17 @@ public final class ReviewCommand implements Callable<Integer> {
     }
   }
 
-  private int print(ReviewReport report, EnrollCheckSettings settings) {
+  private int print(ReviewReport report, EnrollCheckSettings settings, PluginRegistry registry) {
     Path file = ReportWriter.reportPath(settings.outputDir(), report.sessionId());
     stdout.println(MarkdownSummary.render(report, file.toString()));
+    PageWriter pages = pageWriter != null ? pageWriter
+        : new ReportHtmlWriter(registry, java.time.ZoneId.systemDefault())::write;
+    try {
+      stdout.println("Report page: " + pages.write(report, settings.outputDir()));
+    } catch (Exception e) {
+      // report.json is the session's result (FR-22); the page is a view of it.
+      stderr.println("Couldn't write the report page: " + e.getMessage());
+    }
     return report.status() == SessionStatus.COMPLETED ? 0 : 1;
   }
 }
