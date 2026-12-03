@@ -2,6 +2,8 @@
 # Every value comes from 606 CMR 7.00 (corpus/eec-606-cmr-7.md); see docs/DECISIONS.md D11.
 plugin: daycare-ma
 displayName: Childcare enrollment (Massachusetts)
+# Who provides the documents and gets any request for missing ones (api 1.4).
+applicantRole: Family
 # The upload form (SPEC section 6). The web app writes the answers into manifest.json's applicant attributes.
 applicantFields:
   - { id: childName, label: Child's name, type: text, required: true }

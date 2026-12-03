@@ -13,7 +13,11 @@ It listens on localhost only and keeps packets, reports and audit logs in the gi
 The REST API (SPEC section 4) so far: `GET /api/plugins`, `POST /api/packets` (multipart: `pluginId`,
 `applicant` and `documentTypes` as JSON, `files`), `GET /api/packets`, `GET /api/packets/{id}`, and for the document
 viewer `GET /api/packets/{id}/documents/{docId}/pages` (page text, evidence highlights, sensitive ranges) and
-`GET /api/packets/{id}/documents/{docId}` (the original file; opening it is logged).
+`GET /api/packets/{id}/documents/{docId}` (the original file; opening it is logged), and for the citation side panel
+`GET /api/plugins/{pluginId}/passages/{chunkId}` (`#` sent as `%23`).
+
+When `frontend/` is present, `mvn package` also builds the staff frontend (Node is downloaded into `target/`) and
+the jar serves it at http://127.0.0.1:8080. `-Dskip.npm` skips that step.
 
 Demo script: [docs/demo.md](docs/demo.md). Staff guide: [docs/staff-guide.md](docs/staff-guide.md).
 

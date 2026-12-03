@@ -31,7 +31,8 @@ public final class DaycarePlugin implements EnrollCheckPlugin {
       RequirementSet.fromYaml(open("requirements.yaml"), BASE + "requirements.yaml");
   private final Corpus corpus = loadCorpus();
   private final List<ReviewRule> rules = List.of(new ImmunizationRecordRule(), new EmergencyContactsRule());
-  private final Set<ActionType> actions = Set.of(new ActionType("reminder_email", "parent", read("reminder.txt")));
+  private final Set<ActionType> actions = Set.of(new ActionType("reminder_email", "parent", read("reminder.txt"),
+      "Enrollment records for {{childName}}: items still needed", "parentName"));
 
   @Override
   public String id() {
