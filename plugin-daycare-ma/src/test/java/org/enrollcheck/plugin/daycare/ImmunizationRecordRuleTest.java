@@ -2,8 +2,8 @@ package org.enrollcheck.plugin.daycare;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import org.enrollcheck.core.model.Evidence;
-import org.enrollcheck.core.model.FindingType;
+import org.enrollcheck.api.model.Evidence;
+import org.enrollcheck.api.model.FindingType;
 import org.junit.jupiter.api.Test;
 
 /** DC-01 content rule: dose dates on a record; signer and signature on an exemption. */

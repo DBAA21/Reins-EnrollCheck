@@ -118,7 +118,7 @@ class SessionExecutionTest {
     });
   }
 
-  private ReviewReport reviewWith(org.enrollcheck.core.model.Packet packet, ActionExecutor executor,
+  private ReviewReport reviewWith(org.enrollcheck.api.model.Packet packet, ActionExecutor executor,
       org.enrollcheck.core.config.EnrollCheckSettings settings) {
     var deps = new SessionDeps(ReviewerScripts.happyPath(packet), ReviewerScripts.happyPath(packet),
         InMemoryKnowledgeStore::new, settings, Clock.systemUTC(), Duration.ofMillis(10),

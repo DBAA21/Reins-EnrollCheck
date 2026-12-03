@@ -6,12 +6,12 @@ import java.util.ArrayList;
 import java.util.List;
 import org.enrollcheck.core.model.Citation;
 import org.enrollcheck.core.model.EventType;
-import org.enrollcheck.core.model.Evidence;
+import org.enrollcheck.api.model.Evidence;
 import org.enrollcheck.core.model.Finding;
 import org.enrollcheck.core.model.FindingStatus;
-import org.enrollcheck.core.model.FindingType;
+import org.enrollcheck.api.model.FindingType;
 import org.enrollcheck.core.model.Origin;
-import org.enrollcheck.core.model.Packet;
+import org.enrollcheck.api.model.Packet;
 import org.enrollcheck.core.testkit.TestPackets;
 
 /** Findings about {@link TestPackets#missingIdProof()} for Judge tests. */

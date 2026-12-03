@@ -2,8 +2,8 @@ package org.enrollcheck.core.requirements;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import org.enrollcheck.core.model.FindingType;
-import org.enrollcheck.core.spi.PacketFacts;
+import org.enrollcheck.api.model.FindingType;
+import org.enrollcheck.api.PacketFacts;
 import org.enrollcheck.core.testkit.ChecksPlugin;
 import org.junit.jupiter.api.Test;
 

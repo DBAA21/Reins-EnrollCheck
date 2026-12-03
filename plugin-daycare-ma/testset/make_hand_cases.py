@@ -1,6 +1,6 @@
 """Builds the five hand-written daycare hard cases (D2) from the clean packet dc-g01.
 
-Run after regenerating: python3 -I plugin-daycare-ma/testset/make_hand_cases.py plugin-daycare-ma/testset/packets
+Run after regenerating, from this plugin's folder: python3 -I testset/make_hand_cases.py testset/packets
 
 Names and dates are read from dc-g01's truth.json, so the cases follow a regenerated dc-g01.
 """
@@ -10,7 +10,7 @@ import shutil
 import sys
 from pathlib import Path
 
-root = Path(sys.argv[1])           # plugin-daycare-ma/testset/packets
+root = Path(sys.argv[1])           # testset/packets
 base = root / "dc-g01"
 truth0 = json.loads((base / "truth.json").read_text())
 manifest0 = json.loads((base / "manifest.json").read_text())

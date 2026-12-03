@@ -17,7 +17,7 @@ import org.enrollcheck.core.config.EnrollCheckSettings;
 import org.enrollcheck.core.knowledge.GraphRow;
 import org.enrollcheck.core.knowledge.KnowledgeStore;
 import org.enrollcheck.core.knowledge.NamedQuery;
-import org.enrollcheck.core.model.Packet;
+import org.enrollcheck.api.model.Packet;
 import org.enrollcheck.core.knowledge.ScoredPassage;
 import org.enrollcheck.core.model.EventType;
 

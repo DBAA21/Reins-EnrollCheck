@@ -39,7 +39,7 @@ class ReviewerGraphToolsTest {
   @TempDir Path out;
 
   /** Extraction, then the given proposal turns in order, then submit_findings with nothing. */
-  private static FakeLlmClient script(org.enrollcheck.core.model.Packet packet,
+  private static FakeLlmClient script(org.enrollcheck.api.model.Packet packet,
       org.enrollcheck.core.llm.LlmResponse... proposeTurns) {
     var turns = new java.util.concurrent.atomic.AtomicInteger();
     return new FakeLlmClient().otherwise(req -> {

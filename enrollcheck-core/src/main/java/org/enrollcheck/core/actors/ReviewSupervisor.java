@@ -8,7 +8,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import org.enrollcheck.core.approval.Approver;
-import org.enrollcheck.core.model.Packet;
+import org.enrollcheck.api.model.Packet;
 import org.enrollcheck.core.model.ReviewReport;
 import org.enrollcheck.core.plugin.PluginRegistry;
 
@@ -85,7 +85,7 @@ public final class ReviewSupervisor {
             return Behaviors.same();
           }
           var known = plugin.get().requirements().documentTypes().stream()
-              .map(org.enrollcheck.core.spi.DocumentTypeDef::id).collect(java.util.stream.Collectors.toSet());
+              .map(org.enrollcheck.api.DocumentTypeDef::id).collect(java.util.stream.Collectors.toSet());
           var unknown = m.packet().documents().stream()
               .filter(d -> !known.contains(d.declaredType()))
               .map(d -> d.documentId() + " has type '" + d.declaredType() + "'")

@@ -6,7 +6,7 @@ import static org.enrollcheck.core.testkit.FakeLlmClient.toolUse;
 import akka.actor.testkit.typed.javadsl.ActorTestKit;
 import java.nio.file.Path;
 import org.enrollcheck.core.llm.Purpose;
-import org.enrollcheck.core.model.FindingType;
+import org.enrollcheck.api.model.FindingType;
 import org.enrollcheck.core.model.Origin;
 import org.enrollcheck.core.model.ReviewConfig;
 import org.enrollcheck.core.model.SessionStatus;
@@ -85,7 +85,7 @@ class ReviewerFindingRulesTest {
         "[{\"documentId\":\"d1\",\"page\":1,\"quote\":\"Holder: Alex Sample\"}]", "permit-rules#section-3-requests"))));
     var report = harness(llm).review(packet, ReviewConfig.LLM_ONLY);
     assertThat(report.findings()).singleElement().satisfies(f -> assertThat(f.evidence())
-        .containsExactly(org.enrollcheck.core.model.Evidence.quote("d1", 1, "Holder: Alex Sample")));
+        .containsExactly(org.enrollcheck.api.model.Evidence.quote("d1", 1, "Holder: Alex Sample")));
   }
 
   @Test

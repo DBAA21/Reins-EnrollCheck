@@ -5,12 +5,12 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.enrollcheck.core.model.Document;
-import org.enrollcheck.core.model.Packet;
-import org.enrollcheck.core.model.Page;
-import org.enrollcheck.core.spi.ExtractedDocument;
-import org.enrollcheck.core.spi.ExtractedField;
-import org.enrollcheck.core.spi.PacketFacts;
+import org.enrollcheck.api.model.Document;
+import org.enrollcheck.api.model.Packet;
+import org.enrollcheck.api.model.Page;
+import org.enrollcheck.api.ExtractedDocument;
+import org.enrollcheck.api.ExtractedField;
+import org.enrollcheck.api.PacketFacts;
 
 /** Builds daycare packets with extracted fields for rule tests (as the Reviewer would record them). */
 final class Facts {
@@ -44,7 +44,7 @@ final class Facts {
     return new PacketFacts(new Packet("dc-test", DaycarePlugin.ID, LocalDate.of(2026, 9, 1), Map.of(), docs), extracted);
   }
 
-  /** Fields of the samples/daycare/complete documents, by document id. */
+  /** Fields of the samples/complete documents, by document id. */
   static Map<String, ExtractedDocument> completeSample() {
     return packet()
         .doc("d1", "emergency-contacts", "childName", "Jordan Avery Sample", "childDateOfBirth", "2023-05-17",

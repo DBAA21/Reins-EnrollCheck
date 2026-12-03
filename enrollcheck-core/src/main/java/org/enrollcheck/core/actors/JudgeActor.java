@@ -33,9 +33,9 @@ import org.enrollcheck.core.model.EventType;
 import org.enrollcheck.core.model.Finding;
 import org.enrollcheck.core.model.FindingStatus;
 import org.enrollcheck.core.model.Origin;
-import org.enrollcheck.core.model.Packet;
+import org.enrollcheck.api.model.Packet;
 import org.enrollcheck.core.model.Usage;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
+import org.enrollcheck.api.EnrollCheckPlugin;
 import org.enrollcheck.core.verify.CitationCheck;
 
 /**

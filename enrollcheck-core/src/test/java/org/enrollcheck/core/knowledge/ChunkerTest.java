@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
-import org.enrollcheck.core.spi.Corpus;
+import org.enrollcheck.api.Corpus;
 import org.junit.jupiter.api.Test;
 
 /** KR-01: section chunks with stable ids; long sections fall back to overlapping windows. */

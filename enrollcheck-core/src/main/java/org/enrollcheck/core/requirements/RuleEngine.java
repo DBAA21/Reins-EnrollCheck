@@ -7,14 +7,14 @@ import org.enrollcheck.core.model.Citation;
 import org.enrollcheck.core.model.Finding;
 import org.enrollcheck.core.model.FindingStatus;
 import org.enrollcheck.core.model.Origin;
-import org.enrollcheck.core.spi.CandidateFinding;
-import org.enrollcheck.core.spi.CheckSpec;
-import org.enrollcheck.core.spi.Corpus;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
-import org.enrollcheck.core.spi.PacketFacts;
-import org.enrollcheck.core.spi.Passage;
-import org.enrollcheck.core.spi.Requirement;
-import org.enrollcheck.core.spi.ReviewRule;
+import org.enrollcheck.api.CandidateFinding;
+import org.enrollcheck.api.CheckSpec;
+import org.enrollcheck.api.Corpus;
+import org.enrollcheck.api.EnrollCheckPlugin;
+import org.enrollcheck.api.PacketFacts;
+import org.enrollcheck.api.Passage;
+import org.enrollcheck.api.Requirement;
+import org.enrollcheck.api.ReviewRule;
 
 /**
  * Runs every applicable requirement's standard checks and the plugin's rules, in code, after field

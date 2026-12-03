@@ -25,8 +25,8 @@ import org.enrollcheck.core.model.ActionStatus;
 import org.enrollcheck.core.model.EventType;
 import org.enrollcheck.core.model.Finding;
 import org.enrollcheck.core.model.FindingStatus;
-import org.enrollcheck.core.model.FindingType;
-import org.enrollcheck.core.model.Packet;
+import org.enrollcheck.api.model.FindingType;
+import org.enrollcheck.api.model.Packet;
 import org.enrollcheck.core.model.ReviewConfig;
 import org.enrollcheck.core.model.ReviewReport;
 import org.enrollcheck.core.model.SessionStatus;
@@ -34,11 +34,11 @@ import org.enrollcheck.core.model.Usage;
 import org.enrollcheck.core.report.ReportWriter;
 import org.enrollcheck.core.requirements.RuleEngine;
 import org.enrollcheck.core.requirements.RuleResult;
-import org.enrollcheck.core.spi.ActionType;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
-import org.enrollcheck.core.spi.ExtractedDocument;
-import org.enrollcheck.core.spi.PacketFacts;
-import org.enrollcheck.core.spi.Requirement;
+import org.enrollcheck.api.ActionType;
+import org.enrollcheck.api.EnrollCheckPlugin;
+import org.enrollcheck.api.ExtractedDocument;
+import org.enrollcheck.api.PacketFacts;
+import org.enrollcheck.api.Requirement;
 import org.enrollcheck.core.config.EnrollCheckSettings;
 
 /**

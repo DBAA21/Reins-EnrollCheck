@@ -2,11 +2,11 @@ package org.enrollcheck.plugin.daycare;
 
 import java.util.ArrayList;
 import java.util.List;
-import org.enrollcheck.core.model.Document;
-import org.enrollcheck.core.model.FindingType;
-import org.enrollcheck.core.spi.CandidateFinding;
-import org.enrollcheck.core.spi.PacketFacts;
-import org.enrollcheck.core.spi.ReviewRule;
+import org.enrollcheck.api.model.Document;
+import org.enrollcheck.api.model.FindingType;
+import org.enrollcheck.api.CandidateFinding;
+import org.enrollcheck.api.PacketFacts;
+import org.enrollcheck.api.ReviewRule;
 
 /**
  * DC-03: the face sheet lists at least {@link #MINIMUM} emergency contact with a name and a telephone

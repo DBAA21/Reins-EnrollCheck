@@ -9,8 +9,8 @@ Every `review` writes a static, read-only report page next to its report.json:
 To write pages for existing reports, such as an eval run's:
 
 ```sh
-java -jar enrollcheck-app/target/enrollcheck.jar report eval/results/<run>/predictions/reports --out /tmp/pages
+java -jar enrollcheck-cli/target/enrollcheck.jar report eval/results/<run>/predictions/reports --out /tmp/pages
 ```
 
 The page follows DESIGN.md pattern j. Evidence quotes and raw payloads are hidden until shown, one item at a time.
-Bundled third-party files: IBM Plex Sans and Mono (SIL OFL 1.1) and Lucide icons (ISC); their licenses are in `enrollcheck-app/src/main/resources/report/`.
+Bundled third-party files: IBM Plex Sans and Mono (SIL OFL 1.1) and Lucide icons (ISC); their licenses are in `enrollcheck-cli/src/main/resources/report/`.

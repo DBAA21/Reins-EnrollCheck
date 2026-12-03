@@ -11,7 +11,7 @@ import org.enrollcheck.core.knowledge.InMemoryKnowledgeStore;
 import org.enrollcheck.core.llm.LlmCallException;
 import org.enrollcheck.core.llm.RetryingLlmClient;
 import org.enrollcheck.core.model.EventType;
-import org.enrollcheck.core.model.FindingType;
+import org.enrollcheck.api.model.FindingType;
 import org.enrollcheck.core.model.SessionStatus;
 import org.enrollcheck.core.model.Usage;
 import org.enrollcheck.core.testkit.FakeLlmClient;

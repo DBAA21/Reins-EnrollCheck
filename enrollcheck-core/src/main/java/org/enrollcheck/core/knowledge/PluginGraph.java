@@ -2,10 +2,10 @@ package org.enrollcheck.core.knowledge;
 
 import java.util.ArrayList;
 import java.util.List;
-import org.enrollcheck.core.spi.CheckSpec;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
-import org.enrollcheck.core.spi.Requirement;
-import org.enrollcheck.core.spi.ReviewRule;
+import org.enrollcheck.api.CheckSpec;
+import org.enrollcheck.api.EnrollCheckPlugin;
+import org.enrollcheck.api.Requirement;
+import org.enrollcheck.api.ReviewRule;
 
 /**
  * How a plugin maps onto the graph of SPEC section 6, shared by the Neo4j ingest and the in-memory

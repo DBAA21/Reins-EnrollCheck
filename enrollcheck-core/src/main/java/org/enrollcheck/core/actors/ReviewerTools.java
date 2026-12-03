@@ -7,10 +7,10 @@ import java.util.Collection;
 import java.util.List;
 import org.enrollcheck.core.knowledge.NamedQuery;
 import org.enrollcheck.core.llm.ToolDef;
-import org.enrollcheck.core.model.FindingType;
-import org.enrollcheck.core.spi.DocumentTypeDef;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
-import org.enrollcheck.core.spi.Requirement;
+import org.enrollcheck.api.model.FindingType;
+import org.enrollcheck.api.DocumentTypeDef;
+import org.enrollcheck.api.EnrollCheckPlugin;
+import org.enrollcheck.api.Requirement;
 import org.enrollcheck.core.util.Json;
 
 /**

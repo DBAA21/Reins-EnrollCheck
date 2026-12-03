@@ -5,13 +5,13 @@ import java.util.List;
 import java.util.Locale;
 import org.enrollcheck.core.knowledge.PluginGraph;
 import org.enrollcheck.core.model.Citation;
-import org.enrollcheck.core.model.Document;
-import org.enrollcheck.core.model.Evidence;
+import org.enrollcheck.api.model.Document;
+import org.enrollcheck.api.model.Evidence;
 import org.enrollcheck.core.model.Finding;
-import org.enrollcheck.core.model.FindingType;
-import org.enrollcheck.core.model.Packet;
-import org.enrollcheck.core.model.Page;
-import org.enrollcheck.core.spi.EnrollCheckPlugin;
+import org.enrollcheck.api.model.FindingType;
+import org.enrollcheck.api.model.Packet;
+import org.enrollcheck.api.model.Page;
+import org.enrollcheck.api.EnrollCheckPlugin;
 
 /**
  * The code pre-check that runs before the Judge's Claude call (FR-12, NFR-02), and the structural

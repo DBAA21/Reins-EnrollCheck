@@ -5,10 +5,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.util.List;
 import java.util.Set;
-import org.enrollcheck.core.spi.CandidateFinding;
-import org.enrollcheck.core.spi.Corpus;
-import org.enrollcheck.core.spi.PacketFacts;
-import org.enrollcheck.core.spi.ReviewRule;
+import org.enrollcheck.api.CandidateFinding;
+import org.enrollcheck.api.Corpus;
+import org.enrollcheck.api.PacketFacts;
+import org.enrollcheck.api.ReviewRule;
 import org.enrollcheck.core.testkit.FakePlugin;
 import org.junit.jupiter.api.Test;
 

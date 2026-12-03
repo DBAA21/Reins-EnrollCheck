@@ -5,9 +5,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import org.enrollcheck.core.model.Document;
-import org.enrollcheck.core.model.Packet;
-import org.enrollcheck.core.model.Page;
+import org.enrollcheck.api.model.Document;
+import org.enrollcheck.api.model.Packet;
+import org.enrollcheck.api.model.Page;
 
 /** Builds in-memory packets for tests. */
 public final class TestPackets {

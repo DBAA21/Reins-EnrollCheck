@@ -7,7 +7,7 @@ import java.util.List;
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.text.PDFTextStripper;
-import org.enrollcheck.core.model.Page;
+import org.enrollcheck.api.model.Page;
 
 /** Text-based PDFs, one Page per PDF page, using Apache PDFBox (D3). No OCR. */
 public final class PdfTextExtractor implements DocumentTextExtractor {

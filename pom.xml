@@ -10,153 +10,38 @@
   <packaging>pom</packaging>
   <name>EnrollCheck</name>
 
+  <!-- The plugin modules have no parent (PX-03); they are listed here only to build them together. -->
   <modules>
+    <module>enrollcheck-bom</module>
+    <module>enrollcheck-plugin-api</module>
     <module>enrollcheck-core</module>
+    <module>enrollcheck-plugin-testkit</module>
     <module>plugin-stub</module>
     <module>plugin-daycare-ma</module>
-    <module>enrollcheck-app</module>
+    <module>enrollcheck-cli</module>
   </modules>
 
   <properties>
+    <!-- Not ${project.version}: enrollcheck-plugin-api has its own version (PX-04). -->
+    <enrollcheck.bom.version>0.1.0-SNAPSHOT</enrollcheck.bom.version>
     <maven.compiler.release>21</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-
-    <akka.version>2.6.21</akka.version>
+    <!-- Used in Akka artifactIds; properties are not imported with the BOM. -->
     <scala.binary.version>2.13</scala.binary.version>
-    <jackson.version>2.23.0</jackson.version>
-    <anthropic.version>3.16.0</anthropic.version>
-    <pdfbox.version>3.0.8</pdfbox.version>
-    <json-schema-validator.version>1.5.9</json-schema-validator.version>
-    <picocli.version>4.7.7</picocli.version>
-    <slf4j.version>2.0.20</slf4j.version>
-    <logback.version>1.5.38</logback.version>
-    <junit.version>6.1.3</junit.version>
-    <assertj.version>3.27.7</assertj.version>
-    <archunit.version>1.5.1</archunit.version>
-    <neo4j-driver.version>6.3.0</neo4j-driver.version>
-    <langchain4j-embeddings.version>1.22.0-beta32</langchain4j-embeddings.version>
-    <testcontainers.version>2.0.5</testcontainers.version>
-    <!-- Neo4j 5 LTS, used by docker-compose.yml and the Testcontainers integration tests. -->
-    <neo4j.image>neo4j:5.26.32-community</neo4j.image>
 
     <!-- Tests tagged "integration" need the real API or Docker; they run only with -Pintegration. -->
     <surefire.excludedGroups>integration</surefire.excludedGroups>
   </properties>
 
+  <!-- Every version comes from enrollcheck-bom (PX-03). -->
   <dependencyManagement>
     <dependencies>
       <dependency>
-        <groupId>org.junit</groupId>
-        <artifactId>junit-bom</artifactId>
-        <version>${junit.version}</version>
+        <groupId>org.enrollcheck</groupId>
+        <artifactId>enrollcheck-bom</artifactId>
+        <version>${enrollcheck.bom.version}</version>
         <type>pom</type>
         <scope>import</scope>
-      </dependency>
-      <dependency>
-        <groupId>org.testcontainers</groupId>
-        <artifactId>testcontainers-bom</artifactId>
-        <version>${testcontainers.version}</version>
-        <type>pom</type>
-        <scope>import</scope>
-      </dependency>
-      <dependency>
-        <groupId>org.neo4j.driver</groupId>
-        <artifactId>neo4j-java-driver</artifactId>
-        <version>${neo4j-driver.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>dev.langchain4j</groupId>
-        <artifactId>langchain4j-embeddings-all-minilm-l6-v2</artifactId>
-        <version>${langchain4j-embeddings.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>com.fasterxml.jackson</groupId>
-        <artifactId>jackson-bom</artifactId>
-        <version>${jackson.version}</version>
-        <type>pom</type>
-        <scope>import</scope>
-      </dependency>
-      <dependency>
-        <groupId>com.typesafe.akka</groupId>
-        <artifactId>akka-actor-typed_${scala.binary.version}</artifactId>
-        <version>${akka.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>com.typesafe.akka</groupId>
-        <artifactId>akka-slf4j_${scala.binary.version}</artifactId>
-        <version>${akka.version}</version>
-      </dependency>
-      <!-- D8: single-node cluster with the Supervisor as a cluster singleton. -->
-      <dependency>
-        <groupId>com.typesafe.akka</groupId>
-        <artifactId>akka-cluster-typed_${scala.binary.version}</artifactId>
-        <version>${akka.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>com.typesafe.akka</groupId>
-        <artifactId>akka-actor-testkit-typed_${scala.binary.version}</artifactId>
-        <version>${akka.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>com.anthropic</groupId>
-        <artifactId>anthropic-java</artifactId>
-        <version>${anthropic.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>org.apache.pdfbox</groupId>
-        <artifactId>pdfbox</artifactId>
-        <version>${pdfbox.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>com.networknt</groupId>
-        <artifactId>json-schema-validator</artifactId>
-        <version>${json-schema-validator.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>info.picocli</groupId>
-        <artifactId>picocli</artifactId>
-        <version>${picocli.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>org.slf4j</groupId>
-        <artifactId>slf4j-api</artifactId>
-        <version>${slf4j.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>ch.qos.logback</groupId>
-        <artifactId>logback-classic</artifactId>
-        <version>${logback.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>org.assertj</groupId>
-        <artifactId>assertj-core</artifactId>
-        <version>${assertj.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>com.tngtech.archunit</groupId>
-        <artifactId>archunit-junit5</artifactId>
-        <version>${archunit.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>org.enrollcheck</groupId>
-        <artifactId>enrollcheck-core</artifactId>
-        <version>${project.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>org.enrollcheck</groupId>
-        <artifactId>enrollcheck-core</artifactId>
-        <version>${project.version}</version>
-        <type>test-jar</type>
-      </dependency>
-      <dependency>
-        <groupId>org.enrollcheck</groupId>
-        <artifactId>plugin-stub</artifactId>
-        <version>${project.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>org.enrollcheck</groupId>
-        <artifactId>plugin-daycare-ma</artifactId>
-        <version>${project.version}</version>
       </dependency>
     </dependencies>
   </dependencyManagement>

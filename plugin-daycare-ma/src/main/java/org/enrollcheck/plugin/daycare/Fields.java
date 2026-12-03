@@ -1,9 +1,9 @@
 package org.enrollcheck.plugin.daycare;
 
 import java.util.Optional;
-import org.enrollcheck.core.model.Evidence;
-import org.enrollcheck.core.spi.ExtractedField;
-import org.enrollcheck.core.spi.PacketFacts;
+import org.enrollcheck.api.model.Evidence;
+import org.enrollcheck.api.ExtractedField;
+import org.enrollcheck.api.PacketFacts;
 
 /** Small helpers for reading extracted fields in this plugin's rules. */
 final class Fields {
