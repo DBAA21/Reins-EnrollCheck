@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import type { Plugin, ReviewPhase } from "@/api/types";
 import { useApi, useLoad } from "@/api/context";
+import { ApiError } from "@/api/http-client";
 import { PageHeader, useActivePlugin } from "@/components/AppShell";
 import { FileDropzone, type PickedFile } from "@/components/FileDropzone";
 import { Notification } from "@/components/Notification";
@@ -47,7 +48,8 @@ function NewPacketForm({ plugins }: { plugins: Plugin[] }) {
     if (!started) return;
     return api.watchReview(started.packetId, (p) => {
       setPhase(p);
-      if (p === "DONE") navigate(`/packets/${started.packetId}`);
+      // From PREPARING on, the packet page takes over: a review that asks for approval waits there, not in DONE.
+      if (p === "PREPARING" || p === "DONE" || p === "FAILED") navigate(`/packets/${started.packetId}`);
     });
   }, [api, navigate, started]);
 
@@ -90,14 +92,22 @@ function NewPacketForm({ plugins }: { plugins: Plugin[] }) {
             return;
           }
           setSubmitting(true);
-          const { packetId } = await api.createPacket({
-            pluginId,
-            applicant: values,
-            files: files.map((f) => f.file),
-            documentTypes: Object.fromEntries(files.map((f) => [f.file.name, f.typeId])),
-          });
-          setSubmitting(false);
-          setStarted({ packetId, at: new Date().toISOString() });
+          try {
+            const { packetId } = await api.createPacket({
+              pluginId,
+              applicant: values,
+              files: files.map((f) => f.file),
+              documentTypes: Object.fromEntries(files.map((f) => [f.file.name, f.typeId])),
+            });
+            setStarted({ packetId, at: new Date().toISOString() });
+          } catch (err) {
+            // The server's own checks (file type and size, form values) come back as plain sentences.
+            const problems = err instanceof ApiError ? err.problems : ["We couldn't start the review. Try again."];
+            setErrors(Object.fromEntries(problems.map((m, i) => [`server-${i}`, m])));
+            requestAnimationFrame(() => summaryRef.current?.focus());
+          } finally {
+            setSubmitting(false);
+          }
         }}
       >
         {errorList.length > 0 && (
@@ -106,7 +116,7 @@ function NewPacketForm({ plugins }: { plugins: Plugin[] }) {
               <ul className="list-disc pl-lg">
                 {errorList.map(([id, msg]) => (
                   <li key={id}>
-                    <a href={`#field-${id}`}>{msg}</a>
+                    {id.startsWith("server-") ? msg : <a href={`#field-${id}`}>{msg}</a>}
                   </li>
                 ))}
               </ul>

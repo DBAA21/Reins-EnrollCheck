@@ -725,12 +725,12 @@ Prompts and rules for agents building EnrollCheck screens. Read this whole file 
 - **Packet review**: "Build the Packet review page. Page header: applicant name (`heading-lg`), plugin as text ('Checked against: …'), and a who-has-to-act summary (pattern a). If document requests are waiting, show a notification-info with a link 'Review in Approvals'. Tabs: Issues · Requirements · Documents. Issues: one `list-group` per document, each row an issue row (pattern b), with UNVERIFIED issues in their own 'Needs a human look' group (UI-06). Requirements: the checklist with one status per requirement. Citations open in the side panel (pattern c)."
 - **Approvals**: "Build the Approvals page. Tabs per state (pattern d) with counts. A queue table of document requests (recipient, packet, created, waiting time, status). Selecting a row shows the full email exactly as it will be saved: To, Subject, body in `body` at 680px max. Footer: secondary 'Reject' (dialog with a required reason) and primary 'Approve'. After approving, show a success toast and move the row to its new state."
 - **Audit log**: "Build the Audit log for one packet. A chronological timeline grouped by day, oldest first, with a newest-first toggle. Each event shows its time, icon, plain label, one-line summary and actor. 'Show technical details' (collapsed by default) reveals IDs and the raw JSON in a `code-block`. Filters by event type, plus a ghost 'Download raw log' (UI-10)."
+- **Sign in**: "Build the Sign in page (UI-13). Signed-out people see only this page. `app-header` with 'EnrollCheck' and the `plugin-badge` ('All checklists'), no navigation or user menu. One 400px column: 'Sign in' as the `h1` (`heading-lg`), then `input` fields 'Name' and 'Password' with labels above, then a primary 'Sign in'. A wrong name or password shows a notification-danger above the form with the server's message; the name stays filled in and focus moves to the notification. After signing in, open the page the person asked for. Signed in, the user menu in the `app-header` is the person's name and a ghost 'Sign out'."
 - **States**: "Add empty, loading (skeleton) and error states to every list, table and panel on this screen, as defined in Components."
 
 ## Known Gaps
 
 - **Draft editing (FR-19, UI-08 'edit') is not designed.** The approval preview is read-only until a pattern for editing a draft, showing the edit, and logging it is added here.
-- **Sensitive fields aren't declared anywhere.** Pattern g needs to know which fields are SSNs, dates of birth or health details. requirements.yaml has no `sensitive` marker yet, and no listed field holds an SSN.
 - **Applicant role word.** The who-has-to-act summary (pattern a) needs a word like "Family" or "Employee" from the plugin. requirements.yaml has a display name but no role label, so the UI says "Applicant" until one is added.
 - **Dark theme** isn't defined. Don't invert the light tokens; a dark theme needs its own validated pairs.
 - **Charts, print styles, date pickers, multi-select and the Admin screen** aren't specified. Specify them here before building.
@@ -779,7 +779,7 @@ A row in a `list-group`, `{spacing.md}` / `{spacing.lg}` padding, with hover `{c
 - The row gets a 1px dashed `{colors.border-control}` border inside the group.
 - Next to its status tag sits a neutral tag with `link-2-off` and the label "No valid citation".
 - The citation line reads "No rule was found for this issue. Check it yourself before acting on it."
-- It can't go into a document request until a person marks it reviewed. A secondary "Mark as reviewed" button opens a dialog with an optional note, and the decision is logged.
+- It never goes into a document request: only double-checked issues do (FR-15, D16). A secondary "Mark as reviewed" button opens a dialog with an optional note. The mark clears the unsupported flag and is logged.
 
 ### c. Citations open in a side panel
 
@@ -838,6 +838,7 @@ Every outbound email is a **document request** (see the glossary), and every doc
 
 ### g. Sensitive data masking
 
+- Which fields are sensitive comes from the plugin's `sensitiveFields` in requirements.yaml (plugin API 1.3.0): `ssn`, `dob` or `health`. The UI never guesses from a field's name.
 - Social Security numbers, dates of birth and health details (diagnoses, medications, allergies, immunization specifics beyond complete or incomplete) are **masked by default** everywhere: issues, evidence, previews, the side panel and the audit log.
 - Masked formats: SSN "•••-••-1234" (last four only where the plugin allows it, otherwise fully masked); date of birth "••/••/••••"; health details "Health details hidden".
 - Reveal is explicit and per field. A ghost button with `eye` and a specific label ("Show SSN", "Show date of birth", "Show health details") becomes "Hide SSN" (`eye-off`) once revealed. One press reveals one field.

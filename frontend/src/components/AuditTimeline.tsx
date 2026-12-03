@@ -11,6 +11,7 @@ import { formatDate, formatDateTime } from "@/lib/format";
 const EVENT: Record<AuditEventType, { label: string; icon: LucideIcon; actor?: string; group: string }> = {
   SESSION_STARTED: { label: "Review started", icon: FileText, actor: "Automated review", group: "Automated review" },
   PACKET_LOADED: { label: "Documents read", icon: FileText, actor: "Automated review", group: "Automated review" },
+  GRAPH_LOADED: { label: "Packet recorded for lookups", icon: FileText, actor: "Automated review", group: "Automated review" },
   RETRIEVAL: { label: "Searched the regulations", icon: Search, actor: "Automated review", group: "Automated review" },
   LLM_REQUEST: { label: "Automated review step", icon: Bot, actor: "Automated review", group: "Automated review" },
   LLM_RESPONSE: { label: "Automated review step", icon: Bot, actor: "Automated review", group: "Automated review" },
@@ -25,10 +26,16 @@ const EVENT: Record<AuditEventType, { label: string; icon: LucideIcon; actor?: s
   ESCALATED: { label: "Escalated", icon: CircleArrowUp, actor: "EnrollCheck", group: "Approvals" },
   ACTION_EXECUTED: { label: "Saved to outbox", icon: Inbox, actor: "EnrollCheck", group: "Approvals" },
   FINDING_REVIEWED: { label: "Marked as reviewed", icon: UserCheck, group: "Decisions" },
+  FINDING_DISMISSED: { label: "Issue dismissed", icon: UserCheck, group: "Decisions" },
   VALUE_REVEALED: { label: "Sensitive detail shown", icon: Eye, group: "Decisions" },
   ERROR: { label: "Problem", icon: CircleAlert, actor: "EnrollCheck", group: "Problems" },
+  BUDGET_EXCEEDED: { label: "Spending limit reached", icon: CircleAlert, actor: "EnrollCheck", group: "Problems" },
   SESSION_COMPLETED: { label: "Review finished", icon: CircleCheck, actor: "Automated review", group: "Automated review" },
 };
+
+/** A newer server may send an event type this page doesn't know yet; show it plainly instead of failing. */
+const OTHER = { label: "Other event", icon: FileText, actor: "EnrollCheck", group: "Automated review" };
+const eventInfo = (t: AuditEventType) => EVENT[t] ?? OTHER;
 
 const GROUPS = ["All events", "Automated review", "Second check", "Approvals", "Decisions", "Problems"];
 
@@ -38,7 +45,7 @@ export function AuditTimeline({ events, downloadUrl }: { events: AuditEvent[]; d
 
   const days = useMemo(() => {
     const list = events
-      .filter((e) => group === "All events" || EVENT[e.eventType].group === group)
+      .filter((e) => group === "All events" || eventInfo(e.eventType).group === group)
       .sort((a, b) => (newestFirst ? b.seq - a.seq : a.seq - b.seq));
     const byDay = new Map<string, AuditEvent[]>();
     for (const e of list) {
@@ -95,7 +102,7 @@ export function AuditTimeline({ events, downloadUrl }: { events: AuditEvent[]; d
 }
 
 function AuditRow({ event: e }: { event: AuditEvent }) {
-  const meta = EVENT[e.eventType];
+  const meta = eventInfo(e.eventType);
   const Icon = e.eventType === "VERDICT" && /reject|disagree/i.test(e.summary) ? ShieldAlert : meta.icon;
   const raw = JSON.stringify(e.payload, null, 2);
   return (

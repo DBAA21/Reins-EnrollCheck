@@ -98,7 +98,7 @@ export function ApprovalsPage() {
                                 aria-current={current?.actionId === a.actionId ? "true" : undefined}
                                 onClick={() => setSelected(a.actionId)}
                               >
-                                {a.recipientName}
+                                {a.recipientName || a.recipientEmail || a.recipientRole}
                               </button>
                               <span className="block text-body-sm text-ink-muted">{a.recipientRole}</span>
                             </TableCell>

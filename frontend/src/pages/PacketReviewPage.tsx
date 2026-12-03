@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CircleCheck, Eye, FileX, SearchX } from "lucide-react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import type { Citation, Finding, Packet, Plugin, ReviewPhase } from "@/api/types";
 import { useApi, useLoad } from "@/api/context";
 import { PageHeader, useActivePlugin } from "@/components/AppShell";
@@ -40,6 +40,7 @@ export function PacketReviewPage() {
 function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | null; reload: () => void }) {
   const api = useApi();
   const toast = useToast();
+  const navigate = useNavigate();
   useActivePlugin(plugin);
   const wide = useMediaQuery(WIDE);
   const [citation, setCitation] = useState<{ c: Citation; opener: HTMLElement } | null>(null);
@@ -47,15 +48,27 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
 
   useEffect(() => {
     if (packet.status !== "REVIEWING") return;
-    return api.watchReview(packet.packetId, (p) => {
+    let poll: ReturnType<typeof setInterval> | undefined;
+    const stop = api.watchReview(packet.packetId, (p) => {
       setPhase(p);
-      if (p === "DONE") reload();
+      if (p === "DONE" || p === "FAILED") reload();
+      // A review that asks for approval stays in PREPARING until someone decides; the packet leaves REVIEWING
+      // (NEEDS_APPROVAL) as soon as its document requests wait, so check for that.
+      else if (p === "PREPARING" && !poll)
+        poll = setInterval(() => {
+          api.getPacket(packet.packetId).then((x) => x.status !== "REVIEWING" && reload(), () => {});
+        }, 1000);
     });
+    return () => {
+      stop();
+      clearInterval(poll);
+    };
   }, [api, packet.packetId, packet.status, reload]);
 
   const role = plugin?.applicantRole ?? "Applicant";
   const checkedAgainst = plugin?.displayName ?? packet.pluginId;
-  const onReveal = (field: Parameters<typeof api.logReveal>[1], label: string) => void api.logReveal(packet.packetId, field, label);
+  const onReveal = (field: Parameters<typeof api.logReveal>[1], label: string) =>
+    void api.logReveal(packet.packetId, field, label).catch(() => {});
 
   const header = (
     <PageHeader
@@ -87,8 +100,9 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
             <Button
               variant="primary"
               onClick={async () => {
-                await api.rerun(packet.packetId);
-                reload();
+                const { packetId } = await api.rerun(packet.packetId);
+                if (packetId === packet.packetId) reload();
+                else navigate(`/packets/${packetId}`);
               }}
             >
               Try again

@@ -31,7 +31,7 @@ export function ApprovalCard({
           {a.approvalReminders > 0 && pending && <StatusTag status={APPROVAL_REMINDER(a.approvalReminders, a.maxApprovalReminders)} />}
         </div>
         <h2 id={titleId} className="text-heading-md">
-          Document request to {a.recipientName}
+          Document request to {a.recipientName || a.recipientRole}
         </h2>
         <p className="text-body-sm text-ink-muted">
           For <Link to={`/packets/${a.packetId}`}>{a.applicantName}</Link> · Created {formatDateTime(a.createdAt)}
@@ -49,10 +49,14 @@ export function ApprovalCard({
       <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-md gap-y-xxs">
         <dt className="text-ink-muted">To</dt>
         <dd>
-          {a.recipientName} ({a.recipientRole}) &lt;{a.recipientEmail}&gt;
+          {a.recipientName ? `${a.recipientName} (${a.recipientRole})` : a.recipientRole} &lt;{a.recipientEmail}&gt;
         </dd>
-        <dt className="text-ink-muted">Subject</dt>
-        <dd>{a.subject}</dd>
+        {a.subject && (
+          <>
+            <dt className="text-ink-muted">Subject</dt>
+            <dd>{a.subject}</dd>
+          </>
+        )}
       </dl>
       <div className="max-w-[680px] rounded-lg border border-hairline px-lg py-md whitespace-pre-wrap">{a.body}</div>
       {a.findingIds.length > 0 && (
