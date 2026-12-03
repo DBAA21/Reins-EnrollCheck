@@ -19,6 +19,22 @@ Milestones are defined in docs/SPEC.md section 13 (v0.2, 2026-12-02). M1–M3 we
 - Next:
 -->
 
+### 2026-12-03 — M5 part 2: backend asks from the frontend session (branch `m5-v02`)
+- The owner approved all four requests from the frontend session (EnrollCheck UI):
+  1. Citation passages: `GET /api/plugins/{pluginId}/passages/{chunkId}` (`PassageController`), returning source, paragraphs and `whyApplies`.
+  2. Serving the frontend: Maven profile `frontend` (active when `../frontend/package.json` exists) builds in mode `api` and packs `dist/` into the jar. `FrontendRoutes` answers client routes with index.html.
+  3. Plugin API 1.4.0 (additive): `applicantRole` (Family, Employee, Applicant), `ActionType.subjectTemplate` and `recipientNameField`, and `Passage.source` from each corpus file's title. `ActionView.addressed` fills in `subject` and `recipientName`.
+  4. Each change has a DECISIONS row; `docs/core-changes.md` notes the post-M4 web changes. Core production code is unchanged.
+- Fixed on the way: a Javadoc example in plugin-api named a domain word; `CoreBoundaryTest` caught it.
+- Evidence:
+  - `mvn -q test`, exit 0: 434 tests (cli 81, core 202, plugin-api 20, testkit 11, web 62, daycare 30, onboarding 23, stub 5), 0 failures.
+  - Standalone plugin builds as in CI (`rsync` to a temp folder, `mvn -q test`), all three exit 0.
+  - Jar built with the `frontend-api` branch's `frontend/` copied in temporarily, then removed:
+    - `/`, `/new`, `/packets/p-1/audit` and `/approvals` return index.html; `/assets/nope.js` gives 404, and `/api/nope` gives 401 when signed out.
+    - The passage with `%23` resolves to source "606 CMR 7.00: Standards…" and whyApplies naming DC-02.
+    - `/api/plugins` returns the three roles. The bundle calls `/api/login`, so it is the real API client.
+- Left: the outbox file and the core's Action don't carry the subject yet (DECISIONS "Plugin API 1.4.0").
+
 ### 2026-12-03 — M5 part 1: document viewer API, demo script, staff guide text (branch `m5-v02`)
 - Done:
   - Document viewer API (enrollcheck-web only; no core, plugin-api or frontend change):

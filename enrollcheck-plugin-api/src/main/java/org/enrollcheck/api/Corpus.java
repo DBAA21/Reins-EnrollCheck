@@ -36,18 +36,22 @@ public record Corpus(List<Passage> passages) {
 
   /**
    * Builds passages from Markdown, one per {@code ## <section label>} heading. The chunkId is
-   * {@code <sourceId>#<slug of the section label>}. Text before the first heading is ignored.
+   * {@code <sourceId>#<slug of the section label>}. A {@code # <title>} line before the first section names the
+   * source of every passage (api 1.4); other text before the first heading is ignored.
    * (Sentence-window and size-based chunking come with the knowledge layer in M2.)
    */
   public static Corpus fromMarkdown(String sourceId, String markdown) {
     Objects.requireNonNull(sourceId, "sourceId");
     List<Passage> out = new ArrayList<>();
     String section = null;
+    String title = null;
     StringBuilder body = new StringBuilder();
     for (String line : markdown.split("\\R", -1)) {
-      if (line.startsWith("## ")) {
+      if (section == null && title == null && line.startsWith("# ")) {
+        title = line.substring(2).trim();
+      } else if (line.startsWith("## ")) {
         if (section != null) {
-          out.add(passage(sourceId, section, body));
+          out.add(passage(sourceId, section, body, title));
         }
         section = line.substring(3).trim();
         body.setLength(0);
@@ -56,13 +60,13 @@ public record Corpus(List<Passage> passages) {
       }
     }
     if (section != null) {
-      out.add(passage(sourceId, section, body));
+      out.add(passage(sourceId, section, body, title));
     }
     return new Corpus(out);
   }
 
-  private static Passage passage(String sourceId, String section, StringBuilder body) {
-    return new Passage(sourceId + "#" + slug(section), section, body.toString().strip());
+  private static Passage passage(String sourceId, String section, StringBuilder body, String title) {
+    return new Passage(sourceId + "#" + slug(section), section, body.toString().strip(), title);
   }
 
   static String slug(String label) {

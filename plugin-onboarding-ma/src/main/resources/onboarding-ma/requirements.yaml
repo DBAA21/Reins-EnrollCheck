@@ -2,6 +2,8 @@
 # Every deadline and signature comes from the source documents in sources/onboarding-ma, quoted in corpus/.
 plugin: onboarding-ma
 displayName: Employee onboarding (Massachusetts)
+# Who provides the documents and gets any request for missing ones (api 1.4).
+applicantRole: Employee
 # The upload form (SPEC section 6). The web app writes the answers into manifest.json's applicant attributes.
 applicantFields:
   - { id: employeeName, label: Employee name, type: text, required: true }

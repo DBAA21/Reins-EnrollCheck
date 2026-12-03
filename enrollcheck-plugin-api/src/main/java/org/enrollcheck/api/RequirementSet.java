@@ -8,9 +8,12 @@ import java.util.Optional;
 /**
  * A plugin's display name, applicant form, document types and requirements, as declared in
  * requirements.yaml. {@code displayName} is what staff see for the domain; it defaults to the plugin id.
+ * {@code applicantRole} is the word for the person who provides the documents (for example "Member"); null when the
+ * plugin gives none (api 1.4).
  */
 public record RequirementSet(String pluginId, String displayName, List<ApplicantField> applicantFields,
-    List<DocumentTypeDef> documentTypes, List<Requirement> requirements, Map<String, SensitiveKind> sensitiveFields) {
+    List<DocumentTypeDef> documentTypes, List<Requirement> requirements, Map<String, SensitiveKind> sensitiveFields,
+    String applicantRole) {
 
   public RequirementSet {
     Objects.requireNonNull(pluginId, "pluginId");
@@ -21,10 +24,16 @@ public record RequirementSet(String pluginId, String displayName, List<Applicant
     sensitiveFields = sensitiveFields == null ? Map.of() : Map.copyOf(sensitiveFields);
   }
 
+  /** Without an applicant role (api 1.3 shape). */
+  public RequirementSet(String pluginId, String displayName, List<ApplicantField> applicantFields,
+      List<DocumentTypeDef> documentTypes, List<Requirement> requirements, Map<String, SensitiveKind> sensitiveFields) {
+    this(pluginId, displayName, applicantFields, documentTypes, requirements, sensitiveFields, null);
+  }
+
   /** Without sensitive-field marks (api 1.2 shape). */
   public RequirementSet(String pluginId, String displayName, List<ApplicantField> applicantFields,
       List<DocumentTypeDef> documentTypes, List<Requirement> requirements) {
-    this(pluginId, displayName, applicantFields, documentTypes, requirements, Map.of());
+    this(pluginId, displayName, applicantFields, documentTypes, requirements, Map.of(), null);
   }
 
   /** FR-29: the kind of personal data in this applicant or document field, if the plugin marked it. */
@@ -34,7 +43,7 @@ public record RequirementSet(String pluginId, String displayName, List<Applicant
 
   /** Without a display name or applicant form (api 1.0 shape): the display name is the plugin id. */
   public RequirementSet(String pluginId, List<DocumentTypeDef> documentTypes, List<Requirement> requirements) {
-    this(pluginId, pluginId, List.of(), documentTypes, requirements, Map.of());
+    this(pluginId, pluginId, List.of(), documentTypes, requirements, Map.of(), null);
   }
 
   /**

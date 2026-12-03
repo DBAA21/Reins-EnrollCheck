@@ -46,14 +46,16 @@ public final class ApiViews {
 
   public record UploadRules(List<String> accept, long maxBytes) {}
 
-  public record Plugin(String id, String displayName, String shortName, List<Field> applicantFields,
+  /** {@code applicantRole}: the plugin's word for the person who provides the documents; left out when it has none. */
+  public record Plugin(String id, String displayName, String shortName,
+      @JsonInclude(JsonInclude.Include.NON_NULL) String applicantRole, List<Field> applicantFields,
       List<DocumentType> documentTypes, UploadRules upload) {}
 
   public static Plugin plugin(EnrollCheckPlugin p, WebSettings web) {
     var set = p.requirements();
     List<Field> fields = set.applicantFields().stream().map(f -> field(f, p)).toList();
     List<DocumentType> types = set.documentTypes().stream().map(t -> new DocumentType(t.id(), t.label())).toList();
-    return new Plugin(p.id(), set.displayName(), set.displayName(), fields, types,
+    return new Plugin(p.id(), set.displayName(), set.displayName(), set.applicantRole(), fields, types,
         new UploadRules(web.accept(), web.maxFileBytes()));
   }
 
@@ -131,11 +133,34 @@ public final class ApiViews {
       int maxApprovalReminders, Instant escalatesAt, String decidedBy, Instant decidedAt, String reason,
       String outboxFile, Boolean hidesSensitive) {
 
+    /**
+     * The subject line and the recipient's name, from the plugin's action type (api 1.4): {@code {{packetId}}} and
+     * {@code {{<applicant field id>}}} in its subject template are filled in. Empty when the plugin gives none.
+     */
+    ActionView addressed(EnrollCheckPlugin p, StoredPacket s) {
+      var type = p.actionsRequiringApproval().stream().filter(t -> t.id().equals(actionType)).findFirst();
+      String newSubject = type.map(t -> t.subjectTemplate()).map(t -> fill(t, s)).orElse("");
+      String newName = type.map(t -> t.recipientNameField()).map(f -> s.applicant().getOrDefault(f, ""))
+          .orElse("");
+      return new ActionView(actionId, packetId, pluginId, applicantName, actionType, recipientRole, newName,
+          recipientEmail, newSubject, body, findingIds, status, createdAt, approvalReminders, maxApprovalReminders,
+          escalatesAt, decidedBy, decidedAt, reason, outboxFile, hidesSensitive);
+    }
+
+    private static String fill(String template, StoredPacket s) {
+      String out = template.replace("{{packetId}}", s.packetId());
+      for (var e : s.applicant().entrySet()) {
+        out = out.replace("{{" + e.getKey() + "}}", e.getValue());
+      }
+      return out.replaceAll("\\{\\{[^}]*\\}\\}", "").strip();
+    }
+
     /** DESIGN.md pattern d: the draft holds a sensitive value, so the page hides it until revealed. */
     ActionView flagged(SensitiveValues sv) {
       return new ActionView(actionId, packetId, pluginId, applicantName, actionType, recipientRole, recipientName,
           recipientEmail, subject, body, findingIds, status, createdAt, approvalReminders, maxApprovalReminders,
-          escalatesAt, decidedBy, decidedAt, reason, outboxFile, sv.in(body).isPresent() ? Boolean.TRUE : null);
+          escalatesAt, decidedBy, decidedAt, reason, outboxFile,
+          sv.in(body).isPresent() || sv.in(subject).isPresent() ? Boolean.TRUE : null);
     }
   }
 
@@ -192,8 +217,8 @@ public final class ApiViews {
     Instant created = report.map(ReviewReport::finishedAt).orElse(s.createdAt());
     List<ActionView> actions = report.isPresent()
         ? report.get().actions().stream().map(a -> action(a, s, sum.applicantName(), email, created, 0, maxReminders,
-            null, decisions.get(a.actionId())).flagged(sv)).toList()
-        : waiting.stream().map(a -> a.flagged(sv)).toList();
+            null, decisions.get(a.actionId())).addressed(p, s).flagged(sv)).toList()
+        : waiting.stream().map(a -> a.addressed(p, s).flagged(sv)).toList();
     return new PacketView(sum.packetId(), sum.pluginId(), sum.applicantName(), sum.status(), sum.needsApplicant(),
         sum.needsStaff(), sum.createdAt(), s.sessionId(), s.asOfDate().toString(), applicant, docs, reqs,
         findingViews, actions, report.isEmpty() && !ReviewPhases.isFinal(phase(s.status()))

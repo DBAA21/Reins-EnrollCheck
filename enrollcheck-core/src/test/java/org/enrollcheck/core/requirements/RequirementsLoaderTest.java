@@ -222,4 +222,13 @@ class RequirementsLoaderTest {
             "requirements.yaml: sensitiveFields.nope: not an applicant field or a document field",
             "requirements.yaml: sensitiveFields.d: must be ssn, dob or health"));
   }
+
+  @Test
+  void theApplicantRoleIsOptional() {
+    assertThat(load("plugin: p\napplicantRole: Member\n" + TAIL).applicantRole()).isEqualTo("Member");
+    assertThat(load("plugin: p\n" + TAIL).applicantRole()).isNull();
+    assertThatThrownBy(() -> load("plugin: p\napplicantRole: ''\n" + TAIL))
+        .isInstanceOfSatisfying(RequirementsException.class, e -> assertThat(e.problems()).containsExactly(
+            "requirements.yaml: applicantRole: required, must be a non-empty string"));
+  }
 }

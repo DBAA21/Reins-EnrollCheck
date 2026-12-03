@@ -173,7 +173,7 @@ public class AuditController {
         if (a.status() == org.enrollcheck.core.model.ActionStatus.EXECUTED) {
           out.add(ApiViews.action(a, s, ApiViews.applicantName(s, plugin), ApiViews.email(s, plugin.get()),
               report.get().finishedAt(), 0, reviews.settings().approvalTiming().maxReminders(), null)
-              .flagged(store.sensitive(s.packetId(), plugin.get())));
+              .addressed(plugin.get(), s).flagged(store.sensitive(s.packetId(), plugin.get())));
         }
       }
     }
