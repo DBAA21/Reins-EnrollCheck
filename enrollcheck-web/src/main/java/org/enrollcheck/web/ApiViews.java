@@ -1,0 +1,218 @@
+package org.enrollcheck.web;
+
+import com.fasterxml.jackson.annotation.JsonInclude;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+import org.enrollcheck.api.ApplicantField;
+import org.enrollcheck.api.EnrollCheckPlugin;
+import org.enrollcheck.api.Requirement;
+import org.enrollcheck.api.model.Evidence;
+import org.enrollcheck.api.model.FindingType;
+import org.enrollcheck.core.model.Action;
+import org.enrollcheck.core.model.Finding;
+import org.enrollcheck.core.model.FindingStatus;
+import org.enrollcheck.core.model.ReviewReport;
+
+/**
+ * The REST API's JSON shapes (SPEC section 4). They follow the staff frontend's {@code src/api/types.ts} field for
+ * field, so its mock client can be swapped for HTTP. Optional fields are left out when empty; fields that the
+ * frontend declares as {@code T | null} are always sent. Every label staff see comes from the plugin (UI-11); these
+ * views add no domain words.
+ */
+public final class ApiViews {
+
+  private ApiViews() {}
+
+  /** Finding types where the applicant must provide something (DESIGN.md: danger tone). */
+  private static final Set<FindingType> APPLICANT_ACTS =
+      Set.of(FindingType.MISSING, FindingType.EXPIRED, FindingType.UNSIGNED);
+
+  // ---- GET /api/plugins
+
+  public record Option(String value, String label) {}
+
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record Field(String id, String label, String type, boolean required, List<Option> options) {}
+
+  public record DocumentType(String id, String label) {}
+
+  public record UploadRules(List<String> accept, long maxBytes) {}
+
+  public record Plugin(String id, String displayName, String shortName, List<Field> applicantFields,
+      List<DocumentType> documentTypes, UploadRules upload) {}
+
+  public static Plugin plugin(EnrollCheckPlugin p, WebSettings web) {
+    var set = p.requirements();
+    List<Field> fields = set.applicantFields().stream().map(ApiViews::field).toList();
+    List<DocumentType> types = set.documentTypes().stream().map(t -> new DocumentType(t.id(), t.label())).toList();
+    return new Plugin(p.id(), set.displayName(), set.displayName(), fields, types,
+        new UploadRules(web.accept(), web.maxFileBytes()));
+  }
+
+  private static Field field(ApplicantField f) {
+    List<Option> options = f.type() == ApplicantField.Type.CHOICE
+        ? f.options().stream().map(o -> new Option(o, o)).toList() : null;
+    return new Field(f.id(), f.label(), f.type().name().toLowerCase(Locale.ROOT), f.required(), options);
+  }
+
+  // ---- GET /api/packets
+
+  public record PacketSummary(String packetId, String pluginId, String applicantName, PacketStatus status,
+      int needsApplicant, int needsStaff, Instant createdAt) {}
+
+  public static PacketSummary summary(StoredPacket s, Optional<ReviewReport> report, Optional<EnrollCheckPlugin> p) {
+    int applicant = 0;
+    int staff = 0;
+    for (Finding f : report.map(ReviewReport::findings).orElse(List.of())) {
+      if (f.status() == FindingStatus.VERIFIED && APPLICANT_ACTS.contains(f.type())) {
+        applicant++;
+      } else if (f.status() == FindingStatus.VERIFIED || f.status() == FindingStatus.UNVERIFIED) {
+        staff++;
+      }
+    }
+    return new PacketSummary(s.packetId(), s.pluginId(), applicantName(s, p), s.status(), applicant, staff,
+        s.createdAt());
+  }
+
+  /** The first text field of the plugin's form names the applicant (a domain-free rule; empty if there is none). */
+  static String applicantName(StoredPacket s, Optional<EnrollCheckPlugin> p) {
+    return p.flatMap(plugin -> plugin.requirements().applicantFields().stream()
+            .filter(f -> f.type() == ApplicantField.Type.TEXT).findFirst())
+        .map(f -> s.applicant().getOrDefault(f.id(), ""))
+        .orElse("");
+  }
+
+  // ---- GET /api/packets/{id}
+
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record ApplicantValue(String fieldId, String label, String value) {}
+
+  public record PacketDocument(String documentId, String typeId, String label, String fileName, int pages) {}
+
+  public record CitationView(String ruleId, String ruleName, String chunkId, String sectionLabel, boolean resolves) {}
+
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record EvidenceView(
+      @JsonInclude(JsonInclude.Include.ALWAYS) String documentId,
+      @JsonInclude(JsonInclude.Include.ALWAYS) Integer page,
+      String quote, String field, List<String> packetDocuments) {}
+
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record FindingView(String findingId, String requirementId, FindingType type, FindingStatus status,
+      String summary, @JsonInclude(JsonInclude.Include.ALWAYS) String documentId, List<CitationView> citations,
+      List<EvidenceView> evidence,
+      String verdictReason) {}
+
+  public record RequirementResult(String requirementId, String name, String status, List<String> findingIds,
+      List<String> documentIds) {}
+
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record ActionView(String actionId, String packetId, String pluginId, String applicantName,
+      String actionType, String recipientRole, String recipientName, String recipientEmail, String subject,
+      String body, List<String> findingIds, String status, Instant createdAt, int approvalReminders,
+      int maxApprovalReminders, String decidedBy, String outboxFile) {}
+
+  @JsonInclude(JsonInclude.Include.NON_NULL)
+  public record PacketView(String packetId, String pluginId, String applicantName, PacketStatus status,
+      int needsApplicant, int needsStaff, Instant createdAt,
+      @JsonInclude(JsonInclude.Include.ALWAYS) String sessionId, String asOfDate,
+      List<ApplicantValue> applicant, List<PacketDocument> documents, List<RequirementResult> requirements,
+      List<FindingView> findings, List<ActionView> actions, String phase, Instant reviewStartedAt, String error) {}
+
+  public static PacketView packet(StoredPacket s, Optional<ReviewReport> report, EnrollCheckPlugin p,
+      int maxReminders) {
+    PacketSummary sum = summary(s, report, Optional.of(p));
+    var set = p.requirements();
+    List<ApplicantValue> applicant = new ArrayList<>();
+    for (ApplicantField f : set.applicantFields()) {
+      String v = s.applicant().get(f.id());
+      if (v != null) {
+        applicant.add(new ApplicantValue(f.id(), f.label(), v));
+      }
+    }
+    List<PacketDocument> docs = s.documents().stream().map(d -> new PacketDocument(d.documentId(), d.typeId(),
+        set.documentType(d.typeId()).map(t -> t.label()).orElse(d.typeId()), d.fileName(), d.pages())).toList();
+    List<Finding> findings = report.map(ReviewReport::findings).orElse(List.of());
+    List<FindingView> findingViews = findings.stream().map(f -> finding(f, p)).toList();
+    List<RequirementResult> reqs = set.requirements().stream().map(r -> requirement(r, s, findings)).toList();
+    String email = set.applicantFields().stream().filter(f -> f.type() == ApplicantField.Type.EMAIL).findFirst()
+        .map(f -> s.applicant().getOrDefault(f.id(), "")).orElse("");
+    Instant created = report.map(ReviewReport::finishedAt).orElse(s.createdAt());
+    List<ActionView> actions = report.map(ReviewReport::actions).orElse(List.of()).stream()
+        .map(a -> action(a, s, sum.applicantName(), email, created, maxReminders)).toList();
+    return new PacketView(sum.packetId(), sum.pluginId(), sum.applicantName(), sum.status(), sum.needsApplicant(),
+        sum.needsStaff(), sum.createdAt(), s.sessionId(), s.asOfDate().toString(), applicant, docs, reqs,
+        findingViews, actions, phase(s.status()), s.reviewStartedAt(), s.error());
+  }
+
+  /** UI-04's plain phases. Live phases come with the event stream (reopened M2). */
+  static String phase(PacketStatus status) {
+    return switch (status) {
+      case UPLOADED, REVIEWING -> "READING";
+      case NEEDS_APPROVAL, DONE -> "DONE";
+      case FAILED -> "FAILED";
+    };
+  }
+
+  private static FindingView finding(Finding f, EnrollCheckPlugin p) {
+    String ruleName = p.requirements().requirement(f.requirementId()).map(Requirement::description)
+        .orElse(f.requirementId());
+    List<CitationView> citations = f.citations().stream().map(c -> new CitationView(c.ruleId(), ruleName,
+        c.chunkId(), c.section(), p.corpus().passage(c.chunkId()).isPresent())).toList();
+    List<EvidenceView> evidence = f.evidence().stream().map(ApiViews::evidence).toList();
+    String documentId = f.evidence().stream().map(Evidence::documentId).filter(d -> d != null).findFirst()
+        .orElse(null);
+    return new FindingView(f.findingId(), f.requirementId(), f.type(), f.status(), f.summary(), documentId,
+        citations, evidence, f.verdictReason());
+  }
+
+  private static EvidenceView evidence(Evidence e) {
+    return new EvidenceView(e.documentId(), e.page(), e.quote(), e.field(),
+        e.packetDocuments() == null || e.packetDocuments().isEmpty() ? null : e.packetDocuments());
+  }
+
+  /**
+   * ISSUE when a shown finding names the requirement; otherwise from its rule outcomes: NOT_APPLICABLE when every
+   * check says so (FR-05), COMPLETE only when every check passed, and NOT_CHECKED in every other case (a check
+   * could not decide, was skipped, or the review didn't run the rules). A requirement is never shown complete
+   * on a guess.
+   */
+  private static RequirementResult requirement(Requirement r, StoredPacket s, List<Finding> findings) {
+    List<String> ids = findings.stream()
+        .filter(f -> f.requirementId().equals(r.id()))
+        .filter(f -> f.status() == FindingStatus.VERIFIED || f.status() == FindingStatus.UNVERIFIED)
+        .map(Finding::findingId).toList();
+    List<String> docs = s.documents().stream().filter(d -> d.typeId().equals(r.documentType()))
+        .map(StoredPacket.StoredDocument::documentId).toList();
+    List<String> outcomes = s.ruleOutcomes().getOrDefault(r.id(), List.of());
+    String status;
+    if (!ids.isEmpty()) {
+      status = "ISSUE";
+    } else if (outcomes.isEmpty()) {
+      status = r.appliesWhen().test(s.applicant()) ? "NOT_CHECKED" : "NOT_APPLICABLE";
+    } else if (outcomes.stream().allMatch("NOT_APPLICABLE"::equals)) {
+      status = "NOT_APPLICABLE";
+    } else if (outcomes.stream().allMatch("PASS"::equals) && s.status() != PacketStatus.FAILED
+        && s.status() != PacketStatus.REVIEWING) {
+      status = "COMPLETE";
+    } else {
+      status = "NOT_CHECKED";
+    }
+    return new RequirementResult(r.id(), r.description(), status, ids, docs);
+  }
+
+  /**
+   * The recipient's name stays empty: the applicant form doesn't say which field names the recipient (the first
+   * text field may name someone else). The email is the form's first email field.
+   */
+  private static ActionView action(Action a, StoredPacket s, String applicantName, String email, Instant created,
+      int maxReminders) {
+    return new ActionView(a.actionId(), s.packetId(), s.pluginId(), applicantName, a.actionType(), a.recipientRole(),
+        "", email, "", a.draft(), a.findingIds(), a.status().name(), created, 0, maxReminders,
+        a.decidedBy(), a.outboxFile());
+  }
+}

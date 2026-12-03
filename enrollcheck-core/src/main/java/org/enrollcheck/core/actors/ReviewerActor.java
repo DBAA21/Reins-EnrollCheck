@@ -42,6 +42,9 @@ import org.enrollcheck.core.model.Usage;
 import org.enrollcheck.api.EnrollCheckPlugin;
 import org.enrollcheck.api.ExtractedDocument;
 import org.enrollcheck.api.ExtractedField;
+import org.enrollcheck.api.PacketFacts;
+import org.enrollcheck.core.requirements.RuleEngine;
+import org.enrollcheck.core.requirements.RuleResult;
 import org.enrollcheck.core.util.Json;
 
 /**
@@ -62,18 +65,19 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
 
   /**
    * {@code requirementIds} are the applicable requirements; the Reviewer may report only on these
-   * (FR-05). {@code graphTools} adds the named graph queries as tools (configs 2 and 3).
+   * (FR-05), and runs their deterministic checks with the {@code check_requirement} tool on {@code extracted}
+   * (FR-11). {@code graphTools} adds the named graph queries as tools (configs 2 and 3).
    */
   public record ProposeFindings(
-      Packet packet, Set<String> requirementIds, Map<String, ExtractedDocument> extracted, List<Finding> ruleFindings,
+      Packet packet, Set<String> requirementIds, Map<String, ExtractedDocument> extracted,
       List<ScoredPassage> passages, boolean graphTools, Budget budget, Usage usedSoFar,
       ActorRef<StatusReply<Proposals>> replyTo)
       implements Command {
     /** Without graph tools. */
     public ProposeFindings(
-        Packet packet, Set<String> requirementIds, Map<String, ExtractedDocument> extracted, List<Finding> ruleFindings,
+        Packet packet, Set<String> requirementIds, Map<String, ExtractedDocument> extracted,
         List<ScoredPassage> passages, Budget budget, Usage usedSoFar, ActorRef<StatusReply<Proposals>> replyTo) {
-      this(packet, requirementIds, extracted, ruleFindings, passages, false, budget, usedSoFar, replyTo);
+      this(packet, requirementIds, extracted, passages, false, budget, usedSoFar, replyTo);
     }
 
     public ProposeFindings {
@@ -82,7 +86,6 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
       }
       requirementIds = Set.copyOf(requirementIds);
       extracted = Map.copyOf(extracted);
-      ruleFindings = List.copyOf(ruleFindings);
       passages = List.copyOf(passages);
     }
   }
@@ -129,9 +132,18 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
     }
   }
 
-  public record Proposals(List<Finding> findings, Usage usage) {
+  /**
+   * The Reviewer's findings: rule findings from its {@code check_requirement} calls, then its own. {@code
+   * checkedRequirements} are the requirements it checked; the session runs the others itself (FR-11).
+   */
+  public record Proposals(List<Finding> findings, Usage usage, Set<String> checkedRequirements) {
     public Proposals {
       findings = List.copyOf(findings);
+      checkedRequirements = Set.copyOf(checkedRequirements);
+    }
+
+    public Proposals(List<Finding> findings, Usage usage) {
+      this(findings, usage, Set.of());
     }
   }
 
@@ -202,6 +214,7 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
     }
     var docIds = m.packet().documentIds();
     List<ToolDef> tools = new ArrayList<>();
+    tools.add(ReviewerTools.checkRequirement(m.requirementIds()));
     tools.add(ReviewerTools.search());
     if (m.graphTools()) {
       tools.addAll(ReviewerTools.graphTools(plugin, m.requirementIds()));
@@ -210,11 +223,15 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
     String system = m.graphTools() ? ReviewerPrompts.PROPOSE_SYSTEM + "\n" + ReviewerPrompts.GRAPH_TOOLS_NOTE
         : ReviewerPrompts.PROPOSE_SYSTEM;
     loop = new Loop(Purpose.REVIEWER_PROPOSE, system, tools, m.budget(), m.usedSoFar(), m.packet(),
-        result -> m.replyTo().tell(StatusReply.success(new Proposals(result.findings, result.usage))),
+        result -> {
+          List<Finding> all = new ArrayList<>(result.ruleFindings);
+          all.addAll(result.findings);
+          m.replyTo().tell(StatusReply.success(new Proposals(all, result.usage, result.checked)));
+        },
         err -> m.replyTo().tell(StatusReply.error(err)));
+    loop.facts = new PacketFacts(m.packet(), m.extracted());
     loop.messages.add(LlmMessage.User.text(
-        ReviewerPrompts.proposeUser(plugin, m.packet(), m.requirementIds(), m.extracted(), m.ruleFindings(),
-            m.passages())));
+        ReviewerPrompts.proposeUser(plugin, m.packet(), m.requirementIds(), m.extracted(), m.passages())));
     callModel();
     return this;
   }
@@ -317,7 +334,7 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
     for (ContentBlock.ToolUse use : uses) {
       handleTool(use);
     }
-    if (loop.pendingAsks == 0) {
+    if (loop != null && loop.pendingAsks == 0) {
       continueLoop(uses.isEmpty());
     }
     return this;
@@ -365,6 +382,7 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
         loop.submitted = true;
         toolOk(use, "submitted " + use.input().get("revisions").size() + " revision(s)");
       }
+      case ReviewerTools.CHECK -> checkRequirement(use);
       case ReviewerTools.SEARCH -> {
         String query = use.input().get("query").asText();
         int k = use.input().get("k").asInt();
@@ -392,6 +410,56 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
       }
       default -> toolError(use, "unknown tool " + use.name());
     }
+  }
+
+  /**
+   * FR-11: runs one requirement's standard checks and plugin rules in code, logs each RULE_RESULT, and keeps the
+   * findings as code results (the model can't change or drop them). A second call for the same requirement
+   * returns the first result. A rule that throws gives an error result; the requirement stays unchecked, so the
+   * session runs it again and fails with the rule's error (FR-23).
+   */
+  private void checkRequirement(ContentBlock.ToolUse use) {
+    String reqId = use.input().get("requirementId").asText();
+    if (loop.checkResults.containsKey(reqId)) {
+      toolOk(use, loop.checkResults.get(reqId));
+      return;
+    }
+    List<RuleResult> results;
+    try {
+      results = new RuleEngine(plugin).runRequirement(loop.facts, reqId);
+    } catch (RuntimeException e) {
+      trajectory.log(EventType.ERROR, Map.of("step", "rules", "requirementId", reqId, "cause", String.valueOf(e)));
+      loop.pendingResults.add(new ToolResult(use.id(), "the checks of " + reqId + " could not run", true));
+      trajectory.log(EventType.TOOL_CALL, Map.of("tool", use.name(), "isError", true,
+          "result", "the checks could not run", "input", use.input()));
+      return;
+    }
+    var out = Json.mapper().createObjectNode().put("requirementId", reqId);
+    var arr = out.putArray("checks");
+    for (RuleResult r : results) {
+      Map<String, Object> payload = new LinkedHashMap<>();
+      payload.put("ruleId", r.ruleId());
+      payload.put("requirementId", r.requirementId());
+      payload.put("outcome", r.outcome().name());
+      payload.put("findingIds", r.findings().stream().map(Finding::findingId).toList());
+      if (!r.notes().isEmpty()) {
+        payload.put("notes", r.notes());
+      }
+      payload.put("invokedBy", "reviewer");
+      trajectory.as("rules").log(EventType.RULE_RESULT, payload);
+      var c = arr.addObject().put("ruleId", r.ruleId()).put("outcome", r.outcome().name());
+      r.notes().forEach(c.putArray("notes")::add);
+      var fs = c.putArray("findings");
+      for (Finding f : r.findings()) {
+        fs.addObject().put("findingId", f.findingId()).put("type", f.type().name()).put("summary", f.summary())
+            .put("description", f.description());
+      }
+      loop.ruleFindings.addAll(r.findings());
+    }
+    loop.checked.add(reqId);
+    String text = out.toString();
+    loop.checkResults.put(reqId, text);
+    toolOk(use, text);
   }
 
   private List<String> semanticProblems(ContentBlock.ToolUse use) {
@@ -530,6 +598,10 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
   private void fail(ReviewFailure failure) {
     Loop done = loop;
     loop = null;
+    if (done.purpose == Purpose.REVIEWER_PROPOSE && !done.checked.isEmpty()) {
+      // The session keeps these code results and checks only the rest (FR-23, no second RULE_RESULT).
+      failure = failure.withPartial(new Proposals(done.ruleFindings, Usage.NONE, done.checked));
+    }
     done.onFailure.accept(failure);
   }
 
@@ -564,7 +636,8 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
         citations.add(new Citation("llm:" + reqId, p.chunkId(), p.section()));
       }
       out.add(new Finding("llm#" + (out.size() + 1), reqId, null, type,
-          Origin.LLM, f.get("description").asText(), evidence, citations, FindingStatus.PROPOSED, null));
+          Origin.LLM, f.get("summary").asText(), f.get("description").asText(), evidence, citations,
+          FindingStatus.PROPOSED, null));
     }
     return out;
   }
@@ -590,7 +663,8 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
         citations.add(new Citation("llm:" + original.requirementId(), p.chunkId(), p.section()));
       }
       out.add(new Finding(original.findingId(), original.requirementId(), null, FindingType.valueOf(f.get("type").asText()),
-          Origin.LLM, f.get("description").asText(), evidence, citations, FindingStatus.PROPOSED, null));
+          Origin.LLM, f.get("summary").asText(), f.get("description").asText(), evidence, citations,
+          FindingStatus.PROPOSED, null));
     }
     return out;
   }
@@ -623,6 +697,11 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
     final List<Finding> findings = new ArrayList<>();
     /** Revise only: the rejected findings, by id. */
     final Map<String, Finding> rejected = new LinkedHashMap<>();
+    /** Propose only (FR-11): the facts the checks run on, the findings they produced, what was checked. */
+    PacketFacts facts;
+    final List<Finding> ruleFindings = new ArrayList<>();
+    final Set<String> checked = new java.util.LinkedHashSet<>();
+    final Map<String, String> checkResults = new LinkedHashMap<>();
     Usage usage = Usage.NONE;
     /** Search and graph asks still out for the current turn. */
     int pendingAsks;

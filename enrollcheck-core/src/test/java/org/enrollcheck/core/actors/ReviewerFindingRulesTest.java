@@ -39,7 +39,7 @@ class ReviewerFindingRulesTest {
 
   private static String finding(String type, String evidence, String citation) {
     return """
-        {"summary":"s","findings":[{"type":"%s","requirementId":"FP-03","description":"d",
+        {"summary":"s","findings":[{"type":"%s","requirementId":"FP-03","summary":"The documents disagree.","description":"d",
           "evidence":%s,"citations":["%s"]}]}""".formatted(type, evidence, citation);
   }
 
@@ -101,5 +101,37 @@ class ReviewerFindingRulesTest {
     assertThat(report.findings()).isEmpty();
     assertThat(ReviewerScripts.toolResultsText(llm.requests().get(1)))
         .contains("citation made-up#section-9 is not a chunkId of this corpus");
+  }
+
+  /** FR-10: the schema rejects a finding without its plain-language summary; the model gets one correction. */
+  @Test
+  void aFindingWithoutSummaryIsRejected() throws Exception {
+    var packet = TestPackets.missingIdProof();
+    var llm = new FakeLlmClient()
+        .thenRespond(FakeLlmClient.tools(toolUse("submit_findings", finding("MISSING", "[]",
+            "permit-rules#section-1-identity").replace("\"summary\":\"The documents disagree.\",", ""))))
+        .thenRespond(ReviewerScripts.submitNothing());
+
+    var report = harness(llm).review(packet, ReviewConfig.LLM_ONLY);
+
+    assertThat(report.status()).isEqualTo(SessionStatus.COMPLETED);
+    assertThat(report.findings()).isEmpty();
+    assertThat(ReviewerScripts.toolResultsText(llm.requests().get(1))).startsWith("ERROR invalid input")
+        .contains("summary");
+  }
+
+  @Test
+  void aBlankSummaryIsRejected() throws Exception {
+    var packet = TestPackets.missingIdProof();
+    var llm = new FakeLlmClient()
+        .thenRespond(FakeLlmClient.tools(toolUse("submit_findings", finding("MISSING", "[]",
+            "permit-rules#section-1-identity").replace("\"summary\":\"The documents disagree.\"", "\"summary\":\"   \""))))
+        .thenRespond(ReviewerScripts.submitNothing());
+
+    var report = harness(llm).review(packet, ReviewConfig.LLM_ONLY);
+
+    assertThat(report.findings()).isEmpty();
+    assertThat(ReviewerScripts.toolResultsText(llm.requests().get(1))).startsWith("ERROR invalid input")
+        .contains("summary");
   }
 }

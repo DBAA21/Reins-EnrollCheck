@@ -37,6 +37,7 @@ class PresenceCheckTest {
       assertThat(f.origin()).isEqualTo(Origin.RULE);
       assertThat(f.requirementId()).isEqualTo("FP-01");
       assertThat(f.findingId()).isEqualTo("FP-01:presence#1");
+      assertThat(f.summary()).isEqualTo("Proof of identity is missing.");
       assertThat(f.citations()).containsExactly(
           new Citation("FP-01:presence", "permit-rules#section-1-identity", "Section 1 Identity"));
       assertThat(f.evidence()).containsExactly(Evidence.absence(java.util.List.of("d1")));
@@ -70,6 +71,9 @@ class PresenceCheckTest {
     var r = result(facts, "FP-03:signature");
     assertThat(r.outcome()).isEqualTo(RuleOutcome.FAIL);
     assertThat(r.findings()).singleElement()
-        .satisfies(f -> assertThat(f.type()).isEqualTo(FindingType.UNSIGNED));
+        .satisfies(f -> {
+          assertThat(f.type()).isEqualTo(FindingType.UNSIGNED);
+          assertThat(f.summary()).isEqualTo("Permit request form is not signed.");
+        });
   }
 }

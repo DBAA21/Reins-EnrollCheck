@@ -43,6 +43,11 @@ public final class OfflineLlmClient implements LlmClient {
           calls.add(use(tool.name(), Json.mapper().createObjectNode()
               .put("documentId", id.asText()).put("documentType", "unknown").set("fields", Json.mapper().createArrayNode())));
         }
+      } else if (tool.name().equals("check_requirement")) {
+        // FR-11: run every offered requirement's checks before submitting (tool calls are handled in order).
+        for (JsonNode id : tool.inputSchema().at("/properties/requirementId/enum")) {
+          calls.add(use(tool.name(), Json.mapper().createObjectNode().put("requirementId", id.asText())));
+        }
       } else if (tool.name().equals("submit_findings")) {
         calls.add(use(tool.name(), Json.mapper().createObjectNode()
             .put("summary", "offline fake: no LLM findings").set("findings", Json.mapper().createArrayNode())));

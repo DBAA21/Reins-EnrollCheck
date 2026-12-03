@@ -30,6 +30,9 @@ class LibraryCardPluginTest {
     var found = PluginTestKit.discover(LibraryCardPlugin.ID);
     assertThat(found).isPresent();
     assertThat(found.get().corpus().passages()).hasSize(3);
+    assertThat(found.get().requirements().displayName()).isEqualTo("Library card application (example)");
+    assertThat(found.get().requirements().applicantFields()).extracting(f -> f.id())
+        .containsExactly("applicantName", "residency", "email");
   }
 
   @Test

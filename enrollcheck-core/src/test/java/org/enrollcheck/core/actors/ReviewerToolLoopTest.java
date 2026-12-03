@@ -47,7 +47,7 @@ class ReviewerToolLoopTest {
 
   private StatusReply<ReviewerActor.Proposals> propose(ActorRef<ReviewerActor.Command> reviewer) {
     TestProbe<StatusReply<ReviewerActor.Proposals>> probe = testKit.createTestProbe();
-    reviewer.tell(new ReviewerActor.ProposeFindings(packet, java.util.Set.of("FP-01", "FP-03"), Map.of(), List.of(), List.of(),
+    reviewer.tell(new ReviewerActor.ProposeFindings(packet, java.util.Set.of("FP-01", "FP-03"), Map.of(), List.of(),
         TestSettings.create(out).caps(), Usage.NONE, probe.getRef()));
     @SuppressWarnings("unchecked")
     StatusReply<ReviewerActor.Proposals> reply = probe.expectMessageClass(StatusReply.class);
