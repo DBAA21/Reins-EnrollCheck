@@ -68,6 +68,18 @@ public final class SensitiveValues {
   private static void add(Map<String, SensitiveKind> found, String value, SensitiveKind kind) {
     if (value != null && value.strip().length() >= MIN_LENGTH && !value.equals("null")) {
       found.putIfAbsent(value.strip(), kind);
+      if (kind == SensitiveKind.DOB) {
+        // The form gives an ISO date; documents often write the same date the US way.
+        try {
+          var d = java.time.LocalDate.parse(value.strip());
+          found.putIfAbsent(String.format(Locale.ROOT, "%02d/%02d/%04d", d.getMonthValue(), d.getDayOfMonth(),
+              d.getYear()), kind);
+          found.putIfAbsent(String.format(Locale.ROOT, "%d/%d/%04d", d.getMonthValue(), d.getDayOfMonth(),
+              d.getYear()), kind);
+        } catch (java.time.format.DateTimeParseException notIso) {
+          // kept as written
+        }
+      }
     }
   }
 
@@ -90,6 +102,44 @@ public final class SensitiveValues {
     }
     return values.entrySet().stream().filter(e -> text.contains(e.getKey())).findFirst()
         .map(e -> e.getValue().name().toLowerCase(Locale.ROOT));
+  }
+
+  /** A sensitive value's place in a text, half-open {@code [start, end)}, with its kind as the frontend names it. */
+  public record Span(int start, int end, String kind) {}
+
+  /**
+   * Every place a sensitive value occurs in {@code text}, in order and never overlapping, so the document viewer can
+   * hide exactly those characters until a person reveals them. Overlapping matches merge into one range (with the kind
+   * of the value it starts with), so no part of either value is left out.
+   */
+  public List<Span> spans(String text) {
+    if (text == null || values.isEmpty()) {
+      return List.of();
+    }
+    SensitiveKind[] at = new SensitiveKind[text.length()];
+    values.forEach((v, kind) -> {
+      for (int i = text.indexOf(v); i >= 0; i = text.indexOf(v, i + 1)) {
+        for (int j = i; j < i + v.length(); j++) {
+          if (at[j] == null) {
+            at[j] = kind;
+          }
+        }
+      }
+    });
+    List<Span> out = new java.util.ArrayList<>();
+    for (int i = 0; i < at.length; ) {
+      if (at[i] == null) {
+        i++;
+        continue;
+      }
+      int start = i;
+      SensitiveKind kind = at[i];
+      while (i < at.length && at[i] != null) {
+        i++;
+      }
+      out.add(new Span(start, i, kind.name().toLowerCase(Locale.ROOT)));
+    }
+    return List.copyOf(out);
   }
 
   public String mask(String text) {

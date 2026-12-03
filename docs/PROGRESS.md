@@ -19,6 +19,36 @@ Milestones are defined in docs/SPEC.md section 13 (v0.2, 2026-12-02). M1–M3 we
 - Next:
 -->
 
+### 2026-12-03 — M5 part 1: document viewer API, demo script, staff guide text (branch `m5-v02`)
+- Done:
+  - Document viewer API (enrollcheck-web only; no core, plugin-api or frontend change):
+    - `GET /api/packets/{id}/documents/{docId}/pages`: page text, evidence `highlights` and `sensitive` ranges.
+    - `GET /api/packets/{id}/documents/{docId}`: the original file, logged as a reveal, and 409 before the report exists.
+    - New: `DocumentController`, `QuoteLocator` (matches like `CitationCheck.normalize`, with offsets in the original text), `SensitiveValues.spans`, and `PacketStore.documentFile`/`documents`. `PacketService.rerun` now looks files up by documentId through `documentFile`.
+    - See DECISIONS "Document viewer API".
+  - `docs/demo.md`: operator prep, the 14-step browser script, and a curl appendix that was run.
+  - `docs/staff-guide.md`: one page for staff, with screenshot placeholders.
+  - README: API list and links.
+- Spec review (spec-reviewer subagent), fixed:
+  - Health details in page text were never flagged. A document type with a plugin-marked health field is now one `health` range per page; untagged documents too when the plugin has a health field.
+  - A date of birth also matches US formats.
+  - Overlapping sensitive values now merge, so no part of either is left showing.
+  - REJECTED and dismissed findings are no longer highlighted.
+  - QuoteLocator follows `\s` and `Locale.ROOT` exactly.
+  - Demo: viewing and showing values moved after the approval (`/reveals` answers 409 before the report). Appendix nits fixed.
+  - The `/pages` endpoint is recorded in DECISIONS.
+  - Recorded, not changed: the pages API flags values instead of stripping them, as `EvidenceView` does. Known gaps are in the DECISIONS row: SSN, blank-field evidence, and no reveals while a request waits.
+- Evidence:
+  - `mvn -q test` (before the review fixes), exit 0: 421 tests (cli 81, core 201, plugin-api 19, testkit 11, web 51, daycare 30, onboarding 23, stub 5), 0 failures. After the fixes, `mvn -q test`, exit 0: 425 tests (web 55, others unchanged), 0 failures.
+  - Live run of the web jar with the offline LLM (port 8091), via curl:
+    - Childcare `missing-exam`: NEEDS_APPROVAL, DC-02 MISSING. `d1/pages` has a `dob` range over "2023-05-17". The file answers 409 before approval and 200 after, with `text/markdown`, `inline; filename="face_sheet.md"`, `nosniff` and the same bytes as uploaded.
+    - Audit: `dana approved the document request`, then `dana showed a hidden value: Original file`. The outbox has the executed request.
+    - Onboarding `missing-i9`: OB-01/OB-02 MISSING; `d1/pages` labeled "Form W-4".
+- Left / known issues:
+  - With the offline LLM no finding carries a quote, so no live highlight was seen. `QuoteLocatorTest` covers the logic; the paid Claude run will show it.
+  - For the frontend session: new endpoints and fields (`pages[].highlights`, `pages[].sensitive` with `kind` dob/ssn/health). The viewer screen, screenshots, the usability check and the browser run of `docs/demo.md` wait for `frontend/`.
+- Next: M5 stays open until the usability check and the browser demo.
+
 ### 2026-12-03 — Owner decisions: D11a, business days, sensitive fields (branch `owner-decisions`)
 - Owner answers:
   - D11a: keep the 12-month immunization expiry.
