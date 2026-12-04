@@ -25,7 +25,8 @@ public final class LibraryCardPlugin implements EnrollCheckPlugin {
   private final RequirementSet requirements =
       RequirementSet.fromYaml(open("requirements.yaml"), BASE + "requirements.yaml");
   private final Corpus corpus = Corpus.fromMarkdown("library-card-policy", read("policy.md"));
-  private final Set<ActionType> actions = Set.of(new ActionType("reminder_email", "applicant", read("reminder.txt")));
+  private final Set<ActionType> actions = Set.of(new ActionType("reminder_email", "applicant", read("reminder.txt"),
+      "Your library card application: items still needed", "applicantName"));
 
   @Override
   public String id() {

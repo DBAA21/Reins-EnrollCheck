@@ -17,3 +17,8 @@ Changes outside the measured paths, for the record:
 - `enrollcheck-plugin-testkit`: `FoundIssue` gained `summary` (FR-10's finding summary, missing from the testkit's view).
 - `enrollcheck-cli`: the test-set generator renders `{{value}}` templates in applicant attributes (onboarding's deadlines count from the applicant's start date). Daycare's committed packets are byte-identical (`GeneratorDeterminismTest`).
 - `enrollcheck-cli` and `enrollcheck-bom` poms: the new plugin as a runtime dependency / managed version.
+
+After M4 (M5, not part of the M4 check, which is measured at the M4 commit): enrollcheck-web gained the document
+viewer and citation passage endpoints, the frontend routes and the Maven frontend build, and shows the plugin API
+1.4.0 fields (DECISIONS "Document viewer API", "Citation passages API", "Serving the frontend", "Plugin API 1.4.0").
+`enrollcheck-core` production code: still no change.

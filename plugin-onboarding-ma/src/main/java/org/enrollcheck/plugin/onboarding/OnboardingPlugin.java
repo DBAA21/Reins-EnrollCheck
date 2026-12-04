@@ -33,7 +33,8 @@ public final class OnboardingPlugin implements EnrollCheckPlugin {
   private final Corpus corpus = loadCorpus();
   private final List<ReviewRule> rules = List.of(new PfmlAcknowledgmentRule());
   private final Set<ActionType> actions =
-      Set.of(new ActionType("document_request", "employee", read("document-request.txt")));
+      Set.of(new ActionType("document_request", "employee", read("document-request.txt"),
+          "Your onboarding paperwork: items still needed", "employeeName"));
 
   @Override
   public String id() {

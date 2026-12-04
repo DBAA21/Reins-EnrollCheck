@@ -48,6 +48,9 @@ public final class RequirementsLoader {
     if (root.has("displayName")) {
       displayName = text(root, "displayName", "displayName", fileName, problems);
     }
+    // Optional (api 1.4): the word for the person who provides the documents.
+    String applicantRole = root.has("applicantRole")
+        ? text(root, "applicantRole", "applicantRole", fileName, problems) : null;
     List<ApplicantField> applicantFields = applicantFields(root.get("applicantFields"), fileName, problems);
 
     List<DocumentTypeDef> types = new ArrayList<>();
@@ -98,7 +101,7 @@ public final class RequirementsLoader {
     if (!problems.isEmpty()) {
       throw new RequirementsException(problems);
     }
-    return new RequirementSet(pluginId, displayName, applicantFields, types, requirements, sensitive);
+    return new RequirementSet(pluginId, displayName, applicantFields, types, requirements, sensitive, applicantRole);
   }
 
   /**
