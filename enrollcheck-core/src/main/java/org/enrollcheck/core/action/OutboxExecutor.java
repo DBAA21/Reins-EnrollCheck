@@ -25,7 +25,8 @@ public final class OutboxExecutor implements ActionExecutor {
   }
 
   @Override
-  public Path execute(String sessionId, String packetId, Action action) throws IOException {
+  public String execute(org.enrollcheck.core.store.OrgId orgId, String sessionId, String packetId, Action action)
+      throws IOException {
     Files.createDirectories(outboxDir);
     Path file = fileFor(outboxDir, sessionId, action.actionId());
     String text = "Action: " + action.actionId() + " (" + action.actionType() + ")\n"
@@ -38,6 +39,6 @@ public final class OutboxExecutor implements ActionExecutor {
         + "\n"
         + action.draft() + (action.draft().endsWith("\n") ? "" : "\n");
     Files.writeString(file, text, StandardCharsets.UTF_8, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
-    return file;
+    return file.toString();
   }
 }

@@ -66,7 +66,7 @@ public final class Neo4jKnowledgeStore implements KnowledgeStore {
   }
 
   @Override
-  public void loadPacket(Packet packet, Set<String> applicableRequirementIds) {
+  public void loadPacket(org.enrollcheck.core.store.OrgId orgId, Packet packet, Set<String> applicableRequirementIds) {
     if (!plugin.id().equals(packet.pluginId())) {
       throw new IllegalArgumentException("packet " + packet.packetId() + " is for " + packet.pluginId());
     }
@@ -75,6 +75,7 @@ public final class Neo4jKnowledgeStore implements KnowledgeStore {
       documents.add(Map.of("documentId", d.documentId(), "type", d.declaredType(), "pageCount", (long) d.pages().size()));
     }
     Map<String, Object> params = new LinkedHashMap<>();
+    params.put("orgId", orgId.toString());
     params.put("pluginId", plugin.id());
     params.put("packetId", packet.packetId());
     params.put("asOfDate", packet.asOfDate().toString());

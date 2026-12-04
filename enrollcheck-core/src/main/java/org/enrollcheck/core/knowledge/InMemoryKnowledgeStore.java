@@ -89,11 +89,16 @@ public final class InMemoryKnowledgeStore implements KnowledgeStore {
   }
 
   @Override
-  public void loadPacket(Packet packet, Set<String> applicableRequirementIds) {
+  public void loadPacket(org.enrollcheck.core.store.OrgId orgId, Packet packet, Set<String> applicableRequirementIds) {
     if (packet.pluginId().equals(plugin.id())) {
-      packets.put(packet.packetId(), packet);
-      applicable.put(packet.packetId(), Set.copyOf(applicableRequirementIds));
+      packets.put(key(orgId.toString(), packet.packetId()), packet);
+      applicable.put(key(orgId.toString(), packet.packetId()), Set.copyOf(applicableRequirementIds));
     }
+  }
+
+  /** TI-04: packets are kept per organization, like the graph's packet keys. */
+  private static String key(String orgId, String packetId) {
+    return orgId + "|" + packetId;
   }
 
   @Override
@@ -103,8 +108,8 @@ public final class InMemoryKnowledgeStore implements KnowledgeStore {
       return List.of();
     }
     return switch (query) {
-      case MISSING_DOCUMENTS -> missingDocuments((String) params.get("packetId"));
-      case REQUIREMENTS_FOR -> requirementsFor((String) params.get("packetId"));
+      case MISSING_DOCUMENTS -> missingDocuments(key((String) params.get("orgId"), (String) params.get("packetId")));
+      case REQUIREMENTS_FOR -> requirementsFor(key((String) params.get("orgId"), (String) params.get("packetId")));
       case CITATIONS_FOR -> citationsFor((String) params.get("requirementId"));
       default -> throw new IllegalArgumentException(query + " is not a tool query");
     };

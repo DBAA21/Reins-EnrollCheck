@@ -100,4 +100,13 @@ class CoreBoundaryTest {
     }
     throw new IllegalStateException("cannot find enrollcheck-core/src/main from " + Path.of("").toAbsolutePath());
   }
+
+  /** LM-01: no provider SDK outside its adapter class; everything else goes through LlmClient. */
+  @Test
+  void theProviderSdkIsUsedOnlyInItsAdapter() {
+    // The adapter and its own nested classes (lambdas, records) may use the SDK; nothing else.
+    noClasses().that().haveNameNotMatching("org\\.enrollcheck\\.core\\.llm\\.AnthropicLlmClient(\\$.*)?")
+        .should().dependOnClassesThat().resideInAPackage("com.anthropic..")
+        .check(CORE);
+  }
 }

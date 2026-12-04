@@ -70,7 +70,10 @@ class SessionExecutionTest {
     List<TrajectoryEvent> events = ReviewHarness.trajectory(report);
     var executed = events.stream().filter(e -> e.eventType() == EventType.ACTION_EXECUTED).toList();
     assertThat(executed).singleElement().satisfies(e -> assertThat(e.payload())
-        .containsEntry("actionId", "a1").containsEntry("outboxFile", outbox().get(0).toString()));
+        .containsEntry("actionId", report.actions().get(0).actionId())
+        .containsEntry("outboxFile", outbox().get(0).toString()));
+    // DR-02: action ids are UUIDs.
+    assertThat(java.util.UUID.fromString(report.actions().get(0).actionId())).isNotNull();
     var approved = events.stream().filter(e -> e.eventType() == EventType.APPROVAL_DECIDED).findFirst().orElseThrow();
     assertThat(approved.seq()).isLessThan(executed.get(0).seq());
     assertThat(ApprovalAudit.violations(Path.of(report.trajectoryPath()))).isEmpty();
@@ -99,7 +102,7 @@ class SessionExecutionTest {
   @Test
   void anExecutorThatNeverFinishesDoesNotHangTheSession() throws Exception {
     var packet = TestPackets.missingIdProof();
-    ActionExecutor stuck = (sessionId, packetId, action) -> {
+    ActionExecutor stuck = (orgId, sessionId, packetId, action) -> {
       try {
         Thread.sleep(3_000);
       } catch (InterruptedException e) {
@@ -134,7 +137,7 @@ class SessionExecutionTest {
   @Test
   void executorFailureLeavesTheActionApproved() throws Exception {
     var packet = TestPackets.missingIdProof();
-    ActionExecutor broken = (sessionId, packetId, action) -> {
+    ActionExecutor broken = (orgId, sessionId, packetId, action) -> {
       throw new java.io.IOException("disk full");
     };
     var settings = TestSettings.create(out);

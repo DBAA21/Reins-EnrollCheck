@@ -76,7 +76,9 @@ class AuditApiTest {
             .param("documentTypes", "{\"application_form.md\":\"application_form\"}"))
         .andExpect(status().isAccepted())).get("packetId").asText();
     await(s, id, Set.of("NEEDS_APPROVAL"));
-    mvc.perform(post("/api/approvals/" + id + "~a1").session(s).contentType("application/json")
+    String actionId = json(mvc.perform(get("/api/packets/" + id).session(s))).get("actions").get(0).get("actionId")
+        .asText();
+    mvc.perform(post("/api/approvals/" + actionId).session(s).contentType("application/json")
         .content("{\"decision\":\"APPROVE\"}")).andExpect(status().isOk());
     await(s, id, Set.of("DONE"));
     return id;
@@ -114,7 +116,9 @@ class AuditApiTest {
 
     // The outbox lists the saved document request.
     JsonNode outbox = json(mvc.perform(get("/api/outbox").session(s)).andExpect(status().isOk()));
-    assertThat(outbox.findValuesAsText("actionId")).contains(id + "~a1");
+    String actionId = json(mvc.perform(get("/api/packets/" + id).session(s))).get("actions").get(0).get("actionId")
+        .asText();
+    assertThat(outbox.findValuesAsText("actionId")).contains(actionId);
   }
 
   @Test

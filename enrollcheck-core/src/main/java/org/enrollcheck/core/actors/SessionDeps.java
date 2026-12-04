@@ -16,7 +16,8 @@ import org.enrollcheck.api.EnrollCheckPlugin;
  * What every session needs from outside: the Reviewer's and the Judge's LLM clients, the knowledge
  * store, settings, a clock, how to build the Judge, and the executor for approved actions. {@code
  * judgeLlm} is a separate client so the Judge's model can be configured on its own (FR-13, {@code
- * enrollcheck.judge.model}). The executor defaults to the outbox under {@code output-dir} (FR-18).
+ * enrollcheck.judge.model}). The executor, the audit sink and the report sink default to files under {@code
+ * output-dir} (the CLI and tests); the web app passes store-backed ones (FR-18, FR-21, FR-22).
  */
 public record SessionDeps(
     LlmClient llm,
@@ -26,7 +27,9 @@ public record SessionDeps(
     Clock clock,
     Duration workerMinBackoff,
     JudgeActor.Factory judge,
-    ActionExecutor executor) {
+    ActionExecutor executor,
+    org.enrollcheck.core.store.AuditSink audit,
+    org.enrollcheck.core.store.ReportSink reports) {
 
   public SessionDeps {
     Objects.requireNonNull(llm, "llm");
@@ -37,6 +40,18 @@ public record SessionDeps(
     Objects.requireNonNull(workerMinBackoff, "workerMinBackoff");
     Objects.requireNonNull(judge, "judge");
     Objects.requireNonNull(executor, "executor");
+    Objects.requireNonNull(audit, "audit");
+    Objects.requireNonNull(reports, "reports");
+  }
+
+  /** With the JSONL audit log and report.json under {@code settings.outputDir()}. */
+  public SessionDeps(
+      LlmClient llm, LlmClient judgeLlm, Function<EnrollCheckPlugin, KnowledgeStore> knowledge,
+      EnrollCheckSettings settings, Clock clock, Duration workerMinBackoff, JudgeActor.Factory judge,
+      ActionExecutor executor) {
+    this(llm, judgeLlm, knowledge, settings, clock, workerMinBackoff, judge, executor,
+        new org.enrollcheck.core.report.JsonlAuditSink(settings.outputDir()),
+        (orgId, report) -> org.enrollcheck.core.report.ReportWriter.write(settings.outputDir(), report).toString());
   }
 
   /** With the outbox executor under {@code settings.outputDir()}. */

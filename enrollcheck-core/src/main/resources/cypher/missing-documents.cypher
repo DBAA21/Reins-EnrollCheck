@@ -1,6 +1,7 @@
 // SPEC section 6: which documents are still missing, and under which rule.
-MATCH (p:Packet {key: $pluginId + '|' + $packetId})-[:SUBJECT_TO]->(r:Requirement)
-WHERE EXISTS { (r)-[:REQUIRES]->(:DocumentType) }
+// TI-04: only this organization's packet.
+MATCH (p:Packet {key: $orgId + '|' + $pluginId + '|' + $packetId})-[:SUBJECT_TO]->(r:Requirement)
+WHERE p.orgId = $orgId AND EXISTS { (r)-[:REQUIRES]->(:DocumentType) }
   AND NOT EXISTS { (r)-[:REQUIRES]->(:DocumentType)<-[:OF_TYPE]-(:Document)<-[:CONTAINS]-(p) }
 OPTIONAL MATCH (r)-[e:REQUIRES]->(t:DocumentType)
 WITH r, e, t ORDER BY e.order

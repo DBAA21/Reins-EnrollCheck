@@ -143,12 +143,13 @@ class PacketApiTest {
     assertThat(finding.get("evidence").get(0).get("packetDocuments").get(0).asText()).isEqualTo("d1");
     JsonNode waiting = p.get("actions").get(0);
     assertThat(waiting.get("status").asText()).isEqualTo("PENDING_APPROVAL");
-    assertThat(waiting.get("actionId").asText()).isEqualTo(id + "~a1");
+    String actionId = waiting.get("actionId").asText();
+    assertThat(java.util.UUID.fromString(actionId)).as("DR-02: a UUID, no per-packet counter").isNotNull();
     assertThat(waiting.get("recipientEmail").asText()).isEqualTo("riley@example.org");
     assertThat(Instant.parse(waiting.get("escalatesAt").asText())).isAfter(Instant.parse(waiting.get("createdAt").asText()));
 
     JsonNode decided = json(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-            .post("/api/approvals/" + id + "~a1").contentType("application/json").content("{\"decision\":\"APPROVE\"}"))
+            .post("/api/approvals/" + actionId).contentType("application/json").content("{\"decision\":\"APPROVE\"}"))
         .andExpect(status().isOk()));
     assertThat(decided.get("decidedBy").asText()).isEqualTo("dana");
 

@@ -7,7 +7,6 @@ import akka.actor.typed.DispatcherSelector;
 import akka.actor.typed.javadsl.ActorContext;
 import akka.actor.typed.javadsl.Behaviors;
 import akka.actor.typed.javadsl.TimerScheduler;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumMap;
@@ -32,7 +31,7 @@ import org.enrollcheck.core.model.ReviewConfig;
 import org.enrollcheck.core.model.ReviewReport;
 import org.enrollcheck.core.model.SessionStatus;
 import org.enrollcheck.core.model.Usage;
-import org.enrollcheck.core.report.ReportWriter;
+import org.enrollcheck.core.store.OrgId;
 import org.enrollcheck.core.requirements.RuleEngine;
 import org.enrollcheck.core.requirements.RuleResult;
 import org.enrollcheck.api.ActionType;
@@ -80,13 +79,13 @@ public final class SessionActor {
 
   private record ApprovalTimedOut(String actionId) implements Command {}
 
-  private record Executed(String actionId, Path file, Throwable error) implements Command {}
+  private record Executed(String actionId, String outboxRef, Throwable error) implements Command {}
 
   private record ExecutionTimedOut(String actionId) implements Command {}
 
-  private record ReportWritten(ReviewReport report, Path file, Throwable error) implements Command {}
+  private record ReportWritten(ReviewReport report, String location, Throwable error) implements Command {}
 
-  private record Flushed(ReviewReport report) implements Command {}
+  private record Flushed(ReviewReport report, Throwable auditError) implements Command {}
 
   /** Sent to the supervisor when the session is done, just before it stops. */
   public record Finished(String sessionId, ReviewReport report) {}
@@ -108,12 +107,22 @@ public final class SessionActor {
       String sessionId, Packet packet, ReviewConfig config, EnrollCheckPlugin plugin, SessionDeps deps,
       ActorRef<ApprovalActor.Command> approvals, ActorRef<Finished> replyTo,
       ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress) {
+    return create(OrgId.DEVELOPER, sessionId, packet, config, plugin, deps, approvals, replyTo, progress);
+  }
+
+  /** A session of one organization (TI-01): its audit log, graph load and outbox are that organization's. */
+  public static Behavior<Command> create(
+      OrgId orgId, String sessionId, Packet packet, ReviewConfig config, EnrollCheckPlugin plugin, SessionDeps deps,
+      ActorRef<ApprovalActor.Command> approvals, ActorRef<Finished> replyTo,
+      ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress) {
     return Behaviors.setup(ctx -> Behaviors.withTimers(timers ->
-        new SessionActor(ctx, timers, sessionId, packet, config, plugin, deps, approvals, replyTo, progress).start()));
+        new SessionActor(ctx, timers, orgId, sessionId, packet, config, plugin, deps, approvals, replyTo, progress)
+            .start()));
   }
 
   private final ActorContext<Command> ctx;
   private final TimerScheduler<Command> timers;
+  private final OrgId orgId;
   private final String sessionId;
   private final Packet packet;
   private final ReviewConfig config;
@@ -123,7 +132,7 @@ public final class SessionActor {
   private final ActorRef<ApprovalActor.Command> approvals;
   private final ActorRef<Finished> replyTo;
   private final Instant startedAt;
-  private final Path trajectoryFile;
+  private final String auditLocation;
   private final Trajectory trajectory;
   private final ActorRef<TrajectoryLogger.Command> logger;
   private final ActorRef<RetrieverActor.Command> retriever;
@@ -140,11 +149,13 @@ public final class SessionActor {
   private final Set<String> openRejections = new java.util.HashSet<>();
 
   private SessionActor(
-      ActorContext<Command> ctx, TimerScheduler<Command> timers, String sessionId, Packet packet, ReviewConfig config,
+      ActorContext<Command> ctx, TimerScheduler<Command> timers, OrgId orgId, String sessionId, Packet packet,
+      ReviewConfig config,
       EnrollCheckPlugin plugin, SessionDeps deps, ActorRef<ApprovalActor.Command> approvals,
       ActorRef<Finished> replyTo, ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress) {
     this.ctx = ctx;
     this.timers = timers;
+    this.orgId = orgId;
     this.sessionId = sessionId;
     this.packet = packet;
     this.config = config;
@@ -154,13 +165,15 @@ public final class SessionActor {
     this.approvals = approvals;
     this.replyTo = replyTo;
     this.startedAt = deps.clock().instant();
-    this.trajectoryFile = ReportWriter.trajectoryPath(settings.outputDir(), sessionId);
+    this.auditLocation = deps.audit().location(orgId, sessionId);
     var blockingSelector = DispatcherSelector.fromConfig(EnrollCheckSettings.BLOCKING_DISPATCHER);
     this.blocking = ctx.getSystem().dispatchers().lookup(blockingSelector);
-    this.logger = ctx.spawn(TrajectoryLogger.create(sessionId, trajectoryFile, deps.clock(), progress), "trajectory", blockingSelector);
+    this.logger = ctx.spawn(TrajectoryLogger.create(orgId, sessionId, deps.audit(), deps.clock(), progress),
+        "trajectory", blockingSelector);
     this.trajectory = new Trajectory(logger, "session");
     this.retriever = ctx.spawn(
-        RetrieverActor.create(plugin.id(), deps.knowledge().apply(plugin), trajectory.as("retriever")), "retriever");
+        RetrieverActor.create(orgId, plugin.id(), deps.knowledge().apply(plugin), trajectory.as("retriever")),
+        "retriever");
     this.reviewer = ctx.spawn(ReviewerActor.supervised(
         plugin, deps.llm(), retriever, settings, trajectory.as("reviewer"), deps.workerMinBackoff()), "reviewer");
     this.judge = ctx.spawn(deps.judge().create(plugin, trajectory.as("judge")), "judge");
@@ -498,7 +511,8 @@ public final class SessionActor {
     for (ActionType t : plugin.actionsRequiringApproval().stream()
         .sorted(java.util.Comparator.comparing(ActionType::id)).toList()) {
       String draft = t.draftTemplate().replace("{{packetId}}", packet.packetId()).replace("{{findings}}", list);
-      Action a = new Action("a" + n++, t.id(), t.recipientRole(), draft,
+      // DR-02: a UUID, so action ids are unique across packets and organizations.
+      Action a = new Action(java.util.UUID.randomUUID().toString(), t.id(), t.recipientRole(), draft,
           verified.stream().map(Finding::findingId).toList(), ActionStatus.PROPOSED, null);
       trajectory.log(EventType.ACTION_PROPOSED, Map.of("action", a));
       out.add(a);
@@ -559,12 +573,12 @@ public final class SessionActor {
             throw new java.util.concurrent.CancellationException("execution deadline passed before it started");
           }
           try {
-            return deps.executor().execute(sessionId, packet.packetId(), approved);
+            return deps.executor().execute(orgId, sessionId, packet.packetId(), approved);
           } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
           }
         }, blocking),
-        (file, err) -> new Executed(approved.actionId(), file, err));
+        (ref, err) -> new Executed(approved.actionId(), ref, err));
     String timerKey = "execution-" + approved.actionId();
     timers.startSingleTimer(timerKey, new ExecutionTimedOut(approved.actionId()), settings.executionTimeout());
     return Behaviors.receive(Command.class)
@@ -586,8 +600,8 @@ public final class SessionActor {
           }
           trajectory.as("executor").log(EventType.ACTION_EXECUTED, Map.of(
               "actionId", approved.actionId(), "actionType", approved.actionType(),
-              "outboxFile", m.file().toString(), "approvedBy", String.valueOf(approved.decidedBy())));
-          return approving(replaceAction(s, index, approved.executed(m.file().toString())), index + 1);
+              "outboxFile", m.outboxRef(), "approvedBy", String.valueOf(approved.decidedBy())));
+          return approving(replaceAction(s, index, approved.executed(m.outboxRef())), index + 1);
         })
         .build();
   }
@@ -633,16 +647,16 @@ public final class SessionActor {
   private Behavior<Command> reporting(State s, SessionStatus status, String error) {
     ReviewReport report = new ReviewReport(
         sessionId, packet.packetId(), plugin.id(), status, error, deps.llm().model(), startedAt,
-        deps.clock().instant(), s.findings(), s.actions(), counts(s), s.usage(), trajectoryFile.toString());
+        deps.clock().instant(), s.findings(), s.actions(), counts(s), s.usage(), auditLocation);
     ctx.pipeToSelf(
         CompletableFuture.supplyAsync(() -> {
           try {
-            return ReportWriter.write(settings.outputDir(), report);
+            return deps.reports().write(orgId, report);
           } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
           }
         }, blocking),
-        (file, err) -> new ReportWritten(report, file, err));
+        (location, err) -> new ReportWritten(report, location, err));
     return Behaviors.receive(Command.class)
         .onMessage(ReportWritten.class, m -> {
           Map<String, Object> payload = new LinkedHashMap<>();
@@ -652,14 +666,21 @@ public final class SessionActor {
           if (m.error() != null) {
             payload.put("reportError", String.valueOf(m.error()));
           } else {
-            payload.put("reportFile", m.file().toString());
+            payload.put("reportFile", m.location());
           }
           trajectory.log(EventType.SESSION_COMPLETED, payload);
-          ctx.ask(Done.class, logger, java.time.Duration.ofSeconds(5), TrajectoryLogger.Flush::new,
-              (done, err) -> new Flushed(m.report()));
+          ctx.askWithStatus(Done.class, logger, java.time.Duration.ofSeconds(5), TrajectoryLogger.Flush::new,
+              (done, err) -> new Flushed(m.report(), err));
           return Behaviors.receive(Command.class)
               .onMessage(Flushed.class, f -> {
-                replyTo.tell(new Finished(sessionId, f.report()));
+                // FR-21: a session whose audit log couldn't be fully written never reports success.
+                ReviewReport r = f.report();
+                if (f.auditError() != null && r.status() != SessionStatus.FAILED) {
+                  r = new ReviewReport(r.sessionId(), r.packetId(), r.pluginId(), SessionStatus.FAILED,
+                      "audit: " + f.auditError().getMessage(), r.model(), r.startedAt(), r.finishedAt(), r.findings(),
+                      r.actions(), r.counts(), r.usage(), r.trajectoryPath());
+                }
+                replyTo.tell(new Finished(sessionId, r));
                 return Behaviors.stopped();
               })
               .onAnyMessage(other -> Behaviors.same())

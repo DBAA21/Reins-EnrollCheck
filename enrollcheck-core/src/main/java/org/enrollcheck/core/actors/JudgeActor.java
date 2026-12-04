@@ -196,7 +196,7 @@ public final class JudgeActor extends AbstractBehavior<JudgeActor.Command> {
     }
     var request = new LlmRequest(Purpose.JUDGE, JudgePrompts.SYSTEM, job.messages, List.of(job.tool), settings.maxTokens());
     trajectory.log(EventType.LLM_REQUEST, Map.of(
-        "purpose", Purpose.JUDGE.name(), "model", llm.model(), "messages", job.messages.size(),
+        "purpose", Purpose.JUDGE.name(), "provider", llm.provider(), "model", llm.model(), "messages", job.messages.size(),
         "tools", List.of(job.tool.name()), "round", job.request.round()));
     long start = System.nanoTime();
     getContext().pipeToSelf(llm.complete(request),
@@ -306,7 +306,7 @@ public final class JudgeActor extends AbstractBehavior<JudgeActor.Command> {
   private void logRetries(List<String> failures) {
     for (int i = 0; i < failures.size(); i++) {
       trajectory.log(EventType.LLM_REQUEST, Map.of(
-          "purpose", Purpose.JUDGE.name(), "model", llm.model(), "attempt", i + 2, "retryAfter", failures.get(i)));
+          "purpose", Purpose.JUDGE.name(), "provider", llm.provider(), "model", llm.model(), "attempt", i + 2, "retryAfter", failures.get(i)));
     }
   }
 

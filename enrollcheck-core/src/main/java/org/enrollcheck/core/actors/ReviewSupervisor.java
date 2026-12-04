@@ -29,9 +29,20 @@ public final class ReviewSupervisor {
    * {@code progress}, if not null, is told every trajectory event of the session as it is written: what a live
    * progress view needs (UI-04). It is fire-and-forget; a slow listener never holds the session up.
    */
-  public record SubmitPacket(Packet packet, org.enrollcheck.core.model.ReviewConfig config,
-      ActorRef<SubmitResult> replyTo, ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress)
-      implements Command {
+  /** {@code orgId}: the organization the packet belongs to (TI-01); the web app takes it from the session (TI-02). */
+  public record SubmitPacket(org.enrollcheck.core.store.OrgId orgId, Packet packet,
+      org.enrollcheck.core.model.ReviewConfig config, ActorRef<SubmitResult> replyTo,
+      ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress) implements Command {
+    public SubmitPacket {
+      java.util.Objects.requireNonNull(orgId, "orgId");
+    }
+
+    /** For tools without organizations: the CLI, the evaluation harness, tests. */
+    public SubmitPacket(Packet packet, org.enrollcheck.core.model.ReviewConfig config, ActorRef<SubmitResult> replyTo,
+        ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress) {
+      this(org.enrollcheck.core.store.OrgId.DEVELOPER, packet, config, replyTo, progress);
+    }
+
     public SubmitPacket(Packet packet, org.enrollcheck.core.model.ReviewConfig config, ActorRef<SubmitResult> replyTo) {
       this(packet, config, replyTo, null);
     }
@@ -78,8 +89,8 @@ public final class ReviewSupervisor {
         var plugin = registry.find(next.packet().pluginId()).orElseThrow();
         String sessionId = UUID.randomUUID().toString();
         var session = ctx.spawn(
-            SessionActor.create(sessionId, next.packet(), next.config(), plugin, deps, approvals, finishedAdapter,
-                next.progress()),
+            SessionActor.create(next.orgId(), sessionId, next.packet(), next.config(), plugin, deps, approvals,
+                finishedAdapter, next.progress()),
             "session-" + sessionId);
         ctx.watchWith(session, new SessionEnded(sessionId));
         waiting.put(sessionId, next.replyTo());

@@ -123,13 +123,13 @@ class Neo4jKnowledgeStoreIT {
     Set<String> applicable = Set.of("FP-01", "FP-03");
     var neo = store(PERMIT);
     var mem = new InMemoryKnowledgeStore(PERMIT);
-    neo.loadPacket(packet, applicable);
-    mem.loadPacket(packet, applicable);
+    neo.loadPacket(org.enrollcheck.core.store.OrgId.DEVELOPER, packet, applicable);
+    mem.loadPacket(org.enrollcheck.core.store.OrgId.DEVELOPER, packet, applicable);
     for (NamedQuery q : List.of(NamedQuery.MISSING_DOCUMENTS, NamedQuery.REQUIREMENTS_FOR)) {
-      Map<String, Object> params = Map.of("pluginId", FakePlugin.ID, "packetId", packet.packetId());
+      Map<String, Object> params = Map.of("orgId", org.enrollcheck.core.store.OrgId.DEVELOPER.toString(), "pluginId", FakePlugin.ID, "packetId", packet.packetId());
       assertThat(neo.query(q, params)).as(q.name()).isEqualTo(mem.query(q, params));
     }
-    var missing = neo.query(NamedQuery.MISSING_DOCUMENTS, Map.of("pluginId", FakePlugin.ID, "packetId", "p-missing"));
+    var missing = neo.query(NamedQuery.MISSING_DOCUMENTS, Map.of("orgId", org.enrollcheck.core.store.OrgId.DEVELOPER.toString(), "pluginId", FakePlugin.ID, "packetId", "p-missing"));
     assertThat(missing).singleElement().satisfies(r -> assertThat(r.values()).containsEntry("requirement", "FP-01"));
     Map<String, Object> cite = Map.of("pluginId", FakePlugin.ID, "requirementId", "FP-03");
     assertThat(neo.query(NamedQuery.CITATIONS_FOR, cite)).isEqualTo(mem.query(NamedQuery.CITATIONS_FOR, cite));
@@ -141,11 +141,11 @@ class Neo4jKnowledgeStoreIT {
   @Test
   void kr06ReloadingAPacketReplacesItsDocuments() {
     var neo = store(PERMIT);
-    neo.loadPacket(TestPackets.missingIdProof(), Set.of("FP-01"));
+    neo.loadPacket(org.enrollcheck.core.store.OrgId.DEVELOPER, TestPackets.missingIdProof(), Set.of("FP-01"));
     var complete = TestPackets.packet("p-missing").document("d1", "request_form", "x").document("d2", "id_proof", "y")
         .build();
-    neo.loadPacket(complete, Set.of("FP-01"));
-    assertThat(neo.query(NamedQuery.MISSING_DOCUMENTS, Map.of("pluginId", FakePlugin.ID, "packetId", "p-missing")))
+    neo.loadPacket(org.enrollcheck.core.store.OrgId.DEVELOPER, complete, Set.of("FP-01"));
+    assertThat(neo.query(NamedQuery.MISSING_DOCUMENTS, Map.of("orgId", org.enrollcheck.core.store.OrgId.DEVELOPER.toString(), "pluginId", FakePlugin.ID, "packetId", "p-missing")))
         .isEmpty();
   }
 
@@ -191,10 +191,34 @@ class Neo4jKnowledgeStoreIT {
   void kr05AReviewsReadsAndPacketLoadsLeaveRegulationNodesUnchanged() {
     var before = graph.read(NamedQuery.COUNT_REGULATION_CHUNKS, Map.of("pluginId", FakePlugin.ID));
     var neo = store(PERMIT);
-    neo.loadPacket(TestPackets.complete(), Set.of("FP-01", "FP-03"));
+    neo.loadPacket(org.enrollcheck.core.store.OrgId.DEVELOPER, TestPackets.complete(), Set.of("FP-01", "FP-03"));
     neo.search(FakePlugin.ID, "signed request form", 3);
     neo.passagesFor(FakePlugin.ID, Set.of("FP-03"));
-    neo.query(NamedQuery.MISSING_DOCUMENTS, Map.of("pluginId", FakePlugin.ID, "packetId", "p-complete"));
+    neo.query(NamedQuery.MISSING_DOCUMENTS, Map.of("orgId", org.enrollcheck.core.store.OrgId.DEVELOPER.toString(), "pluginId", FakePlugin.ID, "packetId", "p-complete"));
     assertThat(graph.read(NamedQuery.COUNT_REGULATION_CHUNKS, Map.of("pluginId", FakePlugin.ID))).isEqualTo(before);
+  }
+
+  /** TI-04: a packet loaded for one organization is invisible to another's queries, even with the same packet id. */
+  @Test
+  void packetQueriesAreOrgScoped() {
+    var neo = store(PERMIT);
+    var a = org.enrollcheck.core.store.OrgId.random();
+    var b = org.enrollcheck.core.store.OrgId.random();
+    var packet = TestPackets.missingIdProof();
+    neo.loadPacket(a, packet, Set.of("FP-01", "FP-03"));
+    for (NamedQuery q : List.of(NamedQuery.MISSING_DOCUMENTS, NamedQuery.REQUIREMENTS_FOR)) {
+      assertThat(neo.query(q, Map.of("orgId", a.toString(), "pluginId", FakePlugin.ID, "packetId", packet.packetId())))
+          .as(q + " for its own organization").isNotEmpty();
+      assertThat(neo.query(q, Map.of("orgId", b.toString(), "pluginId", FakePlugin.ID, "packetId", packet.packetId())))
+          .as(q + " for another organization").isEmpty();
+    }
+    // The same packet id in org B is its own packet: loading it leaves A's untouched.
+    var complete = TestPackets.packet(packet.packetId()).document("d1", "request_form", "x")
+        .document("d2", "id_proof", "y").build();
+    neo.loadPacket(b, complete, Set.of("FP-01"));
+    assertThat(neo.query(NamedQuery.MISSING_DOCUMENTS,
+        Map.of("orgId", a.toString(), "pluginId", FakePlugin.ID, "packetId", packet.packetId()))).isNotEmpty();
+    assertThat(neo.query(NamedQuery.MISSING_DOCUMENTS,
+        Map.of("orgId", b.toString(), "pluginId", FakePlugin.ID, "packetId", packet.packetId()))).isEmpty();
   }
 }

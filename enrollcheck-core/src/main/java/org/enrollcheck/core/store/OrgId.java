@@ -14,6 +14,12 @@ public record OrgId(UUID value) {
     Objects.requireNonNull(value, "value");
   }
 
+  /**
+   * The organization of runs that have no tenants: the CLI, the evaluation harness and tests (requirements FR-24 puts
+   * eval in its own organization; until the CLI stores into PostgreSQL, this fixed id stands in for it).
+   */
+  public static final OrgId DEVELOPER = new OrgId(UUID.fromString("00000000-0000-0000-0000-000000000001"));
+
   public static OrgId of(String uuid) {
     return new OrgId(UUID.fromString(uuid));
   }

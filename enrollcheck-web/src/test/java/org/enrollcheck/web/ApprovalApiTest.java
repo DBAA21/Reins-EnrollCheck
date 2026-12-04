@@ -79,6 +79,12 @@ class ApprovalApiTest {
     throw new AssertionError("packet " + id + " did not reach " + statuses);
   }
 
+  /** The id of the packet's first action, as the API shows it. */
+  private String actionId(MockHttpSession session, String packetId) throws Exception {
+    return json(mvc.perform(get("/api/packets/" + packetId).session(session))).get("actions").get(0).get("actionId")
+        .asText();
+  }
+
   private ResultActions decide(MockHttpSession session, String actionId, String body) throws Exception {
     return mvc.perform(post("/api/approvals/" + actionId).session(session).contentType("application/json").content(body));
   }
@@ -113,10 +119,12 @@ class ApprovalApiTest {
     // Nothing reaches the outbox before a decision.
     assertThat(json(mvc.perform(get("/api/outbox").session(dana))).findValuesAsText("packetId")).doesNotContain(id);
     JsonNode queue = json(mvc.perform(get("/api/approvals").session(dana)).andExpect(status().isOk()));
-    assertThat(queue.get(0).get("actionId").asText()).isEqualTo(id + "~a1");
+    String actionId = actionId(dana, id);
+    assertThat(queue.get(0).get("actionId").asText()).isEqualTo(actionId);
+    assertThat(java.util.UUID.fromString(actionId)).as("DR-02").isNotNull();
     assertThat(queue.get(0).get("status").asText()).isEqualTo("PENDING_APPROVAL");
 
-    decide(dana, id + "~a1", "{\"decision\":\"REJECT\",\"reason\":\"We already have it on paper\"}")
+    decide(dana, actionId, "{\"decision\":\"REJECT\",\"reason\":\"We already have it on paper\"}")
         .andExpect(status().isOk());
     JsonNode p = await(dana, id, Set.of("DONE"));
     JsonNode a = p.get("actions").get(0);
@@ -127,7 +135,7 @@ class ApprovalApiTest {
     assertThat(a.has("outboxFile")).isFalse();
 
     // A second decision on the same request is refused.
-    JsonNode e = json(decide(dana, id + "~a1", "{\"decision\":\"APPROVE\"}").andExpect(status().isNotFound()));
+    JsonNode e = json(decide(dana, actionId, "{\"decision\":\"APPROVE\"}").andExpect(status().isNotFound()));
     assertThat(e.get("message").asText()).isEqualTo("This document request is not waiting for a decision.");
   }
 
@@ -137,7 +145,7 @@ class ApprovalApiTest {
     String id = waitingRequest(alex);
     String edited = "Hello Riley,\n\nPlease bring a utility bill with your address.\n";
     String body = Json.mapper().createObjectNode().put("decision", "APPROVE").put("editedDraft", edited).toString();
-    decide(alex, id + "~a1", body).andExpect(status().isOk());
+    decide(alex, actionId(alex, id), body).andExpect(status().isOk());
 
     JsonNode p = await(alex, id, Set.of("DONE"));
     JsonNode a = p.get("actions").get(0);
@@ -150,11 +158,11 @@ class ApprovalApiTest {
   @Test
   void badDecisionsArePlainlyRefused() throws Exception {
     var dana = signIn("dana", SEED_PASSWORD);
-    JsonNode e = json(decide(dana, "p-x~a1", "{\"decision\":\"MAYBE\"}").andExpect(status().isBadRequest()));
+    JsonNode e = json(decide(dana, "00000000-0000-0000-0000-00000000dead", "{\"decision\":\"MAYBE\"}").andExpect(status().isBadRequest()));
     assertThat(e.get("message").asText()).isEqualTo("Choose Approve or Reject.");
-    e = json(decide(dana, "p-x~a1", "{\"decision\":\"REJECT\",\"editedDraft\":\"x\"}").andExpect(status().isBadRequest()));
+    e = json(decide(dana, "00000000-0000-0000-0000-00000000dead", "{\"decision\":\"REJECT\",\"editedDraft\":\"x\"}").andExpect(status().isBadRequest()));
     assertThat(e.get("message").asText()).isEqualTo("An edited draft can only be approved, not rejected.");
-    e = json(decide(dana, "p-x~a1", "{\"decision\":\"APPROVE\"}").andExpect(status().isNotFound()));
+    e = json(decide(dana, "00000000-0000-0000-0000-00000000dead", "{\"decision\":\"APPROVE\"}").andExpect(status().isNotFound()));
     assertThat(e.get("message").asText()).isEqualTo("This document request is not waiting for a decision.");
   }
 

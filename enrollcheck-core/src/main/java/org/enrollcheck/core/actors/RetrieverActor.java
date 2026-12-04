@@ -81,7 +81,17 @@ public final class RetrieverActor {
     }
   }
 
+  /** For tools without organizations: the CLI, the evaluation harness, tests. */
   public static Behavior<Command> create(String pluginId, KnowledgeStore store, Trajectory trajectory) {
+    return create(org.enrollcheck.core.store.OrgId.DEVELOPER, pluginId, store, trajectory);
+  }
+
+  /**
+   * One session's retriever. Its organization is fixed here, from the session (TI-04, KR-07): the graph load and every
+   * packet query carry it, and nothing the Reviewer sends can change it.
+   */
+  public static Behavior<Command> create(org.enrollcheck.core.store.OrgId orgId, String pluginId, KnowledgeStore store,
+      Trajectory trajectory) {
     return Behaviors.setup(ctx -> {
       Executor blocking = ctx.getSystem().dispatchers()
           .lookup(DispatcherSelector.fromConfig(EnrollCheckSettings.BLOCKING_DISPATCHER));
@@ -92,7 +102,8 @@ public final class RetrieverActor {
               () -> store.search(pluginId, m.query(), m.k()), m.replyTo()))
           .onMessage(Answered.class, m -> answered(m, trajectory))
           .onMessage(LoadPacket.class, m -> {
-            ctx.pipeToSelf(CompletableFuture.runAsync(() -> store.loadPacket(m.packet(), m.applicable()), blocking),
+            ctx.pipeToSelf(CompletableFuture.runAsync(() -> store.loadPacket(orgId, m.packet(), m.applicable()),
+                blocking),
                 (ok, err) -> new Loaded(m.packet().packetId(), err, m.replyTo()));
             return Behaviors.same();
           })
@@ -109,7 +120,12 @@ public final class RetrieverActor {
             return Behaviors.same();
           })
           .onMessage(GraphQuery.class, m -> {
-            ctx.pipeToSelf(CompletableFuture.supplyAsync(() -> store.query(m.query(), m.params()), blocking),
+            Map<String, Object> params = new java.util.LinkedHashMap<>(m.params());
+            if (m.query().params().contains("orgId")) {
+              // The session's organization, always: a caller can't pick another one.
+              params.put("orgId", orgId.toString());
+            }
+            ctx.pipeToSelf(CompletableFuture.supplyAsync(() -> store.query(m.query(), params), blocking),
                 (rows, err) -> new Queried(m.query(), m.params(), rows, err, m.replyTo()));
             return Behaviors.same();
           })

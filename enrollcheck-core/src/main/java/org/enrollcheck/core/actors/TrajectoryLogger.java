@@ -3,27 +3,24 @@ package org.enrollcheck.core.actors;
 import akka.Done;
 import akka.actor.typed.ActorRef;
 import akka.actor.typed.Behavior;
-import akka.actor.typed.PostStop;
 import akka.actor.typed.javadsl.AbstractBehavior;
 import akka.actor.typed.javadsl.ActorContext;
 import akka.actor.typed.javadsl.Behaviors;
 import akka.actor.typed.javadsl.Receive;
-import java.io.BufferedWriter;
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
+import akka.pattern.StatusReply;
 import java.nio.file.Path;
-import java.nio.file.StandardOpenOption;
 import java.time.Clock;
 import java.util.Map;
 import org.enrollcheck.core.model.EventType;
 import org.enrollcheck.core.model.TrajectoryEvent;
-import org.enrollcheck.core.util.Json;
+import org.enrollcheck.core.store.AuditSink;
+import org.enrollcheck.core.store.OrgId;
 
 /**
- * Appends one session's events to an append-only JSONL file, assigning a strictly increasing
- * {@code seq} (FR-20, FR-21). Others only tell it; it never replies except to {@link Flush}. Spawn it
- * on the blocking dispatcher: it writes files.
+ * Appends one session's events to its audit log through an {@link AuditSink}, assigning a strictly increasing {@code
+ * seq} (FR-20, FR-21). Others only tell it; it replies only to {@link Flush}, with an error if any event could not be
+ * written, so the session can't report success over a broken audit log. Spawn it on the blocking dispatcher: the sink
+ * blocks (DS-04).
  */
 public final class TrajectoryLogger extends AbstractBehavior<TrajectoryLogger.Command> {
 
@@ -42,39 +39,40 @@ public final class TrajectoryLogger extends AbstractBehavior<TrajectoryLogger.Co
     }
   }
 
-  /** Replies once every earlier Log is on disk. */
-  public record Flush(ActorRef<Done> replyTo) implements Command {}
+  /** Replies once every earlier Log is written: success, or an error when any of them failed. */
+  public record Flush(ActorRef<StatusReply<Done>> replyTo) implements Command {}
 
+  /** A JSONL file for one session (tests and tools without organizations). */
   public static Behavior<Command> create(String sessionId, Path file, Clock clock) {
     return create(sessionId, file, clock, null);
   }
 
-  /** {@code progress}, if not null, is told each event after it is written (fire-and-forget, UI-04). */
   public static Behavior<Command> create(String sessionId, Path file, Clock clock, ActorRef<TrajectoryEvent> progress) {
-    return Behaviors.setup(ctx -> new TrajectoryLogger(ctx, sessionId, file, clock, progress));
+    return create(OrgId.DEVELOPER, sessionId, new SingleFileSink(file), clock, progress);
   }
 
+  /** {@code progress}, if not null, is told each event after it is written (fire-and-forget, UI-04). */
+  public static Behavior<Command> create(OrgId orgId, String sessionId, AuditSink sink, Clock clock,
+      ActorRef<TrajectoryEvent> progress) {
+    return Behaviors.setup(ctx -> new TrajectoryLogger(ctx, orgId, sessionId, sink, clock, progress));
+  }
+
+  private final OrgId orgId;
   private final String sessionId;
-  private final Path file;
+  private final AuditSink sink;
   private final Clock clock;
   private final ActorRef<TrajectoryEvent> progress;
-  private BufferedWriter writer;
   private long seq;
+  private String failure;
 
-  private TrajectoryLogger(ActorContext<Command> ctx, String sessionId, Path file, Clock clock,
+  private TrajectoryLogger(ActorContext<Command> ctx, OrgId orgId, String sessionId, AuditSink sink, Clock clock,
       ActorRef<TrajectoryEvent> progress) {
     super(ctx);
+    this.orgId = orgId;
     this.progress = progress;
     this.sessionId = sessionId;
-    this.file = file;
+    this.sink = sink;
     this.clock = clock;
-    try {
-      Files.createDirectories(file.toAbsolutePath().getParent());
-      this.writer = Files.newBufferedWriter(
-          file, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
-    } catch (IOException e) {
-      ctx.getLog().error("cannot open trajectory file {}; events will only be logged", file, e);
-    }
   }
 
   @Override
@@ -82,7 +80,6 @@ public final class TrajectoryLogger extends AbstractBehavior<TrajectoryLogger.Co
     return newReceiveBuilder()
         .onMessage(Log.class, this::onLog)
         .onMessage(Flush.class, this::onFlush)
-        .onSignal(PostStop.class, s -> close())
         .build();
   }
 
@@ -91,16 +88,14 @@ public final class TrajectoryLogger extends AbstractBehavior<TrajectoryLogger.Co
         sessionId, ++seq, clock.instant(), log.actor(), log.type(), log.payload(),
         log.latencyMs(), log.inputTokens(), log.outputTokens());
     try {
-      String line = Json.mapper().writeValueAsString(event);
-      if (writer != null) {
-        writer.write(line);
-        writer.newLine();
-        writer.flush();
-      } else {
-        getContext().getLog().info("trajectory {}", line);
+      sink.append(orgId, event);
+    } catch (RuntimeException e) {
+      // Nothing about the event itself goes to the server log (it may hold document text, DR-07).
+      getContext().getLog().error("could not write audit event {} of session {}: {}", event.seq(), sessionId,
+          e.getClass().getSimpleName());
+      if (failure == null) {
+        failure = "The audit log could not be written (event " + event.seq() + ").";
       }
-    } catch (IOException e) {
-      getContext().getLog().error("could not write trajectory event {} to {}", event.seq(), file, e);
     }
     if (progress != null) {
       progress.tell(event);
@@ -109,18 +104,33 @@ public final class TrajectoryLogger extends AbstractBehavior<TrajectoryLogger.Co
   }
 
   private Behavior<Command> onFlush(Flush flush) {
-    flush.replyTo().tell(Done.getInstance());
+    flush.replyTo().tell(failure == null ? StatusReply.ack() : StatusReply.error(failure));
     return this;
   }
 
-  private Behavior<Command> close() {
-    if (writer != null) {
+  /** One fixed file, for callers that name the file themselves. */
+  private record SingleFileSink(Path file) implements AuditSink {
+    @Override
+    public void append(OrgId orgId, TrajectoryEvent event) {
       try {
-        writer.close();
-      } catch (IOException e) {
-        getContext().getLog().warn("could not close trajectory file {}", file, e);
+        java.nio.file.Files.createDirectories(file.toAbsolutePath().getParent());
+        java.nio.file.Files.writeString(file,
+            org.enrollcheck.core.util.Json.mapper().writeValueAsString(event) + System.lineSeparator(),
+            java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE,
+            java.nio.file.StandardOpenOption.APPEND);
+      } catch (java.io.IOException e) {
+        throw new java.io.UncheckedIOException(e);
       }
     }
-    return this;
+
+    @Override
+    public String location(OrgId orgId, String sessionId) {
+      return file.toString();
+    }
+
+    @Override
+    public java.util.List<TrajectoryEvent> events(OrgId orgId, String sessionId) {
+      throw new UnsupportedOperationException();
+    }
   }
 }
