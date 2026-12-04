@@ -138,6 +138,27 @@ class PgStoresIT {
   }
 
   @Test
+  void anOrganizationAndItsFirstAdminAreOneTransaction() {
+    var orgs = new PgOrganizationStore(db.dataSource(), Clock.systemUTC());
+    var users = new PgUserStore(db.dataSource());
+    String taken = "taken-" + UUID.randomUUID() + "@example.org";
+    users.create(user(orgs.create("Holder " + UUID.randomUUID()).orgId(), taken, Role.STAFF));
+    String name = "Atomic " + UUID.randomUUID();
+
+    assertThatThrownBy(() -> orgs.createWithFirstAdmin(name, java.util.Set.of("library-card"),
+        id -> user(id, taken, Role.ORG_ADMIN))).isInstanceOf(UserStore.DuplicateEmailException.class);
+    assertThat(orgs.all()).as("rolled back").noneMatch(o -> o.name().equals(name));
+
+    String email = "first-" + UUID.randomUUID() + "@example.org";
+    var org = orgs.createWithFirstAdmin(name, java.util.Set.of("library-card"), id -> user(id, email, Role.ORG_ADMIN));
+    assertThat(users.list(org.orgId())).extracting(UserAccount::email).containsExactly(email);
+    assertThat(orgs.enabledPlugins(org.orgId())).containsExactly("library-card");
+    assertThatThrownBy(() -> orgs.createWithFirstAdmin(name.toUpperCase(), java.util.Set.of(),
+        id -> user(id, "x-" + UUID.randomUUID() + "@example.org", Role.ORG_ADMIN)))
+        .isInstanceOf(org.enrollcheck.core.store.OrganizationStore.DuplicateNameException.class);
+  }
+
+  @Test
   void emailsAreUniqueWithoutCaseAndPlatformAdminsHaveNoOrg() {
     var orgs = new PgOrganizationStore(db.dataSource(), Clock.systemUTC());
     var users = new PgUserStore(db.dataSource());

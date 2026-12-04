@@ -118,8 +118,68 @@ class AdminApiTest {
     signIn("kim@third.example", "kim-password-12");
   }
 
+  private String newUser(MockHttpSession admin, String name, String role) throws Exception {
+    return json(postJson(admin, "/api/admin/users", "{\"name\":\"" + name + "\",\"email\":\"" + name
+        + "@example.org\",\"role\":\"" + role + "\",\"password\":\"" + name + "-password-12\"}")
+        .andExpect(status().isCreated())).get("userId").asText();
+  }
+
   @Test
-  void anOrgAdminCantDisableOrDemoteThemselvesOrTheLastAdmin() throws Exception {
+  void aDisabledUserLosesTheirSessionAtOnceAndCantSignIn() throws Exception {
+    var alex = signIn("alex@example.org", SEED);
+    String kai = newUser(alex, "kai", "STAFF");
+    var kaiSession = signIn("kai@example.org", "kai-password-12");
+    mvc.perform(get("/api/packets").session(kaiSession)).andExpect(status().isOk());
+
+    postJson(alex, "/api/admin/users/" + kai, "{\"active\":false}").andExpect(status().isOk());
+
+    mvc.perform(get("/api/packets").session(kaiSession)).andExpect(status().isUnauthorized());
+    mvc.perform(post("/api/auth/login").contentType("application/json")
+        .content("{\"email\":\"kai@example.org\",\"password\":\"kai-password-12\"}"))
+        .andExpect(status().isUnauthorized());
+  }
+
+  @Test
+  void aDemotedOrgAdminLosesAdminRightsAtOnceAndCantRestoreThemselves() throws Exception {
+    var alex = signIn("alex@example.org", SEED);
+    String mo = newUser(alex, "mo", "ORG_ADMIN");
+    var moSession = signIn("mo@example.org", "mo-password-12");
+    mvc.perform(get("/api/admin/users").session(moSession)).andExpect(status().isOk());
+
+    postJson(alex, "/api/admin/users/" + mo, "{\"role\":\"STAFF\"}").andExpect(status().isOk());
+
+    mvc.perform(get("/api/admin/users").session(moSession)).andExpect(status().isForbidden());
+    postJson(moSession, "/api/admin/users/" + mo, "{\"role\":\"ORG_ADMIN\"}").andExpect(status().isForbidden());
+    assertThat(json(mvc.perform(get("/api/me").session(moSession))).get("role").asText()).isEqualTo("STAFF");
+    mvc.perform(get("/api/packets").session(moSession)).andExpect(status().isOk());
+  }
+
+  @Test
+  void aDisabledOrgAdminCanBeDemoted() throws Exception {
+    var alex = signIn("alex@example.org", SEED);
+    String ny = newUser(alex, "ny", "ORG_ADMIN");
+    postJson(alex, "/api/admin/users/" + ny, "{\"active\":false}").andExpect(status().isOk());
+    // Alex stays the only active Org admin; demoting a disabled admin removes no active one.
+    JsonNode u = json(postJson(alex, "/api/admin/users/" + ny, "{\"role\":\"STAFF\"}").andExpect(status().isOk()));
+    assertThat(u.get("role").asText()).isEqualTo("STAFF");
+  }
+
+  @Test
+  void anEmailLongerThan100CharactersIsRefused() throws Exception {
+    var alex = signIn("alex@example.org", SEED);
+    String email = "a".repeat(95) + "@example.org";
+    JsonNode bad = json(postJson(alex, "/api/admin/users", "{\"name\":\"Long\",\"email\":\"" + email
+        + "\",\"role\":\"STAFF\",\"password\":\"long-password-12\"}").andExpect(status().isBadRequest()));
+    assertThat(bad.get("message").asText()).isEqualTo("The email address can have at most 100 characters.");
+  }
+
+  /**
+   * The last-active-admin rule in AdminUserController can't be reached through the API: the caller is an active Org
+   * admin, so a different active admin is never the last one, and the caller is stopped by the self rule. It guards
+   * against stale sessions, which CurrentAccountFilter already ends.
+   */
+  @Test
+  void anOrgAdminCantDisableOrDemoteThemselves() throws Exception {
     var root = platformAdmin();
     postJson(root, "/api/platform/organizations", """
         {"name":"Fourth center","admin":{"name":"Lee","email":"lee@fourth.example","password":"lee-password-12"}}

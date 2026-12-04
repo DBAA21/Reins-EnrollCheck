@@ -23,6 +23,9 @@ public class AccountService {
   /** Long enough that a guessed password is unlikely; no other composition rules (NIST 800-63B). */
   public static final int MIN_PASSWORD = 12;
 
+  /** The session table keeps the email as its principal name, in at most 100 characters (Spring Session JDBC). */
+  public static final int MAX_EMAIL = 100;
+
   private static final Pattern EMAIL = Pattern.compile("[^@\\s]+@[^@\\s]+\\.[^@\\s]+");
 
   private final UserStore users;
@@ -43,6 +46,8 @@ public class AccountService {
     }
     if (email == null || !EMAIL.matcher(email.strip()).matches()) {
       out.add("Enter a valid email address.");
+    } else if (email.strip().length() > MAX_EMAIL) {
+      out.add("The email address can have at most " + MAX_EMAIL + " characters.");
     }
     if (password == null || password.length() < MIN_PASSWORD) {
       out.add("The password needs at least " + MIN_PASSWORD + " characters.");
@@ -55,16 +60,25 @@ public class AccountService {
    * @throws ConflictException when the email is already used
    */
   public UserAccount create(OrgId orgId, String name, String email, Role role, String password) {
-    var problems = problems(name, email, password);
-    if (!problems.isEmpty()) {
-      throw new InvalidInputException(problems);
-    }
-    var account = new UserAccount(UUID.randomUUID(), orgId, name.strip(), email, role, encoder.encode(password), true,
-        clock.instant(), null);
+    var account = prepare(orgId, name, email, role, password);
     try {
       return users.create(account);
     } catch (UserStore.DuplicateEmailException e) {
       throw new ConflictException("An account with this email already exists.");
     }
+  }
+
+  /**
+   * A checked account with a hashed password, not yet saved (for a store call that saves it with other rows).
+   *
+   * @throws InvalidInputException with the field problems
+   */
+  public UserAccount prepare(OrgId orgId, String name, String email, Role role, String password) {
+    var problems = problems(name, email, password);
+    if (!problems.isEmpty()) {
+      throw new InvalidInputException(problems);
+    }
+    return new UserAccount(UUID.randomUUID(), orgId, name.strip(), email, role, encoder.encode(password), true,
+        clock.instant(), null);
   }
 }

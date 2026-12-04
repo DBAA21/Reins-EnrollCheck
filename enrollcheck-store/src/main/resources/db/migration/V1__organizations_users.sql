@@ -9,6 +9,9 @@ create table organizations (
   created_at  timestamptz not null
 );
 
+-- AC-03: organization names are unique without case.
+create unique index organizations_name_key on organizations (lower(name));
+
 create table organization_plugins (
   id          uuid primary key,
   org_id      uuid not null references organizations (id),

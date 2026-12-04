@@ -59,24 +59,24 @@ class StartupRulesTest {
     // Everything prod needs except ANTHROPIC_API_KEY.
     assertThatThrownBy(() -> start("prod", "--POSTGRES_URL=jdbc:postgresql://db/x", "--POSTGRES_USER=app",
         "--POSTGRES_PASSWORD=p", "--POSTGRES_MIGRATION_USER=owner", "--POSTGRES_MIGRATION_PASSWORD=o",
-        "--ENROLLCHECK_DATA_DIR=" + data, "--ENROLLCHECK_LLM_MODEL=m", "--enrollcheck.web.store=postgres"))
+        "--ENROLLCHECK_DATA_DIR=" + data, "--ENROLLCHECK_LLM_MODEL=m", "--enrollcheck.web.store=postgres",
+        // Blank on purpose: a developer's shell may export the real key.
+        "--ANTHROPIC_API_KEY="))
         .satisfies(e -> assertThat(root(e).getMessage())
             .isEqualTo("The prod profile can't start: set ANTHROPIC_API_KEY."));
   }
 
   @Test
-  void prodStartsWithNoDemoData() {
-    try (var ctx = start("prod", "--POSTGRES_URL=jdbc:postgresql://db/x", "--POSTGRES_USER=app",
-        "--POSTGRES_PASSWORD=p", "--POSTGRES_MIGRATION_USER=owner", "--POSTGRES_MIGRATION_PASSWORD=o",
-        "--ENROLLCHECK_DATA_DIR=" + data, "--ENROLLCHECK_LLM_MODEL=m", "--ANTHROPIC_API_KEY=not-a-real-key",
-        "--ENROLLCHECK_ADMIN_EMAIL=root@example.org", "--ENROLLCHECK_ADMIN_PASSWORD=root-password-123",
-        "--ENROLLCHECK_SEED_PASSWORD=seed-password-123",
-        // The model client isn't under test here, and its key is read from the process environment.
-        "--enrollcheck.web.llm=fake")) {
-      assertThat(ctx.getBean(OrganizationStore.class).all()).as("no demo organization in prod").isEmpty();
-      assertThat(ctx.getBeansOfType(SeedData.class)).isEmpty();
-      assertThat(ctx.getBean(UserStore.class).anyPlatformAdmin()).isTrue();
-    }
+  void prodRefusesInMemoryStores() {
+    assertThatThrownBy(() -> start("prod", "--enrollcheck.web.store=memory"))
+        .satisfies(e -> assertThat(root(e).getMessage()).contains("can't start with in-memory stores"));
+  }
+
+  /** DR-18: the seed is bound to the local and test profiles. Prod on PostgreSQL is in SessionPersistenceIT. */
+  @Test
+  void theSeedLoadsOnlyInTheLocalAndTestProfiles() {
+    var profile = SeedData.class.getAnnotation(org.springframework.context.annotation.Profile.class);
+    assertThat(profile.value()).containsExactlyInAnyOrder("local", "test");
   }
 
   @Test

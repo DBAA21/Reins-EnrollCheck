@@ -57,6 +57,30 @@ class SessionPersistenceIT {
         "--ENROLLCHECK_SEED_PASSWORD=seed-password-123");
   }
 
+  /** DR-01, DR-18: prod on PostgreSQL starts with every variable set, and seeds nothing. */
+  @Test
+  void prodStartsWithNoDemoData() throws Exception {
+    try (Connection c = DriverManager.getConnection(pg.getJdbcUrl(), pg.getUsername(), pg.getPassword())) {
+      c.createStatement().execute("create database prodcheck owner " + pg.getUsername());
+    }
+    String url = pg.getJdbcUrl().replaceFirst("/[^/?]+(\\?|$)", "/prodcheck$1");
+    try (Connection c = DriverManager.getConnection(url, pg.getUsername(), pg.getPassword())) {
+      c.createStatement().execute("grant usage on schema public to enrollcheck_app");
+    }
+    try (var prod = new SpringApplicationBuilder(EnrollCheckWebApp.class).run(
+        "--spring.profiles.active=prod", "--server.port=0", "--enrollcheck.web.llm=fake",
+        "--POSTGRES_URL=" + url, "--POSTGRES_USER=enrollcheck_app", "--POSTGRES_PASSWORD=app-test-only",
+        "--POSTGRES_MIGRATION_USER=" + pg.getUsername(), "--POSTGRES_MIGRATION_PASSWORD=" + pg.getPassword(),
+        "--ENROLLCHECK_DATA_DIR=" + data, "--ENROLLCHECK_LLM_MODEL=model-under-test",
+        "--ANTHROPIC_API_KEY=not-a-real-key", "--ENROLLCHECK_ADMIN_EMAIL=root@example.org",
+        "--ENROLLCHECK_ADMIN_PASSWORD=root-password-123", "--ENROLLCHECK_SEED_PASSWORD=seed-password-123")) {
+      var orgs = prod.getBean(org.enrollcheck.core.store.OrganizationStore.class);
+      assertThat(orgs.all()).as("no demo organization in prod").isEmpty();
+      assertThat(prod.getBeansOfType(SeedData.class)).isEmpty();
+      assertThat(prod.getBean(org.enrollcheck.core.store.UserStore.class).anyPlatformAdmin()).isTrue();
+    }
+  }
+
   private static int port(ConfigurableApplicationContext ctx) {
     return Integer.parseInt(ctx.getEnvironment().getProperty("local.server.port"));
   }

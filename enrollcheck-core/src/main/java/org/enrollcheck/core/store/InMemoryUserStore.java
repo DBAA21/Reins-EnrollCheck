@@ -14,7 +14,13 @@ public final class InMemoryUserStore implements UserStore {
   private final Map<UUID, UserAccount> users = new ConcurrentHashMap<>();
 
   @Override
-  public synchronized UserAccount create(UserAccount user) {
+  public UserAccount create(UserAccount user) {
+    synchronized (this) {
+      return createLocked(user);
+    }
+  }
+
+  private UserAccount createLocked(UserAccount user) {
     if (findByEmail(user.email()).isPresent()) {
       throw new DuplicateEmailException(user.email());
     }

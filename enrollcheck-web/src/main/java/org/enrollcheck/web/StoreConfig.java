@@ -9,7 +9,6 @@ import org.enrollcheck.core.store.UserStore;
 import org.enrollcheck.store.PgDatabase;
 import org.enrollcheck.store.PgOrganizationStore;
 import org.enrollcheck.store.PgUserStore;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -34,8 +33,7 @@ public class StoreConfig {
 
     /** Settings only from environment variables (DR-01); the prod profile checks them all first. */
     @Bean(destroyMethod = "close")
-    PgDatabase database(Environment env, ObjectProvider<RequiredSettings> required) {
-      required.ifAvailable(RequiredSettings::check);
+    PgDatabase database(Environment env) {
       return PgDatabase.start(PgDatabase.Settings.fromEnv(new EnvironmentMap(env)));
     }
 
@@ -61,13 +59,13 @@ public class StoreConfig {
   static class Memory {
 
     @Bean
-    OrganizationStore organizationStore(Clock clock) {
-      return new InMemoryOrganizationStore(clock);
+    InMemoryUserStore userStore() {
+      return new InMemoryUserStore();
     }
 
     @Bean
-    UserStore userStore() {
-      return new InMemoryUserStore();
+    OrganizationStore organizationStore(Clock clock, InMemoryUserStore users) {
+      return new InMemoryOrganizationStore(clock, users);
     }
   }
 

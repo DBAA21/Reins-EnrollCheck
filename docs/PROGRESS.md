@@ -41,6 +41,19 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
   - `mvn -q verify -Pintegration -pl enrollcheck-store`: `PgStoresIT` 4/4 on postgres:17.7.
   - `-pl enrollcheck-web -Dit.test=SessionPersistenceIT`: 1/1.
 - Known gap: packets, approvals and audit logs are not yet org-scoped (M1-b). CSRF tokens come in M1-c.
+- Spec review (spec-reviewer subagent), fixed in a second commit:
+  - 1, high: account changes didn't reach existing sessions, and a demoted admin could re-promote themselves. Fixed by `CurrentAccountFilter`.
+  - 2–3: the last-admin rule wrongly counted a disabled admin; its test never reached it. Fixed, and tested properly.
+  - 4: organization creation is atomic, with a unique name index.
+  - 5: a startup test depended on the shell environment.
+  - 6: a disabled account no longer answers faster.
+  - 7: emails are capped at 100 characters.
+  - 8: retry tests added; a retried insert is no longer mislabeled as a duplicate.
+  - 9: tests added for the session id change and the dropped hash.
+  - 11: prod refuses in-memory stores, and `RequiredSettings` now runs before any bean. Prod on PostgreSQL is tested in `SessionPersistenceIT`.
+  - 10, 12: recorded in DECISIONS.
+  - New tests: `JdbcRetryTest` (3); `InMemoryStoresTest` +1; `PgStoresIT` +1; `SessionPersistenceIT` +1; `AdminApiTest` +4; `AuthApiTest` +1; `StartupRulesTest` (reworked, 7).
+  - After the fixes: `mvn -q test`, exit 0: 479 tests, 0 failures. `PgStoresIT` 5/5 and `SessionPersistenceIT` 2/2 on postgres:17.7.
 
 ### 2026-12-03 — Deployment readiness rules (D19) (branch `deployment-readiness`)
 - Done:

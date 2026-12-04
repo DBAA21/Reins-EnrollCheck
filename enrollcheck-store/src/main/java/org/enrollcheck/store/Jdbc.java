@@ -106,6 +106,17 @@ final class Jdbc {
     return false;
   }
 
+  /** Whether the unique violation is on the named constraint or index. */
+  static boolean violated(Throwable e, String constraint) {
+    for (Throwable t = e; t != null; t = t.getCause()) {
+      if (t instanceof SQLException se && "23505".equals(se.getSQLState()) && String.valueOf(se.getMessage())
+          .contains(constraint)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   static Timestamp ts(Instant i) {
     return i == null ? null : Timestamp.from(i);
   }

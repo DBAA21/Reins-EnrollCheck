@@ -66,16 +66,21 @@ public class PlatformController {
       throw new InvalidInputException(problems);
     }
     String name = body.name().strip();
-    if (orgs.all().stream().anyMatch(o -> o.name().equalsIgnoreCase(name))) {
+    // Check and hash once, outside the store's transaction. The organization id isn't known yet, so a placeholder
+    // stands in; the store builds the account again with the new organization's id below.
+    var prepared = accounts.prepare(org.enrollcheck.core.store.OrgId.random(), admin.name(), admin.email(),
+        Role.ORG_ADMIN, admin.password());
+    try {
+      // All or nothing (AC-03). Until Org admins choose on the Domains screen (PI-01), a new organization starts
+      // with every installed plugin.
+      var org = orgs.createWithFirstAdmin(name, java.util.Set.copyOf(reviews.registry().ids()),
+          orgId -> new org.enrollcheck.core.store.UserAccount(prepared.userId(), orgId, prepared.name(),
+              prepared.email(), prepared.role(), prepared.passwordHash(), true, prepared.createdAt(), null));
+      return view(org);
+    } catch (OrganizationStore.DuplicateNameException e) {
       throw new ConflictException("An organization with this name already exists.");
-    }
-    if (users.findByEmail(admin.email()).isPresent()) {
+    } catch (UserStore.DuplicateEmailException e) {
       throw new ConflictException("An account with this email already exists.");
     }
-    var org = orgs.create(name);
-    // Until Org admins choose on the Domains screen (PI-01), a new organization starts with every installed plugin.
-    reviews.registry().ids().forEach(id -> orgs.setPluginEnabled(org.orgId(), id, true));
-    accounts.create(org.orgId(), admin.name(), admin.email(), Role.ORG_ADMIN, admin.password());
-    return view(org);
   }
 }

@@ -28,24 +28,37 @@ public final class PgUserStore implements UserStore {
   @Override
   public UserAccount create(UserAccount u) {
     try {
-      jdbc.update("insert into users (" + COLUMNS + ") values (?, ?, ?, ?, ?, ?, ?, ?, ?)", ps -> {
-        ps.setObject(1, u.userId());
-        ps.setObject(2, u.orgId() == null ? null : u.orgId().value());
-        ps.setString(3, u.name());
-        ps.setString(4, u.email());
-        ps.setString(5, u.role().name());
-        ps.setString(6, u.passwordHash());
-        ps.setBoolean(7, u.active());
-        ps.setTimestamp(8, Jdbc.ts(u.createdAt()));
-        ps.setTimestamp(9, Jdbc.ts(u.lastSignInAt()));
+      jdbc.withRetry(c -> {
+        insert(c, u);
+        return null;
       });
     } catch (StoreUnavailableException e) {
       if (Jdbc.uniqueViolation(e)) {
+        // A retry after a dropped connection can meet the row its own first attempt wrote: that's success.
+        if (findById(u.userId()).filter(x -> x.email().equals(u.email())).isPresent()) {
+          return u;
+        }
         throw new DuplicateEmailException(u.email());
       }
       throw e;
     }
     return u;
+  }
+
+  /** One user row, on the caller's connection (and transaction). */
+  static void insert(java.sql.Connection c, UserAccount u) throws SQLException {
+    try (var ps = c.prepareStatement("insert into users (" + COLUMNS + ") values (?, ?, ?, ?, ?, ?, ?, ?, ?)")) {
+      ps.setObject(1, u.userId());
+      ps.setObject(2, u.orgId() == null ? null : u.orgId().value());
+      ps.setString(3, u.name());
+      ps.setString(4, u.email());
+      ps.setString(5, u.role().name());
+      ps.setString(6, u.passwordHash());
+      ps.setBoolean(7, u.active());
+      ps.setTimestamp(8, Jdbc.ts(u.createdAt()));
+      ps.setTimestamp(9, Jdbc.ts(u.lastSignInAt()));
+      ps.executeUpdate();
+    }
   }
 
   @Override

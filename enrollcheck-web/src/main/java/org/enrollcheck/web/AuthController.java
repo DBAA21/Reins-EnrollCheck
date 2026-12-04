@@ -52,6 +52,14 @@ public class AuthController {
       UserStore users, OrganizationStore orgs, Clock clock) {
     var provider = new DaoAuthenticationProvider(accounts);
     provider.setPasswordEncoder(encoder);
+    // The password is checked first and "active" after it, so a disabled account answers as slowly as a wrong
+    // password: response times reveal nothing about which accounts exist or are disabled.
+    provider.setPreAuthenticationChecks(user -> { });
+    provider.setPostAuthenticationChecks(user -> {
+      if (!user.isEnabled()) {
+        throw new org.springframework.security.authentication.DisabledException("disabled");
+      }
+    });
     this.authentication = new ProviderManager(provider);
     this.contexts = contexts;
     this.users = users;

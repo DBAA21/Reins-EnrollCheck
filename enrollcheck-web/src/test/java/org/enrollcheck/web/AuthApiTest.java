@@ -61,6 +61,20 @@ class AuthApiTest {
   }
 
   @Test
+  void signInChangesTheSessionIdAndKeepsNoPasswordHash() throws Exception {
+    var s = new MockHttpSession();
+    String before = s.getId();
+    var result = login(s, "dana@example.org", SEED).andExpect(status().isOk()).andReturn();
+    var session = (MockHttpSession) result.getRequest().getSession(false);
+    assertThat(session.getId()).as("session fixation").isNotEqualTo(before);
+    var context = (org.springframework.security.core.context.SecurityContext) session.getAttribute(
+        org.springframework.security.web.context.HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+    var user = (SignedInUser) context.getAuthentication().getPrincipal();
+    assertThat(user.getPassword()).as("the session keeps no password hash").isNull();
+    assertThat(context.getAuthentication().getCredentials()).isNull();
+  }
+
+  @Test
   void aPlatformAdminHasNoOrganization() throws Exception {
     JsonNode me = json(login(new MockHttpSession(), "platform-admin@example.org", "test-only-platform-admin")
         .andExpect(status().isOk()));

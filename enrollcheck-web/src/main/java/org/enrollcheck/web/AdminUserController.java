@@ -79,7 +79,8 @@ public class AdminUserController {
     if ((demoted || disabled) && me.userId().equals(id)) {
       throw new ConflictException("You can't disable or demote your own account.");
     }
-    if ((demoted || disabled) && old.role() == Role.ORG_ADMIN && activeAdmins(old) <= 1) {
+    // Only an active Org admin counts: demoting or keeping a disabled one never removes the last active admin.
+    if ((demoted || disabled) && old.active() && old.role() == Role.ORG_ADMIN && activeAdmins(old) <= 1) {
       throw new ConflictException("This is the last active Org admin. Make someone else an Org admin first.");
     }
     var changed = old.withChanges(body.name() == null ? null : body.name().strip(), role, body.active());

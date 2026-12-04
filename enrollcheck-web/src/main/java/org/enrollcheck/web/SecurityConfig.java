@@ -51,13 +51,16 @@ public class SecurityConfig {
   }
 
   @Bean
-  SecurityFilterChain api(HttpSecurity http, SecurityContextRepository contexts,
+  SecurityFilterChain api(HttpSecurity http, SecurityContextRepository contexts, UserStore users,
       @Value("${enrollcheck.web.allowed-origins:}") List<String> allowedOrigins) throws Exception {
     String platformAdmin = Role.PLATFORM_ADMIN.name();
     String orgAdmin = Role.ORG_ADMIN.name();
     String staff = Role.STAFF.name();
     http
         .addFilterBefore(new OriginCheck(allowedOrigins.stream().filter(o -> !o.isBlank()).toList()),
+            org.springframework.security.web.context.SecurityContextHolderFilter.class)
+        // AC-04, AC-06: the account is read again on every request, before any role check.
+        .addFilterAfter(new CurrentAccountFilter(users),
             org.springframework.security.web.context.SecurityContextHolderFilter.class)
         .csrf(c -> c.disable())
         .securityContext(c -> c.securityContextRepository(contexts))

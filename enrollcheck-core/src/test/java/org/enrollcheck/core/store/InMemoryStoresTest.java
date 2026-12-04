@@ -60,6 +60,26 @@ class InMemoryStoresTest {
   }
 
   @Test
+  void anOrganizationAndItsFirstAdminAreCreatedTogetherOrNotAtAll() {
+    var users = new InMemoryUserStore();
+    var orgs = new InMemoryOrganizationStore(clock, users);
+    users.create(user(OrgId.random(), "taken@example.org", Role.STAFF));
+
+    assertThatThrownBy(() -> orgs.createWithFirstAdmin("New org", java.util.Set.of("p"),
+        id -> user(id, "taken@example.org", Role.ORG_ADMIN))).isInstanceOf(UserStore.DuplicateEmailException.class);
+    assertThat(orgs.all()).as("no organization left without an admin").isEmpty();
+
+    var org = orgs.createWithFirstAdmin("New org", java.util.Set.of("p"),
+        id -> user(id, "first@example.org", Role.ORG_ADMIN));
+    assertThat(users.list(org.orgId())).extracting(UserAccount::email).containsExactly("first@example.org");
+    assertThat(orgs.enabledPlugins(org.orgId())).containsExactly("p");
+    assertThatThrownBy(() -> orgs.createWithFirstAdmin("NEW ORG", java.util.Set.of(),
+        id -> user(id, "other@example.org", Role.ORG_ADMIN)))
+        .isInstanceOf(OrganizationStore.DuplicateNameException.class);
+    assertThatThrownBy(() -> orgs.create("new org")).isInstanceOf(OrganizationStore.DuplicateNameException.class);
+  }
+
+  @Test
   void signInIsRecorded() {
     var users = new InMemoryUserStore();
     var u = users.create(user(OrgId.random(), "s@example.org", Role.STAFF));
