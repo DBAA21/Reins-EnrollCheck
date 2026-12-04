@@ -21,9 +21,9 @@ export interface ApiClient {
   readonly demo?: boolean;
   /** GET /api/me; fails with ApiError status 401 when signed out (UI-13) */
   currentUser(): Promise<CurrentUser>;
-  /** POST /api/login */
-  signIn(name: string, password: string): Promise<CurrentUser>;
-  /** POST /api/logout */
+  /** POST /api/auth/login with email and password (AC-01) */
+  signIn(email: string, password: string): Promise<CurrentUser>;
+  /** POST /api/auth/logout */
   signOut(): Promise<void>;
   /** Calls `onSignedOut` whenever a request finds the session gone. Returns an unsubscribe function. */
   onSignedOut(onSignedOut: () => void): () => void;

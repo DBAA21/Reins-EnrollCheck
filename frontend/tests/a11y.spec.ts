@@ -73,3 +73,49 @@ test("Reduced motion and touch sizes", async ({ browser }) => {
   await expectNoViolations(page, "approvals on a tablet");
   await context.close();
 });
+
+// DESIGN.md pattern k and UI-13, UI-15: each role sees only its own navigation and screens. Mock mode picks the
+// signed-in person with ?as=.
+const mainNav = (page: Page) => page.getByRole("navigation", { name: "Main" }).getByRole("link");
+
+test("Staff: packet screens only, organization in the header", async ({ page }) => {
+  await page.goto("/?as=staff");
+  await expect(page.getByRole("heading", { level: 1, name: "Packets" })).toBeVisible();
+  await expect(mainNav(page)).toHaveText(["Packets", "New packet", "Approvals"]);
+  await expect(page.getByRole("banner").getByText("Maple Grove Services").filter({ visible: true })).toBeVisible();
+  await expectNoViolations(page, "staff packets");
+});
+
+test("Org admin: packet screens, organization in the header", async ({ page }) => {
+  await page.goto("/?as=org-admin");
+  await expect(mainNav(page)).toHaveText(["Packets", "New packet", "Approvals"]);
+  await expect(page.getByRole("banner").getByText("Jordan Lee").filter({ visible: true })).toBeVisible();
+});
+
+test("Platform admin: Organizations only, packet screens are Not found", async ({ page }) => {
+  await page.goto("/?as=platform-admin");
+  await expect(page.getByRole("heading", { level: 1, name: "Organizations" })).toBeVisible();
+  await expect(mainNav(page)).toHaveText(["Organizations"]);
+  await expect(page.getByRole("banner").getByText("Platform admin").filter({ visible: true })).toBeVisible();
+  await expectNoViolations(page, "organizations");
+  for (const path of ["/approvals", "/new", "/packets/pk-1001", "/packets/pk-1001/audit"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1, name: "This page doesn't exist" }), path).toBeVisible();
+  }
+});
+
+test("Sign in: signed-out page, wrong password, then the asked-for page", async ({ page }) => {
+  await page.goto("/approvals?as=signed-out");
+  await expect(page.getByRole("heading", { level: 1, name: "Sign in" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(0);
+  await expectNoViolations(page, "sign in");
+  await page.getByLabel("Email").fill("sam.rivera@example.org");
+  await page.getByLabel("Password").fill("wrong");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("alert")).toContainText("don't match");
+  await expect(page.getByLabel("Email")).toHaveValue("sam.rivera@example.org");
+  await expectNoViolations(page, "sign in error");
+  await page.getByLabel("Password").fill("any-password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Approvals" })).toBeVisible();
+});

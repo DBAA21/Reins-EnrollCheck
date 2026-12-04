@@ -4,7 +4,8 @@ import { createBrowserRouter, RouterProvider } from "react-router";
 import type { ApiClient } from "@/api/client";
 import { ApiProvider } from "@/api/context";
 import { HttpApiClient } from "@/api/http-client";
-import { AuthProvider } from "@/components/Auth";
+import { AuthProvider, ORG_ROLES, useRole } from "@/components/Auth";
+import { RequireRole } from "@/components/RequireRole";
 import { AppShell } from "@/components/AppShell";
 import { ToastProvider } from "@/components/Toast";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -14,6 +15,7 @@ import { AuditLogPage } from "@/pages/AuditLogPage";
 import { DesignPage } from "@/pages/DesignPage";
 import { NewPacketPage } from "@/pages/NewPacketPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
+import { OrganizationsPage } from "@/pages/OrganizationsPage";
 import { PacketReviewPage } from "@/pages/PacketReviewPage";
 import { PacketsPage } from "@/pages/PacketsPage";
 import "@/styles/index.css";
@@ -22,15 +24,20 @@ import "@/styles/index.css";
 // tests included, runs on synthetic mock data (D13).
 const api: ApiClient = import.meta.env.MODE === "api" ? new HttpApiClient() : new MockApiClient();
 
+/** DESIGN.md pattern k: Packets for Staff and Org admins, Organizations for a platform admin. */
+function Home() {
+  return useRole() === "PLATFORM_ADMIN" ? <OrganizationsPage /> : <PacketsPage />;
+}
+
 const router = createBrowserRouter([
   {
     element: <AppShell />,
     children: [
-      { path: "/", element: <PacketsPage /> },
-      { path: "/new", element: <NewPacketPage /> },
-      { path: "/packets/:packetId", element: <PacketReviewPage /> },
-      { path: "/packets/:packetId/audit", element: <AuditLogPage /> },
-      { path: "/approvals", element: <ApprovalsPage /> },
+      { path: "/", element: <Home /> },
+      { path: "/new", element: <RequireRole roles={ORG_ROLES}><NewPacketPage /></RequireRole> },
+      { path: "/packets/:packetId", element: <RequireRole roles={ORG_ROLES}><PacketReviewPage /></RequireRole> },
+      { path: "/packets/:packetId/audit", element: <RequireRole roles={ORG_ROLES}><AuditLogPage /></RequireRole> },
+      { path: "/approvals", element: <RequireRole roles={ORG_ROLES}><ApprovalsPage /></RequireRole> },
       { path: "/design", element: <DesignPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],

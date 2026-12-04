@@ -8,11 +8,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-// DESIGN.md Iteration Guide "Sign in" (UI-13).
+// DESIGN.md Iteration Guide "Sign in" (UI-13, AC-01, AC-05).
 export function SignInPage() {
   const api = useApi();
-  const { signedIn } = useAuth();
-  const [name, setName] = useState("");
+  const { auth, signedIn } = useAuth();
+  const expired = auth.state === "signedOut" && auth.expired;
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -27,14 +28,14 @@ export function SignInPage() {
         onSubmit={async (ev) => {
           ev.preventDefault();
           if (busy) return;
-          if (!name.trim() || !password) {
-            setError("Enter your name and password.");
+          if (!email.trim() || !password) {
+            setError("Enter your email and password.");
             requestAnimationFrame(() => errorRef.current?.focus());
             return;
           }
           setBusy(true);
           try {
-            signedIn(await api.signIn(name.trim(), password));
+            signedIn(await api.signIn(email.trim(), password));
           } catch (e) {
             setError(e instanceof ApiError ? e.message : "Signing in didn't work. Try again.");
             setPassword("");
@@ -44,14 +45,19 @@ export function SignInPage() {
           }
         }}
       >
+        {expired && !error && (
+          <Notification tone="info" title="You were signed out after a period of inactivity." role="status">
+            Sign in again to continue.
+          </Notification>
+        )}
         {error && (
           <div ref={errorRef} tabIndex={-1} className="outline-none">
             <Notification tone="danger" title={error} role="alert" />
           </div>
         )}
         <div className="grid gap-xs">
-          <Label htmlFor="sign-in-name">Name</Label>
-          <Input id="sign-in-name" autoComplete="username" value={name} onChange={(e) => setName(e.target.value)} />
+          <Label htmlFor="sign-in-email">Email</Label>
+          <Input id="sign-in-email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
         <div className="grid gap-xs">
           <Label htmlFor="sign-in-password">Password</Label>

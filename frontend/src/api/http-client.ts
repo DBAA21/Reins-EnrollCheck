@@ -9,6 +9,13 @@ export class ApiError extends Error {
 }
 
 const FINAL: ReviewPhase[] = ["DONE", "FAILED"];
+const LOGIN_PATH = "/api/auth/login";
+
+function csrfToken(): string | null {
+  const m = document.cookie.match(/(?:^|;\s*)XSRF-TOKEN=([^;]*)/);
+  return m ? decodeURIComponent(m[1]!) : null;
+}
+
 const enc = encodeURIComponent;
 
 /**
@@ -20,7 +27,11 @@ export class HttpApiClient implements ApiClient {
   private signedOut = new Set<() => void>();
 
   private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const init: RequestInit = { method, credentials: "same-origin", headers: { Accept: "application/json" } };
+    const headers: Record<string, string> = { Accept: "application/json" };
+    // NFR-13: Spring's cookie-to-header CSRF token, echoed on every write once the server sets the cookie.
+    const xsrf = method !== "GET" ? csrfToken() : null;
+    if (xsrf) headers["X-XSRF-TOKEN"] = xsrf;
+    const init: RequestInit = { method, credentials: "same-origin", headers };
     if (body instanceof FormData) init.body = body;
     else if (body !== undefined) {
       init.body = JSON.stringify(body);
@@ -32,7 +43,7 @@ export class HttpApiClient implements ApiClient {
     } catch {
       throw new ApiError(0, "We couldn't reach EnrollCheck. Check that it is running, then try again.");
     }
-    if (res.status === 401 && path !== "/api/login") this.signedOut.forEach((cb) => cb());
+    if (res.status === 401 && path !== LOGIN_PATH) this.signedOut.forEach((cb) => cb());
     if (!res.ok) {
       const err = (await res.json().catch(() => null)) as { message?: string; problems?: string[] } | null;
       throw new ApiError(res.status, err?.message ?? "Something went wrong. Try again.", err?.problems);
@@ -45,12 +56,13 @@ export class HttpApiClient implements ApiClient {
     return this.request<CurrentUser>("GET", "/api/me");
   }
 
-  signIn(name: string, password: string) {
-    return this.request<CurrentUser>("POST", "/api/login", { name, password });
+  /** AC-01. Needs the v0.3 server (requirements M1); the v0.2 server only has POST /api/login. */
+  signIn(email: string, password: string) {
+    return this.request<CurrentUser>("POST", LOGIN_PATH, { email, password });
   }
 
   signOut() {
-    return this.request<void>("POST", "/api/logout");
+    return this.request<void>("POST", "/api/auth/logout");
   }
 
   onSignedOut(cb: () => void) {

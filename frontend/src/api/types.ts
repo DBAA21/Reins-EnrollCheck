@@ -218,7 +218,15 @@ export interface Decision {
   reason?: string;
 }
 
+/** The three roles (requirements section 4, DESIGN.md pattern k). */
+export type Role = "PLATFORM_ADMIN" | "ORG_ADMIN" | "STAFF";
+
+/** GET /api/me. Every id is an opaque string (UUIDs on the server). */
 export interface CurrentUser {
+  userId: string;
   name: string;
-  role: "STAFF" | "ADMIN";
+  email: string;
+  role: Role;
+  /** Null only for a platform admin, who belongs to no organization. */
+  organization: { orgId: string; name: string } | null;
 }

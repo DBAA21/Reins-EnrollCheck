@@ -475,7 +475,7 @@ A target never shrinks below 44×44px, and adjacent targets have at least `{spac
 
 ### App shell and grid
 
-- **App header** (60px, fixed): "EnrollCheck" as plain text in `{typography.heading-sm}` on the left, then primary navigation (Packets, New packet, Approvals), then the plugin badge, then the signed-in user. 1px `{colors.hairline}` bottom border. The audit log is reached from a packet, not from global navigation.
+- **App header** (60px, fixed): "EnrollCheck" as plain text in `{typography.heading-sm}` on the left, then primary navigation for the signed-in role (pattern k), then the plugin badge, then the user menu: the person's name and organization, and "Sign out". 1px `{colors.hairline}` bottom border. The audit log is reached from a packet, not from global navigation.
 - **Content width**: lists and tables fill the width up to 1280px, centered beyond that. Reading content (email preview, regulation excerpt, dialog body) is capped at 680px.
 - **Packet review** at ≥1280px has three regions: document list (280px, left) · issues (fluid) · side panel (480px, right, opens on demand).
 - **Approvals** at ≥1024px has two regions: queue (two fifths, min 360px) · preview (three fifths).
@@ -584,6 +584,7 @@ Status tags are softly squared (6px), not pills, so they don't read as buttons.
 ### Navigation
 
 **`app-header`**: 60px, canvas, 1px `{colors.hairline}` bottom border. "EnrollCheck" as plain text (no logo mark), nav links in `{typography.body-medium}` (the current page has an ink 2px bottom bar and `aria-current="page"`), then `plugin-badge` and the user menu.
+- **User menu**: the person's name in `{typography.body-sm-medium}` with the organization name below it in `{typography.body-sm}` `{colors.ink-muted}` (a platform admin, who belongs to no organization, shows "Platform admin" there), then a ghost "Sign out". Below 1024px the name and organization collapse into the menu panel with the navigation.
 - A "Skip to main content" link is the first focusable element.
 
 ### Side panel
@@ -723,17 +724,17 @@ Prompts and rules for agents building EnrollCheck screens. Read this whole file 
 
 - **New packet**: "Build the New packet page in one 680px column. Step 1: choose the checklist (a radio list of installed plugins by display name). Step 2: the applicant form, built from the plugin's applicant fields (UI-01). Step 3: `file-dropzone` with the accepted-files list (UI-02). One primary 'Start review'. After starting, show the plain-language progress steps (UI-04) and then open Packet review."
 - **Packet review**: "Build the Packet review page. Page header: applicant name (`heading-lg`), plugin as text ('Checked against: …'), and a who-has-to-act summary (pattern a). If document requests are waiting, show a notification-info with a link 'Review in Approvals'. Tabs: Issues · Requirements · Documents. Issues: one `list-group` per document, each row an issue row (pattern b), with UNVERIFIED issues in their own 'Needs a human look' group (UI-06). Requirements: the checklist with one status per requirement. Citations open in the side panel (pattern c)."
-- **Approvals**: "Build the Approvals page. Tabs per state (pattern d) with counts. A queue table of document requests (recipient, packet, created, waiting time, status). Selecting a row shows the full email exactly as it will be saved: To, Subject, body in `body` at 680px max. Footer: secondary 'Reject' (dialog with a required reason) and primary 'Approve'. After approving, show a success toast and move the row to its new state."
+- **Approvals**: "Build the Approvals page. Tabs per state (pattern d) with counts. A queue `list-group` of document requests, two lines per row (applicant name and waiting time; recipient and status). Selecting a row shows the full email exactly as it will be saved: To, Subject, body in `body` at 680px max. Footer: secondary 'Reject' (dialog with a required reason) and primary 'Approve'. After approving, show a success toast and move the row to its new state."
 - **Audit log**: "Build the Audit log for one packet. A chronological timeline grouped by day, oldest first, with a newest-first toggle. Each event shows its time, icon, plain label, one-line summary and actor. 'Show technical details' (collapsed by default) reveals IDs and the raw JSON in a `code-block`. Filters by event type, plus a ghost 'Download raw log' (UI-10)."
-- **Sign in**: "Build the Sign in page (UI-13). Signed-out people see only this page. `app-header` with 'EnrollCheck' and the `plugin-badge` ('All checklists'), no navigation or user menu. One 400px column: 'Sign in' as the `h1` (`heading-lg`), then `input` fields 'Name' and 'Password' with labels above, then a primary 'Sign in'. A wrong name or password shows a notification-danger above the form with the server's message; the name stays filled in and focus moves to the notification. After signing in, open the page the person asked for. Signed in, the user menu in the `app-header` is the person's name and a ghost 'Sign out'."
+- **Sign in**: "Build the Sign in page (UI-13, AC-01). Signed-out people see only this page: every other route shows it in place and keeps its URL. `app-header` with 'EnrollCheck' and the `plugin-badge` ('All checklists'), no navigation or user menu. One 400px column: 'Sign in' as the `h1` (`heading-lg`), then `input` fields 'Email' (type email) and 'Password' with labels above, then a primary 'Sign in'. A wrong email or password shows a notification-danger above the form with the server's message; the email stays filled in, the password is cleared and focus moves to the notification. After signing in, open the page the person asked for, if their role may see it (pattern k). An expired session (AC-05) brings the same page back with a notification-info 'You were signed out after a period of inactivity. Sign in again to continue.'"
 - **States**: "Add empty, loading (skeleton) and error states to every list, table and panel on this screen, as defined in Components."
 
 ## Known Gaps
 
 - **Draft editing (FR-19, UI-08 'edit') is not designed.** The approval preview is read-only until a pattern for editing a draft, showing the edit, and logging it is added here.
-- **Applicant role word.** The who-has-to-act summary (pattern a) needs a word like "Family" or "Employee" from the plugin. requirements.yaml has a display name but no role label, so the UI says "Applicant" until one is added.
 - **Dark theme** isn't defined. Don't invert the light tokens; a dark theme needs its own validated pairs.
-- **Charts, print styles, date pickers, multi-select and the Admin screen** aren't specified. Specify them here before building.
+- **Charts, print styles, date pickers and multi-select** aren't specified. Specify them here before building.
+- **Admin screens** (Users, Checklists, Knowledge, Requirements, Settings, Model connection, Organizations) aren't designed yet beyond their place in pattern k. Each gets its Iteration Guide entry before it is built.
 - **Document viewer (Should)** is only described by pattern b's evidence link and `evidence-highlight`. Its layout isn't designed yet.
 - Lucide icon names were current when this was written. Check them against the installed version.
 
@@ -869,7 +870,9 @@ Every outbound email is a **document request** (see the glossary), and every doc
 | Double-checked | verified | The second check confirmed the issue |
 | Needs review | unverified | A person has to decide (FR-27, FR-28) |
 | Audit log | trajectory, audit trail | The record of every step and decision for one review |
-| Checklist | plugin, domain | The set of requirements a packet is checked against, named by its display name |
+| Checklist | plugin, domain | The set of requirements a packet is checked against, named by its display name. The Org admin screen that turns them on or off is "Checklists" |
+| Organization | tenant, org | The customer that a person works for. Everything they see belongs to it |
+| Org admin, Staff, Platform admin | ORG_ADMIN, STAFF, PLATFORM_ADMIN | The three roles, written this way in copy |
 
 ### i. SPEC enum mapping
 
@@ -914,6 +917,22 @@ How the enums in docs/requirements.md map to the statuses above. This table wins
 | Needs approval | Needs approval | attention | `clock` |
 | Done | Done | success | `circle-check` |
 | Failed | Review stopped | neutral | `circle-alert` (with "Try again") |
+
+### k. Organizations and roles
+
+Every signed-in person works inside one organization (requirements section 4), and the interface shows only what their role may use (UI-15). Screens a role can't use are **hidden, never shown disabled**.
+
+| Role | Primary navigation | Home |
+|---|---|---|
+| Staff | Packets · New packet · Approvals | Packets |
+| Org admin | Packets · New packet · Approvals · Admin | Packets |
+| Platform admin | Organizations | Organizations |
+
+- **Admin** opens the Org admin area. It has a secondary navigation of `tab`-styled links under its page header, listing only the admin screens that exist: Users · Checklists · Knowledge · Requirements · Settings · Model connection.
+- A platform admin sees no packet, issue, approval or audit screens, because they can't read organization data (TI-07).
+- Opening a route the role can't use shows the regular Not found page, so a hidden screen can't be discovered by its URL. The server refuses the call as well (AC-04); the page never relies on hiding alone.
+- The organization's name is always in the `app-header` user menu (requirements section 5). Pages don't repeat it.
+- Copy names roles as "Platform admin", "Org admin" and "Staff" (pattern h glossary).
 
 ### j. Static report (report.html)
 
