@@ -43,7 +43,7 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
   const navigate = useNavigate();
   useActivePlugin(plugin);
   const wide = useMediaQuery(WIDE);
-  const [citation, setCitation] = useState<{ c: Citation; opener: HTMLElement } | null>(null);
+  const [citation, setCitation] = useState<{ c: Citation; opener: HTMLElement; requirementId: string } | null>(null);
   const [phase, setPhase] = useState<ReviewPhase>(packet.phase);
 
   useEffect(() => {
@@ -121,14 +121,14 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
   const needsLook = visible.filter((f) => f.status === "UNVERIFIED");
   const regular = visible.filter((f) => f.status !== "UNVERIFIED");
 
-  const open = (c: Citation, opener: HTMLElement) => setCitation({ c, opener });
+  const open = (f: Finding) => (c: Citation, opener: HTMLElement) => setCitation({ c, opener, requirementId: f.requirementId });
   const markReviewed = async (findingId: string, note: string) => {
     await api.markReviewed(packet.packetId, findingId, note);
     toast({ tone: "success", title: "Marked as reviewed." });
     reload();
   };
-  const row = (f: Finding) => (
-    <FindingRow key={f.findingId} finding={f} packet={packet} onOpenCitation={open} onMarkReviewed={markReviewed} onReveal={onReveal} />
+  const row = (f: Finding, showDocument = false) => (
+    <FindingRow key={f.findingId} finding={f} packet={packet} showDocument={showDocument} onOpenCitation={open(f)} onMarkReviewed={markReviewed} onReveal={onReveal} />
   );
 
   return (
@@ -148,7 +148,7 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
           tone="info"
           className="mb-xl"
           title={`${plural(waiting, "document request")} waiting for approval`}
-          action={<Button variant="ghost" asChild><Link to="/approvals">Review in Approvals</Link></Button>}
+          action={<Link to="/approvals" className="text-body-medium">Review in Approvals</Link>}
         />
       )}
 
@@ -169,13 +169,13 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
             <section aria-labelledby="needs-look" className="grid gap-sm">
               <h2 id="needs-look" className="text-heading-sm">Needs a human look</h2>
               <p className="text-body-sm text-ink-muted">The second check still disagrees with these. Decide yourself before acting.</p>
-              <ul className="overflow-hidden rounded-lg border border-hairline">{needsLook.map(row)}</ul>
+              <ul className="overflow-hidden rounded-lg border border-hairline">{needsLook.map((f) => row(f, true))}</ul>
             </section>
           )}
           {groupByDocument(regular, packet).map((g) => (
             <section key={g.key} aria-labelledby={`g-${g.key}`} className="grid gap-sm">
               <h2 id={`g-${g.key}`} className="text-heading-sm">{g.label}</h2>
-              <ul className="overflow-hidden rounded-lg border border-hairline">{g.findings.map(row)}</ul>
+              <ul className="overflow-hidden rounded-lg border border-hairline">{g.findings.map((f) => row(f))}</ul>
             </section>
           ))}
         </TabsContent>
@@ -224,6 +224,7 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
       <CitationPanel
         pluginId={packet.pluginId}
         citation={citation?.c ?? null}
+        requirementId={citation?.requirementId}
         opener={citation?.opener ?? null}
         onClose={() => setCitation(null)}
       />

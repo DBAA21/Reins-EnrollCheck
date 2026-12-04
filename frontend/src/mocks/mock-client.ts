@@ -1,5 +1,6 @@
 import type { ApiClient } from "@/api/client";
-import type { Action, AuditEvent, Packet, ReviewPhase } from "@/api/types";
+import type { Action, AuditEvent, CurrentUser, Packet, ReviewPhase } from "@/api/types";
+import { ApiError } from "@/api/http-client";
 import * as fixtures from "./fixtures/data";
 
 /** In-memory stand-in for the enrollcheck-web REST API. Synthetic data only; nothing leaves the browser. */
@@ -16,15 +17,29 @@ export class MockApiClient implements ApiClient {
   private audit = clone(fixtures.audit);
   private counter = 2000;
 
+  /**
+   * The signed-in mock person: `?as=staff|org-admin|platform-admin` picks one and sticks for the tab;
+   * `?as=signed-out` starts at the sign-in page, where any email and password sign in as Staff.
+   */
+  private picked = pickUser();
+  private user: CurrentUser = this.picked ?? fixtures.users[0]!;
+  private signedIn = this.picked !== null;
+
   async currentUser() {
-    return { name: "Sam Rivera", role: "STAFF" as const };
+    if (!this.signedIn) throw new ApiError(401, "Sign in to continue.");
+    return clone(this.user);
   }
 
-  async signIn() {
+  async signIn(_email: string, password: string) {
+    await wait(300);
+    if (password === "wrong") throw new ApiError(401, "That email and password don't match an account.");
+    this.signedIn = true;
     return this.currentUser();
   }
 
-  async signOut() {}
+  async signOut() {
+    this.signedIn = false;
+  }
 
   onSignedOut() {
     return () => {};
@@ -126,7 +141,7 @@ export class MockApiClient implements ApiClient {
   async markReviewed(packetId: string, findingId: string, note: string) {
     await wait();
     const f = this.packets.find((p) => p.packetId === packetId)?.findings.find((x) => x.findingId === findingId);
-    if (f) f.reviewedBy = "Sam Rivera";
+    if (f) f.reviewedBy = this.user.name;
     this.log(packetId, "FINDING_REVIEWED", `Marked issue ${findingId} as reviewed${note ? `: ${note}` : ""}`, { findingId, note });
   }
 
@@ -154,7 +169,7 @@ export class MockApiClient implements ApiClient {
     const a = this.actions.find((x) => x.actionId === actionId);
     if (!a) throw new Error("not-found");
     if (a.status !== "PENDING_APPROVAL") throw new Error("not-pending");
-    a.decidedBy = "Sam Rivera";
+    a.decidedBy = this.user.name;
     a.decidedAt = new Date().toISOString();
     if (d.decision === "REJECT") {
       a.status = "REJECTED";
@@ -177,8 +192,23 @@ export class MockApiClient implements ApiClient {
       actor: "WebApprover",
       eventType,
       summary,
-      user: "Sam Rivera",
+      user: this.user.name,
       payload,
     });
   }
+}
+
+const AS: Record<string, CurrentUser["role"]> = { staff: "STAFF", "org-admin": "ORG_ADMIN", "platform-admin": "PLATFORM_ADMIN" };
+
+function pickUser(): CurrentUser | null {
+  let as = new URLSearchParams(window.location.search).get("as");
+  try {
+    if (as) sessionStorage.setItem("mock-as", as);
+    else as = sessionStorage.getItem("mock-as");
+  } catch {
+    // Storage can be blocked; the query parameter still works for this page load.
+  }
+  if (as === "signed-out") return null;
+  const role = AS[as ?? ""] ?? "STAFF";
+  return fixtures.users.find((u) => u.role === role)!;
 }

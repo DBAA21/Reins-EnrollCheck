@@ -12,6 +12,8 @@ npm ci
 npm run dev          # mock data: http://127.0.0.1:5173 (the /design route shows every token and component)
 ```
 
+In mock mode, `?as=staff`, `?as=org-admin`, `?as=platform-admin` or `?as=signed-out` picks who is signed in (DESIGN.md pattern k); the choice sticks for the browser tab. Staff is the default.
+
 Against the real API (offline LLM unless the web app is started with `--enrollcheck.web.llm=claude`):
 
 ```sh
@@ -20,7 +22,7 @@ java -jar enrollcheck-web/target/enrollcheck-web.jar    # http://127.0.0.1:8080
 cd frontend && npm run dev:api                          # http://127.0.0.1:5173, /api proxied to :8080
 ```
 
-Sign in with a demo account from `enrollcheck-web/src/main/resources/application.yml`. The proxy keeps the browser's Host header, so the web app's origin check treats the dev server's requests as same-origin. The regulation passage endpoint (`getPassage`) doesn't exist on the server yet, so the citation panel shows its error state there.
+Sign-in uses the v0.3 endpoints (`POST /api/auth/login` with email and password), so it needs a server with requirements v0.3 M1; the v0.2 server only has `/api/login`. The proxy keeps the browser's Host header, so the web app's origin check treats the dev server's requests as same-origin. The regulation passage endpoint (`getPassage`) comes with enrollcheck-web PR #17; on an older server the citation panel shows its error state.
 
 ## Checks (the same steps the CI `frontend` job runs)
 

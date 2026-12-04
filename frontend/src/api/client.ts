@@ -21,9 +21,9 @@ export interface ApiClient {
   readonly demo?: boolean;
   /** GET /api/me; fails with ApiError status 401 when signed out (UI-13) */
   currentUser(): Promise<CurrentUser>;
-  /** POST /api/login */
-  signIn(name: string, password: string): Promise<CurrentUser>;
-  /** POST /api/logout */
+  /** POST /api/auth/login with email and password (AC-01) */
+  signIn(email: string, password: string): Promise<CurrentUser>;
+  /** POST /api/auth/logout */
   signOut(): Promise<void>;
   /** Calls `onSignedOut` whenever a request finds the session gone. Returns an unsubscribe function. */
   onSignedOut(onSignedOut: () => void): () => void;
@@ -39,8 +39,8 @@ export interface ApiClient {
   watchReview(packetId: string, onPhase: (phase: ReviewPhase) => void): () => void;
   /** POST /api/packets/{id}/rerun; FR-26: the re-run is a new packet with its own id */
   rerun(packetId: string): Promise<{ packetId: string }>;
-  /** GET /api/plugins/{pluginId}/passages/{chunkId} (not in SPEC v0.2 or enrollcheck-web yet) */
-  getPassage(pluginId: string, chunkId: string): Promise<Passage>;
+  /** GET /api/plugins/{pluginId}/passages/{chunkId}?requirementId= (not in SPEC v0.2 yet; enrollcheck-web PR #17) */
+  getPassage(pluginId: string, chunkId: string, requirementId?: string): Promise<Passage>;
   /** POST /api/packets/{id}/findings/{findingId}/review (FR-28; not in SPEC v0.2 yet) */
   markReviewed(packetId: string, findingId: string, note: string): Promise<void>;
   /** GET /api/packets/{id}/audit */

@@ -2,7 +2,7 @@
 // This file stands in for what the server and the plugins will send through the API, so it is the only place in
 // the frontend that holds domain words (UI-11). scripts/check-domain-words.mjs exempts this folder only.
 // Regulation excerpts are placeholder text written for the demo, not the regulations' wording.
-import type { Action, AuditEvent, Packet, Passage, Plugin } from "@/api/types";
+import type { Action, AuditEvent, CurrentUser, Packet, Passage, Plugin } from "@/api/types";
 
 export const plugins: Plugin[] = [
   {
@@ -34,16 +34,6 @@ export const plugins: Plugin[] = [
       { id: "employeeName", label: "Employee name", type: "text", required: true },
       { id: "dateOfBirth", label: "Date of birth", type: "date", required: true, sensitive: "dob" },
       { id: "startDate", label: "First day of work", type: "date", required: true },
-      {
-        id: "residency",
-        label: "Tax residency",
-        type: "choice",
-        required: false,
-        options: [
-          { value: "resident", label: "Resident" },
-          { value: "nonresident-alien", label: "Nonresident alien" },
-        ],
-      },
       { id: "email", label: "Employee email", type: "email", required: true },
     ],
     documentTypes: [
@@ -368,3 +358,11 @@ export const audit: Record<string, AuditEvent[]> = {
     { seq: 13, timestamp: t(70), actor: "ApprovalActor", eventType: "APPROVAL_DECIDED", summary: "Rejected the document request a-497: We already called the family about this.", user: "Sam Rivera", payload: { actionId: "a-497", decision: "REJECTED", by: "sam.rivera" } },
   ],
 };
+
+/** Synthetic people, one per role (DESIGN.md pattern k). */
+export const organization = { orgId: "org-0001", name: "Maple Grove Services" };
+export const users: CurrentUser[] = [
+  { userId: "u-0001", name: "Sam Rivera", email: "sam.rivera@example.org", role: "STAFF", organization },
+  { userId: "u-0002", name: "Jordan Lee", email: "jordan.lee@example.org", role: "ORG_ADMIN", organization },
+  { userId: "u-0003", name: "Pat Quinn", email: "pat.quinn@example.org", role: "PLATFORM_ADMIN", organization: null },
+];

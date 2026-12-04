@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Menu } from "lucide-react";
 import { NavLink, Outlet, useLocation } from "react-router";
-import type { Plugin } from "@/api/types";
+import type { CurrentUser, Plugin, Role } from "@/api/types";
 import { useApi } from "@/api/context";
 import { useAuth } from "@/components/Auth";
 import { PluginBadge } from "@/components/PluginBadge";
@@ -21,11 +21,30 @@ export function useActivePlugin(plugin: Plugin | null | undefined) {
   }, [plugin, set]);
 }
 
-const NAV = [
-  { to: "/", label: "Packets", end: true },
-  { to: "/new", label: "New packet", end: false },
-  { to: "/approvals", label: "Approvals", end: false },
+// DESIGN.md pattern k: each role sees only its own screens (UI-15). "Admin" joins the Org admin's list once the
+// first admin screen exists.
+const NAV: { to: string; label: string; end: boolean; roles: Role[] }[] = [
+  { to: "/", label: "Packets", end: true, roles: ["STAFF", "ORG_ADMIN"] },
+  { to: "/new", label: "New packet", end: false, roles: ["STAFF", "ORG_ADMIN"] },
+  { to: "/approvals", label: "Approvals", end: false, roles: ["STAFF", "ORG_ADMIN"] },
+  { to: "/", label: "Organizations", end: true, roles: ["PLATFORM_ADMIN"] },
 ];
+
+/** The user menu: name, organization (or "Platform admin"), and "Sign out" (DESIGN.md app-header). */
+function UserMenu({ user, onSignOut, className }: { user: CurrentUser; onSignOut: () => void; className?: string }) {
+  const where = user.organization?.name ?? (user.role === "PLATFORM_ADMIN" ? "Platform admin" : null);
+  return (
+    <div className={cn("flex items-center gap-sm", className)}>
+      <div className="grid min-w-0 text-right">
+        <span className="truncate text-body-sm-medium">{user.name}</span>
+        {where && <span className="truncate text-body-sm text-ink-muted">{where}</span>}
+      </div>
+      <Button variant="ghost" type="button" onClick={onSignOut}>
+        Sign out
+      </Button>
+    </div>
+  );
+}
 
 export function AppShell() {
   const [plugin, setPlugin] = useState<Plugin | null>(null);
@@ -60,8 +79,8 @@ export function AppShell() {
           </Button>}
           {signedIn && <nav id="main-nav" aria-label="Main" className={cn("order-last w-full lg:order-none lg:w-auto", !menuOpen && "hidden lg:block")}>
             <ul className="flex flex-col lg:flex-row lg:gap-xs">
-              {NAV.map((n) => (
-                <li key={n.to}>
+              {NAV.filter((n) => auth.state === "signedIn" && n.roles.includes(auth.user.role)).map((n) => (
+                <li key={n.label}>
                   <NavLink
                     to={n.to}
                     end={n.end}
@@ -77,17 +96,17 @@ export function AppShell() {
                 </li>
               ))}
             </ul>
+            {auth.state === "signedIn" && (
+              <UserMenu
+                user={auth.user}
+                onSignOut={() => void auth.signOut()}
+                className="justify-between border-t border-hairline py-xs pl-sm lg:hidden [&>div]:text-left"
+              />
+            )}
           </nav>}
           <div className="ml-auto flex items-center gap-md">
             <PluginBadge plugin={plugin} fallback="All checklists" />
-            {auth.state === "signedIn" && (
-              <>
-                <span className="text-body-sm text-ink-muted">{auth.user.name}</span>
-                <Button variant="ghost" type="button" onClick={() => void auth.signOut()}>
-                  Sign out
-                </Button>
-              </>
-            )}
+            {auth.state === "signedIn" && <UserMenu user={auth.user} onSignOut={() => void auth.signOut()} className="hidden lg:flex" />}
           </div>
         </div>
       </header>
