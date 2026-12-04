@@ -33,6 +33,11 @@ public final class RetryingLlmClient implements LlmClient {
   }
 
   @Override
+  public String provider() {
+    return delegate.provider();
+  }
+
+  @Override
   public CompletionStage<LlmResponse> complete(LlmRequest request) {
     return attempt(request, 1, List.of());
   }

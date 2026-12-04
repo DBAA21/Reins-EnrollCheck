@@ -30,8 +30,7 @@ class OnboardingPluginTest {
         .containsExactly("OB-01", "OB-02", "OB-03", "OB-04", "OB-05", "OB-06", "OB-07");
     assertThat(set.applicantFields()).extracting(f -> f.id(), f -> f.type()).containsExactly(
         tuple("employeeName", ApplicantField.Type.TEXT), tuple("dateOfBirth", ApplicantField.Type.DATE),
-        tuple("startDate", ApplicantField.Type.DATE), tuple("residency", ApplicantField.Type.CHOICE),
-        tuple("email", ApplicantField.Type.EMAIL));
+        tuple("startDate", ApplicantField.Type.DATE), tuple("email", ApplicantField.Type.EMAIL));
     assertThat(found.rules()).extracting(r -> r.ruleId()).containsExactly("OB-05:signed-or-declined");
     assertThat(set.sensitivity("dateOfBirth")).contains(org.enrollcheck.api.SensitiveKind.DOB);
     assertThat(found.actionsRequiringApproval()).singleElement().satisfies(a -> {

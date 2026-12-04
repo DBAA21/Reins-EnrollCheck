@@ -6,7 +6,6 @@
     "employeeName" : "Arjun Specimen",
     "dateOfBirth" : "1984-05-08",
     "startDate" : "2026-09-15",
-    "residency" : "resident",
     "email" : "Arjun.Specimen@example.org"
   },
   "documents" : [ {

@@ -12,7 +12,8 @@ update the screen and button names below if they differ.
 1. Build once: `mvn -q -DskipTests package`.
 2. Start a clean server. Pick one:
    - offline, free and repeatable: `java -jar enrollcheck-web/target/enrollcheck-web.jar --enrollcheck.web.data-dir=/tmp/ec-demo`
-   - with Claude (costs a few cents per packet; owner approval): `set -a; source .env; set +a`, then the same command
+   - with the platform default model (costs a few cents per packet; owner approval): `set -a; source .env; set +a`
+     (`.env` holds `ANTHROPIC_API_KEY` and `ENROLLCHECK_LLM_MODEL`; no model is pinned, D18), then the same command
      with `--enrollcheck.web.llm=claude`.
 3. Open http://127.0.0.1:8080 in Chrome. Keep a second window signed in as the admin (`alex` / `alex-demo`).
 4. Have these folders open in Finder, ready to drag:

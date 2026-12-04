@@ -6,7 +6,6 @@
     "employeeName" : "Ingrid Demoson",
     "dateOfBirth" : "1994-09-11",
     "startDate" : "2026-09-17",
-    "residency" : "resident",
     "email" : "Ingrid.Demoson@example.org"
   },
   "documents" : [ {

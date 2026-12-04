@@ -12,7 +12,8 @@ import org.junit.jupiter.api.Test;
 
 /**
  * One real call to the Claude API with a tool (M1 done-criterion). Costs a fraction of a cent. Runs
- * only under {@code mvn -q verify -Pintegration}, and is skipped when ANTHROPIC_API_KEY is unset.
+ * only under {@code mvn -q verify -Pintegration}, and is skipped when ANTHROPIC_API_KEY or ENROLLCHECK_LLM_MODEL is
+ * unset.
  */
 @Tag("integration")
 class AnthropicLlmClientIT {
@@ -21,8 +22,13 @@ class AnthropicLlmClientIT {
   void realCallUsesTheToolAndReportsUsage() throws Exception {
     assumeTrue(System.getenv("ANTHROPIC_API_KEY") != null && !System.getenv("ANTHROPIC_API_KEY").isBlank(),
         "ANTHROPIC_API_KEY is not set");
+    // D18: no pinned model; the platform default comes from the environment.
+    String model = System.getenv("ENROLLCHECK_LLM_MODEL");
+    assumeTrue(model != null && !model.isBlank(), "ENROLLCHECK_LLM_MODEL is not set");
+    var connection = new ModelConnection("anthropic", model, "low", java.util.Map.of(),
+        new ModelConnection.Capabilities(true, true, java.util.Set.of()));
     var client = new RetryingLlmClient(
-        AnthropicLlmClient.fromEnv("claude-opus-5-5", "low", Duration.ofSeconds(120)), 3, Duration.ofSeconds(1));
+        AnthropicLlmClient.fromEnv(connection, Duration.ofSeconds(120)), 3, Duration.ofSeconds(1));
     var schema = Json.mapper().readTree("""
         { "type": "object", "additionalProperties": false, "required": ["answer"],
           "properties": { "answer": { "type": "string" } } }""");
@@ -35,7 +41,7 @@ class AnthropicLlmClientIT {
 
     System.out.printf("served model=%s stop=%s in=%d out=%d%n",
         response.model(), response.stopReason(), response.inputTokens(), response.outputTokens());
-    assertThat(response.model()).startsWith("claude-opus-5-5");
+    assertThat(response.model()).startsWith(model);
     assertThat(response.inputTokens()).isPositive();
     assertThat(response.stopReason()).isEqualTo(StopReason.TOOL_USE);
     assertThat(response.toolUses()).singleElement().satisfies(u -> {

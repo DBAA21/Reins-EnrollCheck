@@ -6,7 +6,6 @@
     "employeeName" : "Arjun Mockley",
     "dateOfBirth" : "1996-11-23",
     "startDate" : "2026-10-09",
-    "residency" : "resident",
     "email" : "Arjun.Mockley@example.org"
   },
   "documents" : [ {

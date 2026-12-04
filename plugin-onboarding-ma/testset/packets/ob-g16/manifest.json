@@ -6,7 +6,6 @@
     "employeeName" : "Priya Demoson",
     "dateOfBirth" : "2002-02-16",
     "startDate" : "2026-09-14",
-    "residency" : "resident",
     "email" : "Priya.Demoson@example.org"
   },
   "documents" : [ {

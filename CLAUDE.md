@@ -51,6 +51,6 @@ Plugins will later move to their own repositories. Until then, keep them extract
 - Lint after editing DESIGN.md: `npx -y @google/design.md@0.4.0 lint DESIGN.md` (pinned version, see docs/design/reference/README.md).
 
 ## Secrets
-- The API key lives only in the local, git-ignored `.env`, which is never committed. Load it before starting: `set -a; source .env; set +a`. The code reads only environment variables (ANTHROPIC_API_KEY, POSTGRES_*, NEO4J_*, the first platform admin's email and password).
+- The API key lives only in the local, git-ignored `.env`, which is never committed. Load it before starting: `set -a; source .env; set +a`. The code reads only environment variables (ANTHROPIC_API_KEY, ENROLLCHECK_LLM_* for the platform default model, ENROLLCHECK_DATA_DIR, POSTGRES_*, NEO4J_*, the first platform admin's email and password). No model is pinned (D18).
 - Never print a key or put it in a command, log, test fixture or any other file.
 - Claude does not read `.env` (deny rule in .claude/settings.json).

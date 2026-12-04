@@ -9,7 +9,10 @@ java -jar enrollcheck-web/target/enrollcheck-web.jar          # http://127.0.0.1
 ```
 
 It listens on localhost only and keeps packets, reports and audit logs in the git-ignored `data/` folder. With
-`--enrollcheck.web.llm=claude` it uses Claude; load the key first (`set -a; source .env; set +a`).
+`--enrollcheck.web.llm=claude` it uses the platform default model. No model is pinned (D18): put
+`ANTHROPIC_API_KEY` and `ENROLLCHECK_LLM_MODEL` (the model id) in `.env` and load it first
+(`set -a; source .env; set +a`). Other model settings (`ENROLLCHECK_LLM_PROVIDER`, `_EFFORT`, `_ACCEPTED_SAMPLING`,
+`ENROLLCHECK_JUDGE_MODEL`, ...) and the data folder (`ENROLLCHECK_DATA_DIR`) are listed in docs/DECISIONS.md.
 The REST API (SPEC section 4) so far: `GET /api/plugins`, `POST /api/packets` (multipart: `pluginId`,
 `applicant` and `documentTypes` as JSON, `files`), `GET /api/packets`, `GET /api/packets/{id}`, and for the document
 viewer `GET /api/packets/{id}/documents/{docId}/pages` (page text, evidence highlights, sensitive ranges) and

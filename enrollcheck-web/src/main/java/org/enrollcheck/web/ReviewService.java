@@ -22,7 +22,7 @@ import org.enrollcheck.core.actors.SessionDeps;
 import org.enrollcheck.core.approval.Approver;
 import org.enrollcheck.core.config.EnrollCheckSettings;
 import org.enrollcheck.core.knowledge.InMemoryKnowledgeStore;
-import org.enrollcheck.core.llm.AnthropicLlmClient;
+import org.enrollcheck.core.llm.LlmClients;
 import org.enrollcheck.core.llm.LlmClient;
 import org.enrollcheck.core.llm.OfflineLlmClient;
 import org.enrollcheck.core.llm.RetryingLlmClient;
@@ -74,7 +74,7 @@ public class ReviewService implements DisposableBean {
               "enrollcheck.web.llm=claude needs ANTHROPIC_API_KEY in the environment; use fake to run offline");
         }
         yield new RetryingLlmClient(
-            AnthropicLlmClient.fromEnv(settings.model(), settings.effort(), settings.requestTimeout()),
+            LlmClients.create(settings.defaultConnection(), settings.requestTimeout()),
             settings.maxAttempts(), settings.retryBaseDelay());
       }
       default -> throw new IllegalStateException("enrollcheck.web.llm must be fake or claude, not " + choice);

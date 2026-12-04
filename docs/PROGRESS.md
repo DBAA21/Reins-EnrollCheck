@@ -20,6 +20,30 @@ Milestones are defined in docs/requirements.md section 16 (v0.3, adopted 2026-12
 - Next:
 -->
 
+### 2026-12-03 — Owner decisions: model connections (D18), D12 closed, FileStore (branch `decisions-models-d12-filestore`)
+- Spec (docs/requirements.md):
+  - New subsection "Model connections" (LM-01..LM-09) in Section 4, plus a Model connection screen (Should).
+  - NFR-07 rewritten.
+  - Section 13: evaluation runs on the platform default model, and config 3 runs `--repeat 3` on both plugins.
+  - Per-organization embeddings are out of scope.
+  - D12 and D18 decided.
+  - OB-04 has no variant; the `residency` field is gone from the Section 6 excerpt and the Section 7 form.
+  - DS-07 (FileStore) added.
+  - M1 gains LM-01/02/05/09 and DS-07; M5 gains LM-03, the OpenAI-compatible adapter, LM-06, LM-07 and LM-08.
+  - Model, file and secret settings listed as environment variables.
+- Code:
+  - `ModelConnection` (provider, model, settings, capabilities) and `LlmClients.create`.
+  - The Anthropic adapter takes a connection and sends a sampling setting only when the model accepts it (LM-05).
+  - reference.conf pins no model; `ENROLLCHECK_LLM_MODEL` and the other `ENROLLCHECK_LLM_*` variables fill it. The CLI and web build clients through `LlmClients`, and `--llm claude` without a model stops with a plain message. `AnthropicLlmClientIT` reads the model from the environment.
+  - `core.files.FileStore` + `LocalFileStore` (`ENROLLCHECK_DATA_DIR`). The web data folder and the CLI output folder come from the environment.
+  - onboarding-ma: `residency` removed from the plugin, samples, generator config and the regenerated test set.
+- Decision records in docs/DECISIONS.md: "Model connections (D18) and NFR-07", "D12 closed", "File storage behind an interface (DS-07)", "Settings from environment variables".
+- Note for the paid batch above: it now also needs `ENROLLCHECK_LLM_MODEL` in `.env`.
+- Left for M1: wiring uploads through FileStore, plus the DS-07 and LM-01 ArchUnit rules; LM-09 (provider and model on every LLM_REQUEST event).
+- Evidence:
+  - `mvn -q test`, exit 0: 445 tests (cli 81, core 213, plugin-api 20, testkit 11, web 62, daycare 30, onboarding 23, stub 5), 0 failures. New: `ModelConnectionTest` (6, including the LM-05 test) and `LocalFileStoreTest` (5).
+  - Test-set regeneration (`generate testset/generator.yaml` + `make_hand_cases.py`): the diff is exactly 25 removed `residency` lines.
+
 ### 2026-12-03 — Requirements v0.3 adopted (branch `spec-v0.3`)
 - The owner gave requirements v0.3 (multi-tenant: organizations, three roles, PostgreSQL + Flyway in a new enrollcheck-store module, per-organization files and knowledge, admin screens, isolation suite, two-organization demo). The owner chose to take it as written and reopen the decisions it contradicts.
 - Done:
