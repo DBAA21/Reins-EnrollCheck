@@ -11,10 +11,13 @@ import { WIDE, useMediaQuery } from "@/hooks/useMediaQuery";
 export function CitationPanel({
   pluginId,
   citation,
+  requirementId,
   opener,
   onClose,
 }: {
   pluginId: string;
+  /** The finding's requirement, so "Why this applies" can name it. */
+  requirementId?: string;
   citation: Citation | null;
   opener: HTMLElement | null;
   onClose: () => void;
@@ -43,15 +46,15 @@ export function CitationPanel({
               Rule {citation.ruleId} · {citation.sectionLabel}
             </SheetDescription>
           </SheetHeader>
-          <PassageBody pluginId={pluginId} chunkId={citation.chunkId} />
+          <PassageBody pluginId={pluginId} chunkId={citation.chunkId} requirementId={requirementId} />
         </SheetContent>
       )}
     </Sheet>
   );
 }
 
-function PassageBody({ pluginId, chunkId }: { pluginId: string; chunkId: string }) {
-  const p = useLoad((api) => api.getPassage(pluginId, chunkId), [pluginId, chunkId]);
+function PassageBody({ pluginId, chunkId, requirementId }: { pluginId: string; chunkId: string; requirementId?: string }) {
+  const p = useLoad((api) => api.getPassage(pluginId, chunkId, requirementId), [pluginId, chunkId, requirementId]);
   if (p.state === "loading") return <LoadingRows rows={3} label="Loading the regulation" />;
   if (p.state === "error")
     return (

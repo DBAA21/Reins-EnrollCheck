@@ -95,8 +95,9 @@ export class HttpApiClient implements ApiClient {
     return this.request<{ packetId: string }>("POST", `/api/packets/${enc(packetId)}/rerun`);
   }
 
-  getPassage(pluginId: string, chunkId: string) {
-    return this.request<Passage>("GET", `/api/plugins/${enc(pluginId)}/passages/${enc(chunkId)}`);
+  getPassage(pluginId: string, chunkId: string, requirementId?: string) {
+    const q = requirementId ? `?requirementId=${enc(requirementId)}` : "";
+    return this.request<Passage>("GET", `/api/plugins/${enc(pluginId)}/passages/${enc(chunkId)}${q}`);
   }
 
   markReviewed(packetId: string, findingId: string, note: string) {

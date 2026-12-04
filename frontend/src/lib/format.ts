@@ -10,6 +10,9 @@ export const formatDate = (iso: string) => {
   return DATE.format(d);
 };
 export const formatTime = (iso: string) => TIME.format(new Date(iso));
+const TIME_SECONDS = new Intl.DateTimeFormat("en-US", { hour: "numeric", minute: "2-digit", second: "2-digit", timeZoneName: "short" });
+/** Time with seconds and zone, for rows under a day heading (DESIGN.md pattern e). */
+export const formatTimeSeconds = (iso: string) => TIME_SECONDS.format(new Date(iso));
 export const formatDateTime = (iso: string) => DATE_TIME.format(new Date(iso));
 
 export function waitingFor(iso: string, now = Date.now()) {

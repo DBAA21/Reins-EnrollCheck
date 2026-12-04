@@ -20,7 +20,7 @@ java -jar enrollcheck-web/target/enrollcheck-web.jar    # http://127.0.0.1:8080
 cd frontend && npm run dev:api                          # http://127.0.0.1:5173, /api proxied to :8080
 ```
 
-Sign in with a demo account from `enrollcheck-web/src/main/resources/application.yml`. The proxy keeps the browser's Host header, so the web app's origin check treats the dev server's requests as same-origin. The regulation passage endpoint (`getPassage`) doesn't exist on the server yet, so the citation panel shows its error state there.
+Sign in with a demo account from `enrollcheck-web/src/main/resources/application.yml`. The proxy keeps the browser's Host header, so the web app's origin check treats the dev server's requests as same-origin. The regulation passage endpoint (`getPassage`) comes with enrollcheck-web PR #17; on an older server the citation panel shows its error state.
 
 ## Checks (the same steps the CI `frontend` job runs)
 

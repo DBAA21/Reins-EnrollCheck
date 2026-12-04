@@ -14,7 +14,7 @@ const buttonVariants = cva(
           "rounded-md bg-primary px-lg text-on-primary hover:bg-primary-hover active:bg-primary-pressed disabled:bg-hairline disabled:text-ink-muted",
         secondary:
           "rounded-md border border-border-control bg-canvas px-[19px] text-ink hover:bg-surface-hover disabled:border-hairline disabled:bg-hairline disabled:text-ink-muted",
-        ghost: "rounded-sm bg-canvas px-sm text-ink hover:bg-surface-hover disabled:text-ink-muted",
+        ghost: "rounded-sm bg-transparent px-sm text-ink hover:bg-surface-hover disabled:text-ink-muted",
         danger:
           "rounded-md bg-danger-fg px-lg text-on-primary hover:opacity-90 disabled:bg-hairline disabled:text-ink-muted",
       },
