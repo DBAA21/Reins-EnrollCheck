@@ -31,6 +31,11 @@ export const NOT_APPLICABLE: StatusInfo = { label: "Not applicable", tone: "neut
 export const NOT_CHECKED: StatusInfo = { label: "Not checked", tone: "neutral", icon: CircleDashed, severity: 0 };
 export const NO_VALID_CITATION: StatusInfo = { label: "No valid citation", tone: "neutral", icon: Link2Off, severity: 0 };
 /** Reserved (warning tone), unmapped in v1. Shown only on the design page. */
+// DESIGN.md pattern l: admin screens.
+export const USER_DISABLED: StatusInfo = { label: "Disabled", tone: "neutral", icon: CircleMinus, severity: 0 };
+export const CHECKLIST_ON: StatusInfo = { label: "On", tone: "success", icon: CircleCheck, severity: 0 };
+export const CHECKLIST_OFF: StatusInfo = { label: "Off", tone: "neutral", icon: CircleMinus, severity: 0 };
+export const ROLE_LABEL = { STAFF: "Staff", ORG_ADMIN: "Org admin", PLATFORM_ADMIN: "Platform admin" } as const;
 export const EXPIRING_SOON: StatusInfo = { label: "Expiring soon", tone: "warning", icon: ClockAlert, severity: 0 };
 export const APPROVAL_REMINDER = (n: number, of: number): StatusInfo => ({
   label: `Approval reminder ${n} of ${of}`, tone: "neutral", icon: Bell, severity: 0,

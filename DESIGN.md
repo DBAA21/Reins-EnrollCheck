@@ -731,7 +731,6 @@ Prompts and rules for agents building EnrollCheck screens. Read this whole file 
 
 ## Known Gaps
 
-- **Draft editing (FR-19, UI-08 'edit') is not designed.** The approval preview is read-only until a pattern for editing a draft, showing the edit, and logging it is added here.
 - **Dark theme** isn't defined. Don't invert the light tokens; a dark theme needs its own validated pairs.
 - **Charts, print styles, date pickers and multi-select** aren't specified. Specify them here before building.
 - **Admin screens** (Users, Checklists, Knowledge, Requirements, Settings, Model connection, Organizations) aren't designed yet beyond their place in pattern k. Each gets its Iteration Guide entry before it is built.
@@ -782,6 +781,11 @@ A row in a `list-group`, `{spacing.md}` / `{spacing.lg}` padding, with hover `{c
 - The citation line reads "No rule was found for this issue. Check it yourself before acting on it."
 - It never goes into a document request: only double-checked issues do (FR-15, D16). A secondary "Mark as reviewed" button opens a dialog with an optional note. The mark clears the unsupported flag and is logged.
 
+**Dismissing an issue (UI-07).** Once the review has finished, every shown issue has a ghost "Dismiss issue" button at the end of its row (`circle-x`).
+- It opens a `dialog` "Dismiss this issue?" with the issue's sentence repeated in the body, a required `textarea` "Why is this issue wrong? (required)", helper text "Your name and reason are saved in the audit log.", and a footer with ghost "Cancel" and primary "Dismiss issue". An empty reason shows an inline error on submit.
+- A dismissed issue counts for nothing: it leaves its group and the who-has-to-act summary, and moves to a collapsed "Dismissed (n)" disclosure at the end of the Issues tab. There each row shows the issue's sentence and "Dismissed by Sam Rivera: wrong document type", in `{typography.body-sm}` `{colors.ink-muted}`, with no status tag.
+- Dismissing can't be undone in v1. While the review is still running, the button isn't shown.
+
 ### c. Citations open in a side panel
 
 - Choosing a rule name opens the `side-panel` without leaving the review. The issue list keeps its scroll position and selection.
@@ -795,17 +799,18 @@ Every outbound email is a **document request** (see the glossary), and every doc
 
 - **PROPOSED**: never in the approval queue. It appears only in the audit log, and in report.html for a review that stopped before approval.
 - **PENDING_APPROVAL** ("Waiting for approval"): in the queue, actionable.
-- **APPROVED** ("Approved"): shown briefly, until the outbox write finishes.
-- **EXECUTED** ("Saved to outbox"): read-only.
+- **APPROVED** ("Approved"): shown briefly in the preview, until the outbox write finishes.
+- **EXECUTED** ("Saved to outbox"): read-only, on the Outbox screen (pattern l), not in the Approvals tabs.
 - **REJECTED** ("Rejected"): read-only, always with the reason.
 - **ESCALATED** ("Escalated"): in the queue for admins, always with why.
 
-- **Tabs**: Waiting for approval · Escalated · Saved to outbox · Rejected, each with a count. Approved items appear under "Saved to outbox" with the Approved tag until the write finishes.
+- **Tabs**: Waiting for approval · Escalated · Rejected, each with a count. Approved document requests leave Approvals and appear on the Outbox screen.
 - **Queue**: a `list-group`, not a table, so nothing wraps in the narrow column. Each row is one button that selects it (selected: `{colors.surface-selected}` and the 3px ink left bar). First line: the packet's applicant name in `{typography.body-medium}`, and the waiting time ("Waiting 12 min") or decision time on the right. Second line, in `{typography.body-sm}` `{colors.ink-muted}`: the recipient ("To" role, name or email), then the status tag and approval-reminder badges on the right. FR-17 approval reminders show as a neutral `bell` tag, "Approval reminder 1 of 2" (UI-09).
 - **Preview**: the full email exactly as it will be saved: To, Subject, body in `{typography.body}`, and the issues it is based on as links. Personal data follows pattern g. The preview header says "Sensitive details are hidden here and in the email" when that's true.
 - **Actions** (Waiting for approval only), right-aligned in the preview footer:
   - `button-secondary` **"Reject"** opens a `dialog` "Reject this document request?". It has a required `textarea` "Reason (required)", helper text "The reason is saved in the audit log.", and a footer with ghost "Cancel" and primary "Reject". An empty reason shows an inline error on submit.
   - `button-primary` **"Approve"** records the decision with the signed-in user (FR-16, UI-08). Then a success toast says "Approved. The document request was saved to the outbox."
+  - `button-secondary` **"Edit draft"** sits at the left end of the same footer (UI-08 edit, FR-19). It turns the body into a `textarea` (same 680px width, at least 12 rows) holding the draft, with helper text "Your edited version is saved to the outbox, and the change is recorded in the audit log." The footer becomes ghost "Cancel editing" and primary "Approve edited version"; Reject isn't offered while editing (reject the original instead). An empty draft shows an inline error. To, Subject and the linked issues can't be edited.
 - **Escalated** items say why in one line: "No decision after 2 approval reminders. An admin needs to decide." Whether an admin can still approve or reject an escalated item comes from the SPEC (see the open question in docs/DECISIONS.md).
 - **Read-only items** show who decided and when: "Rejected by Sam Rivera at 2:14 PM: Wrong recipient."
 - **Copy**: the button is "Approve". No label, toast or helper text in v1 says "send" or "sent". The word becomes "Sent" only if real delivery is ever added (FR-18).
@@ -924,8 +929,8 @@ Every signed-in person works inside one organization (requirements section 4), a
 
 | Role | Primary navigation | Home |
 |---|---|---|
-| Staff | Packets · New packet · Approvals | Packets |
-| Org admin | Packets · New packet · Approvals · Admin | Packets |
+| Staff | Packets · New packet · Approvals · Outbox | Packets |
+| Org admin | Packets · New packet · Approvals · Outbox · Admin | Packets |
 | Platform admin | Organizations | Organizations |
 
 - **Admin** opens the Org admin area. It has a secondary navigation of `tab`-styled links under its page header, listing only the admin screens that exist: Users · Checklists · Knowledge · Requirements · Settings · Model connection.
@@ -933,6 +938,24 @@ Every signed-in person works inside one organization (requirements section 4), a
 - Opening a route the role can't use shows the regular Not found page, so a hidden screen can't be discovered by its URL. The server refuses the call as well (AC-04); the page never relies on hiding alone.
 - The organization's name is always in the `app-header` user menu (requirements section 5). Pages don't repeat it.
 - Copy names roles as "Platform admin", "Org admin" and "Staff" (pattern h glossary).
+
+### l. Outbox and admin screens
+
+**Outbox** (requirements section 5, FR-18): every document request that was approved and saved to the outbox, newest first.
+- Same two-region layout and queue rows as Approvals (pattern d), read-only, with no tabs. The queue row's right side shows "Saved Mar 3, 2026, 2:14 PM".
+- A `notification-info` under the page header: "EnrollCheck doesn't email anyone yet. Approved document requests are saved here so you can check them." This is the requirement's "simulated" label; the copy rule against "send" and "sent" still holds.
+- The preview shows To, Subject, the body, the issues it is based on, "Approved by Sam Rivera at 2:14 PM" and, when the server says so, "Edited before approval by Sam Rivera". The file name (`outbox/...`) appears only in a collapsed "Technical details".
+- Empty: "Nothing in the outbox yet" / "Approved document requests appear here."
+
+**Admin area** (Org admin only, pattern k): page header "Admin" (`heading-lg`) with the tab-styled links under it. Each admin screen is one `list-group` or data table, a primary action in the page header, and dialogs for changes. Changes apply right away and end in a success toast; there is no separate save step.
+
+- **Users** (AC-03, AC-06): a data table with Name (and email below it in `{typography.body-sm}` `{colors.ink-muted}`), Role ("Org admin" or "Staff"), Status, Last signed in, and a ghost "Edit" per row. Status is plain text "Active", or a neutral status tag "Disabled".
+  - Primary "Add user" opens a `dialog` "Add a user": Name, Email, Role (radio: Staff, Org admin) and Initial password (at least 12 characters, helper "Share it with them in person. EnrollCheck doesn't email anyone yet."). Footer: ghost "Cancel", primary "Add user".
+  - "Edit" opens "Edit Sam Rivera": Name, Role, and Status (radio: Active, Disabled; helper "A disabled user can't sign in. Their past decisions stay in the audit log."). Footer: ghost "Cancel", primary "Save changes".
+  - Your own row can't be disabled or demoted: those options are left out of your own Edit dialog, with the helper "You can't disable or demote your own account." The server enforces it too.
+- **Checklists** (PI-01): a `list-group` of every installed checklist by display name, with "On" (success tag `circle-check`) or "Off" (neutral tag) and a secondary "Turn on" or "Turn off" at the end of the row.
+  - "Turn on" applies right away. "Turn off" opens a `dialog` "Turn off Childcare enrollment?": "Staff can't start new packets with this checklist. Existing packets, approvals and audit logs stay." Footer: ghost "Cancel", primary "Turn off".
+  - When every checklist is off, New packet shows an empty state: "No checklists are turned on" / "An Org admin can turn them on in Admin → Checklists."
 
 ### j. Static report (report.html)
 

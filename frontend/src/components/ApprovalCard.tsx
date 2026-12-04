@@ -2,26 +2,41 @@ import { useId, useState } from "react";
 import { Link } from "react-router";
 import type { Action } from "@/api/types";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Notification } from "@/components/Notification";
+import { ReasonDialog } from "@/components/ReasonDialog";
 import { StatusTag } from "@/components/StatusTag";
 import { ACTION_STATUS, APPROVAL_REMINDER } from "@/lib/status";
 import { formatDateTime, formatTime } from "@/lib/format";
 
-// DESIGN.md pattern d: the full document request exactly as it will be saved, then "Reject" (secondary, asks
-// for a reason) and "Approve" (primary). v1 copy never says "send" or "sent" (FR-18).
+// DESIGN.md pattern d: the full document request exactly as it will be saved, then "Edit draft" (UI-08),
+// "Reject" (secondary, asks for a reason) and "Approve" (primary). Read-only once decided (Outbox, pattern l).
+// v1 copy never says "send" or "sent" (FR-18).
 export function ApprovalCard({
   action: a,
   onDecide,
 }: {
   action: Action;
-  onDecide: (decision: "APPROVE" | "REJECT", reason?: string) => Promise<void>;
+  onDecide: (decision: "APPROVE" | "REJECT", options?: { reason?: string; editedDraft?: string }) => Promise<void>;
 }) {
   const pending = a.status === "PENDING_APPROVAL";
   const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState<string | null>(null);
+  const [draftError, setDraftError] = useState(false);
   const titleId = useId();
+  const draftId = useId();
+  const editing = pending && draft !== null;
+
+  const run = async (fn: () => Promise<void>) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await fn();
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <article aria-labelledby={titleId} className="grid gap-lg rounded-lg border border-hairline bg-canvas p-xl">
@@ -58,7 +73,32 @@ export function ApprovalCard({
           </>
         )}
       </dl>
-      <div className="max-w-[680px] rounded-lg border border-hairline px-lg py-md whitespace-pre-wrap">{a.body}</div>
+      {editing ? (
+        <div className="grid max-w-[680px] gap-xs">
+          <Label htmlFor={draftId}>Email text</Label>
+          <Textarea
+            id={draftId}
+            rows={12}
+            value={draft}
+            aria-invalid={draftError || undefined}
+            aria-describedby={`${draftId}-help${draftError ? ` ${draftId}-err` : ""}`}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              if (e.target.value.trim()) setDraftError(false);
+            }}
+          />
+          <p id={`${draftId}-help`} className="text-body-sm text-ink-muted">
+            Your edited version is saved to the outbox, and the change is recorded in the audit log.
+          </p>
+          {draftError && (
+            <p id={`${draftId}-err`} className="text-body-sm text-danger-fg">
+              Write the email text before approving.
+            </p>
+          )}
+        </div>
+      ) : (
+        <div className="max-w-[680px] rounded-lg border border-hairline px-lg py-md whitespace-pre-wrap">{a.body}</div>
+      )}
       {a.findingIds.length > 0 && (
         <p className="text-body-sm">
           Based on {a.findingIds.length === 1 ? "issue" : "issues"}{" "}
@@ -71,110 +111,77 @@ export function ApprovalCard({
         </p>
       )}
 
-      {pending ? (
+      {editing ? (
         <footer className="flex flex-wrap justify-end gap-sm">
-          <RejectDialog busy={busy} onReject={async (reason) => {
-            setBusy(true);
-            await onDecide("REJECT", reason);
-            setBusy(false);
-          }} />
+          <Button variant="ghost" type="button" onClick={() => { setDraft(null); setDraftError(false); }}>
+            Cancel editing
+          </Button>
           <Button
             variant="primary"
             type="button"
             aria-busy={busy}
-            onClick={async () => {
-              if (busy) return;
-              setBusy(true);
-              await onDecide("APPROVE");
-              setBusy(false);
-            }}
+            onClick={() =>
+              run(async () => {
+                if (!draft?.trim()) {
+                  setDraftError(true);
+                  document.getElementById(draftId)?.focus();
+                  return;
+                }
+                await onDecide("APPROVE", { editedDraft: draft });
+                setDraft(null);
+              })
+            }
           >
-            Approve
+            Approve edited version
           </Button>
         </footer>
+      ) : pending ? (
+        <footer className="flex flex-wrap items-center gap-sm">
+          <Button variant="secondary" type="button" onClick={() => setDraft(a.body)} disabled={busy}>
+            Edit draft
+          </Button>
+          <div className="ml-auto flex flex-wrap gap-sm">
+            <ReasonDialog
+              trigger={(open) => (
+                <Button variant="secondary" type="button" onClick={open} disabled={busy}>
+                  Reject
+                </Button>
+              )}
+              title="Reject this document request?"
+              description="Nothing is saved to the outbox."
+              label="Reason (required)"
+              help="The reason is saved in the audit log."
+              missing="Write a reason before rejecting."
+              action="Reject"
+              onConfirm={(reason) => run(() => onDecide("REJECT", { reason }))}
+            />
+            <Button variant="primary" type="button" aria-busy={busy} onClick={() => run(() => onDecide("APPROVE"))}>
+              Approve
+            </Button>
+          </div>
+        </footer>
       ) : (
-        a.decidedBy && (
-          <p className="text-body-sm text-ink-muted">
-            {ACTION_STATUS[a.status].label} by {a.decidedBy}
-            {a.decidedAt ? ` at ${formatDateTime(a.decidedAt)}` : ""}
-            {a.reason ? `: ${a.reason}` : ""}
-            {a.outboxFile ? ` · Outbox file ${a.outboxFile}` : ""}
-          </p>
-        )
+        <div className="grid gap-xxs text-body-sm text-ink-muted">
+          {a.decidedBy && (
+            <p>
+              {a.status === "EXECUTED" ? "Approved" : ACTION_STATUS[a.status].label} by {a.decidedBy}
+              {a.decidedAt ? ` at ${formatDateTime(a.decidedAt)}` : ""}
+              {a.reason ? `: ${a.reason}` : ""}
+            </p>
+          )}
+          {a.editedBy && <p>Edited before approval by {a.editedBy}</p>}
+          {a.outboxFile && (
+            <details>
+              <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-sm px-sm text-button text-ink hover:bg-surface-hover">
+                Technical details
+              </summary>
+              <p className="px-sm">
+                Outbox file <code className="text-code">{a.outboxFile}</code>
+              </p>
+            </details>
+          )}
+        </div>
       )}
     </article>
-  );
-}
-
-function RejectDialog({ busy, onReject }: { busy: boolean; onReject: (reason: string) => Promise<void> }) {
-  const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState("");
-  const [error, setError] = useState(false);
-  const id = useId();
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        setOpen(o);
-        if (!o) setError(false);
-      }}
-    >
-      <Button variant="secondary" type="button" onClick={() => setOpen(true)} disabled={busy}>
-        Reject
-      </Button>
-      <DialogContent
-        onInteractOutside={(e) => reason && e.preventDefault()}
-      >
-        <DialogHeader>
-          <DialogTitle>Reject this document request?</DialogTitle>
-          <DialogDescription>Nothing is saved to the outbox.</DialogDescription>
-        </DialogHeader>
-        <form
-          className="grid gap-lg"
-          noValidate
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (!reason.trim()) {
-              setError(true);
-              document.getElementById(`${id}-reason`)?.focus();
-              return;
-            }
-            await onReject(reason.trim());
-            setOpen(false);
-          }}
-        >
-          <div className="grid gap-xs">
-            <Label htmlFor={`${id}-reason`}>Reason (required)</Label>
-            <Textarea
-              id={`${id}-reason`}
-              value={reason}
-              aria-invalid={error || undefined}
-              aria-describedby={`${id}-help${error ? ` ${id}-err` : ""}`}
-              onChange={(e) => {
-                setReason(e.target.value);
-                if (e.target.value.trim()) setError(false);
-              }}
-              onBlur={() => setError(!reason.trim())}
-            />
-            <p id={`${id}-help`} className="text-body-sm text-ink-muted">
-              The reason is saved in the audit log.
-            </p>
-            {error && (
-              <p id={`${id}-err`} className="text-body-sm text-danger-fg">
-                Write a reason before rejecting.
-              </p>
-            )}
-          </div>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="ghost" type="button">Cancel</Button>
-            </DialogClose>
-            <Button variant="primary" type="submit" aria-busy={busy}>
-              Reject
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }

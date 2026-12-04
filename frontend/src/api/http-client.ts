@@ -1,5 +1,5 @@
 import type { ApiClient } from "./client";
-import type { Action, AuditEvent, CurrentUser, Decision, NewPacket, Packet, PacketSummary, Passage, Plugin, ReviewPhase, SensitiveKind } from "./types";
+import type { Action, AdminPlugin, AdminUser, AuditEvent, CurrentUser, NewUser, UserChange, Decision, NewPacket, Packet, PacketSummary, Passage, Plugin, ReviewPhase, SensitiveKind } from "./types";
 
 /** A failed request. `message` is the server's plain sentence (its `{message, problems}` body), safe to show. */
 export class ApiError extends Error {
@@ -134,5 +134,34 @@ export class HttpApiClient implements ApiClient {
 
   decide(actionId: string, d: Decision) {
     return this.request<Action>("POST", `/api/approvals/${enc(actionId)}`, d);
+  }
+
+  async listOutbox() {
+    const list = await this.request<Action[]>("GET", "/api/outbox");
+    return list.sort((a, b) => (b.decidedAt ?? b.createdAt).localeCompare(a.decidedAt ?? a.createdAt));
+  }
+
+  dismissFinding(packetId: string, findingId: string, reason: string) {
+    return this.request<void>("POST", `/api/packets/${enc(packetId)}/findings/${enc(findingId)}/dismiss`, { reason });
+  }
+
+  listUsers() {
+    return this.request<AdminUser[]>("GET", "/api/admin/users");
+  }
+
+  createUser(user: NewUser) {
+    return this.request<AdminUser>("POST", "/api/admin/users", user);
+  }
+
+  updateUser(userId: string, change: UserChange) {
+    return this.request<AdminUser>("POST", `/api/admin/users/${enc(userId)}`, change);
+  }
+
+  listAdminPlugins() {
+    return this.request<AdminPlugin[]>("GET", "/api/admin/plugins");
+  }
+
+  setPluginEnabled(pluginId: string, enabled: boolean) {
+    return this.request<AdminPlugin>("PUT", `/api/admin/plugins/${enc(pluginId)}`, { enabled });
   }
 }

@@ -2,7 +2,7 @@
 // This file stands in for what the server and the plugins will send through the API, so it is the only place in
 // the frontend that holds domain words (UI-11). scripts/check-domain-words.mjs exempts this folder only.
 // Regulation excerpts are placeholder text written for the demo, not the regulations' wording.
-import type { Action, AuditEvent, CurrentUser, Packet, Passage, Plugin } from "@/api/types";
+import type { Action, AdminUser, AuditEvent, CurrentUser, Packet, Passage, Plugin } from "@/api/types";
 
 export const plugins: Plugin[] = [
   {
@@ -366,3 +366,14 @@ export const users: CurrentUser[] = [
   { userId: "u-0002", name: "Jordan Lee", email: "jordan.lee@example.org", role: "ORG_ADMIN", organization },
   { userId: "u-0003", name: "Pat Quinn", email: "pat.quinn@example.org", role: "PLATFORM_ADMIN", organization: null },
 ];
+
+/** The organization's accounts on the Users screen (DESIGN.md pattern l). The first two are the mock sign-ins. */
+export const adminUsers: AdminUser[] = [
+  { userId: "u-0001", name: "Sam Rivera", email: "sam.rivera@example.org", role: "STAFF", active: true, lastSignInAt: at(20) },
+  { userId: "u-0002", name: "Jordan Lee", email: "jordan.lee@example.org", role: "ORG_ADMIN", active: true, lastSignInAt: at(5) },
+  { userId: "u-0004", name: "Casey Morgan", email: "casey.morgan@example.org", role: "STAFF", active: true, lastSignInAt: null },
+  { userId: "u-0005", name: "Drew Patel", email: "drew.patel@example.org", role: "STAFF", active: false, lastSignInAt: at(60 * 24 * 12) },
+];
+
+/** Checklists turned on for the organization (Admin → Checklists). */
+export const enabledPlugins: string[] = plugins.map((p) => p.id);

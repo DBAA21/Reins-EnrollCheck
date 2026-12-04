@@ -162,6 +162,8 @@ export interface Action {
   outboxFile?: string;
   /** True when the draft hides sensitive values (DESIGN.md pattern d). */
   hidesSensitive?: boolean;
+  /** Set when the draft was edited before approval (UI-08); the server may not send it yet. */
+  editedBy?: string;
 }
 
 export type AuditEventType =
@@ -216,6 +218,34 @@ export interface NewPacket {
 export interface Decision {
   decision: "APPROVE" | "REJECT";
   reason?: string;
+  /** UI-08 edit: approve this text instead of the draft. Only with APPROVE. */
+  editedDraft?: string;
+}
+
+/** GET /api/admin/users (Org admin, AC-03, AC-06). */
+export interface AdminUser {
+  userId: string;
+  name: string;
+  email: string;
+  role: Exclude<Role, "PLATFORM_ADMIN">;
+  active: boolean;
+  lastSignInAt: string | null;
+}
+
+export interface NewUser {
+  name: string;
+  email: string;
+  role: AdminUser["role"];
+  password: string;
+}
+
+export type UserChange = Partial<Pick<AdminUser, "name" | "role" | "active">>;
+
+/** GET /api/admin/plugins: every installed checklist with this organization's state (PI-01). */
+export interface AdminPlugin {
+  pluginId: string;
+  displayName: string;
+  enabled: boolean;
 }
 
 /** The three roles (requirements section 4, DESIGN.md pattern k). */

@@ -1,5 +1,5 @@
 import type { ApiClient } from "@/api/client";
-import type { Action, AuditEvent, CurrentUser, Packet, ReviewPhase } from "@/api/types";
+import type { Action, AdminUser, AuditEvent, CurrentUser, NewUser, Packet, ReviewPhase, UserChange } from "@/api/types";
 import { ApiError } from "@/api/http-client";
 import * as fixtures from "./fixtures/data";
 
@@ -15,6 +15,8 @@ export class MockApiClient implements ApiClient {
   private packets = clone(fixtures.packets);
   private actions = clone(fixtures.actions);
   private audit = clone(fixtures.audit);
+  private users = clone(fixtures.adminUsers);
+  private enabled = new Set(fixtures.enabledPlugins);
   private counter = 2000;
 
   /**
@@ -47,7 +49,7 @@ export class MockApiClient implements ApiClient {
 
   async listPlugins() {
     await wait();
-    return clone(fixtures.plugins);
+    return clone(fixtures.plugins.filter((p) => this.enabled.has(p.id)));
   }
 
   async listPackets() {
@@ -159,6 +161,77 @@ export class MockApiClient implements ApiClient {
     this.log(packetId, "VALUE_REVEALED", `Showed ${label}`, { field });
   }
 
+  async listOutbox() {
+    await wait();
+    return clone(this.actions.filter((a) => a.status === "EXECUTED"))
+      .sort((a, b) => (b.decidedAt ?? b.createdAt).localeCompare(a.decidedAt ?? a.createdAt));
+  }
+
+  async dismissFinding(packetId: string, findingId: string, reason: string) {
+    await wait();
+    const f = this.packets.find((p) => p.packetId === packetId)?.findings.find((x) => x.findingId === findingId);
+    if (!f) throw new ApiError(404, "This issue doesn't exist.");
+    if (f.dismissedBy) throw new ApiError(409, "This issue was already dismissed.");
+    f.dismissedBy = this.user.name;
+    f.dismissReason = reason;
+    this.log(packetId, "FINDING_DISMISSED", `Dismissed issue ${findingId}: ${reason}`, { findingId, reason });
+  }
+
+  async listUsers() {
+    await wait();
+    this.adminOnly();
+    return clone(this.users);
+  }
+
+  async createUser(u: NewUser) {
+    await wait(300);
+    this.adminOnly();
+    const problems: string[] = [];
+    if (!u.name.trim()) problems.push("Enter a name.");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(u.email)) problems.push("Enter an email address like name@example.org.");
+    if (u.password.length < 12) problems.push("Use at least 12 characters for the password.");
+    if (problems.length) throw new ApiError(400, problems[0]!, problems);
+    if (this.users.some((x) => x.email.toLowerCase() === u.email.toLowerCase()))
+      throw new ApiError(409, "Someone in your organization already uses this email.");
+    const user: AdminUser = { userId: `u-${++this.counter}`, name: u.name.trim(), email: u.email.trim(), role: u.role, active: true, lastSignInAt: null };
+    this.users.push(user);
+    return clone(user);
+  }
+
+  async updateUser(userId: string, change: UserChange) {
+    await wait(300);
+    this.adminOnly();
+    const u = this.users.find((x) => x.userId === userId);
+    if (!u) throw new ApiError(404, "This user doesn't exist.");
+    const demotes = change.role === "STAFF" || change.active === false;
+    if (demotes && userId === this.user.userId) throw new ApiError(409, "You can't disable or demote your own account.");
+    if (demotes && u.role === "ORG_ADMIN" && this.users.filter((x) => x.role === "ORG_ADMIN" && x.active).length <= 1)
+      throw new ApiError(409, "Keep at least one active Org admin.");
+    Object.assign(u, change);
+    return clone(u);
+  }
+
+  async listAdminPlugins() {
+    await wait();
+    this.adminOnly();
+    return fixtures.plugins.map((p) => ({ pluginId: p.id, displayName: p.displayName, enabled: this.enabled.has(p.id) }));
+  }
+
+  async setPluginEnabled(pluginId: string, enabled: boolean) {
+    await wait(300);
+    this.adminOnly();
+    const p = fixtures.plugins.find((x) => x.id === pluginId);
+    if (!p) throw new ApiError(404, "This checklist isn't installed.");
+    if (enabled) this.enabled.add(pluginId);
+    else this.enabled.delete(pluginId);
+    return { pluginId, displayName: p.displayName, enabled };
+  }
+
+  /** AC-04: the server answers 403 to anyone but an Org admin. */
+  private adminOnly() {
+    if (this.user.role !== "ORG_ADMIN") throw new ApiError(403, "Only an Org admin can do this.");
+  }
+
   async listApprovals() {
     await wait();
     return clone(this.actions).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -177,6 +250,10 @@ export class MockApiClient implements ApiClient {
     } else {
       a.status = "EXECUTED";
       a.outboxFile = `outbox/${a.packetId}-${a.actionId}.txt`;
+      if (d.editedDraft) {
+        a.body = d.editedDraft;
+        a.editedBy = this.user.name;
+      }
     }
     this.log(a.packetId, "APPROVAL_DECIDED",
       d.decision === "REJECT" ? `Rejected document request ${actionId}: ${d.reason}` : `Approved document request ${actionId}`,

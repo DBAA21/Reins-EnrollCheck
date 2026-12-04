@@ -1,6 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, RouterProvider } from "react-router";
+import { createBrowserRouter, Navigate, RouterProvider } from "react-router";
 import type { ApiClient } from "@/api/client";
 import { ApiProvider } from "@/api/context";
 import { HttpApiClient } from "@/api/http-client";
@@ -16,6 +16,10 @@ import { DesignPage } from "@/pages/DesignPage";
 import { NewPacketPage } from "@/pages/NewPacketPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
 import { OrganizationsPage } from "@/pages/OrganizationsPage";
+import { OutboxPage } from "@/pages/OutboxPage";
+import { AdminLayout } from "@/pages/admin/AdminLayout";
+import { ChecklistsPage } from "@/pages/admin/ChecklistsPage";
+import { UsersPage } from "@/pages/admin/UsersPage";
 import { PacketReviewPage } from "@/pages/PacketReviewPage";
 import { PacketsPage } from "@/pages/PacketsPage";
 import "@/styles/index.css";
@@ -38,6 +42,16 @@ const router = createBrowserRouter([
       { path: "/packets/:packetId", element: <RequireRole roles={ORG_ROLES}><PacketReviewPage /></RequireRole> },
       { path: "/packets/:packetId/audit", element: <RequireRole roles={ORG_ROLES}><AuditLogPage /></RequireRole> },
       { path: "/approvals", element: <RequireRole roles={ORG_ROLES}><ApprovalsPage /></RequireRole> },
+      { path: "/outbox", element: <RequireRole roles={ORG_ROLES}><OutboxPage /></RequireRole> },
+      {
+        path: "/admin",
+        element: <RequireRole roles={["ORG_ADMIN"]}><AdminLayout /></RequireRole>,
+        children: [
+          { index: true, element: <Navigate to="/admin/users" replace /> },
+          { path: "users", element: <UsersPage /> },
+          { path: "checklists", element: <ChecklistsPage /> },
+        ],
+      },
       { path: "/design", element: <DesignPage /> },
       { path: "*", element: <NotFoundPage /> },
     ],

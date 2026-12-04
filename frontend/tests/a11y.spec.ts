@@ -81,14 +81,14 @@ const mainNav = (page: Page) => page.getByRole("navigation", { name: "Main" }).g
 test("Staff: packet screens only, organization in the header", async ({ page }) => {
   await page.goto("/?as=staff");
   await expect(page.getByRole("heading", { level: 1, name: "Packets" })).toBeVisible();
-  await expect(mainNav(page)).toHaveText(["Packets", "New packet", "Approvals"]);
+  await expect(mainNav(page)).toHaveText(["Packets", "New packet", "Approvals", "Outbox"]);
   await expect(page.getByRole("banner").getByText("Maple Grove Services").filter({ visible: true })).toBeVisible();
   await expectNoViolations(page, "staff packets");
 });
 
 test("Org admin: packet screens, organization in the header", async ({ page }) => {
   await page.goto("/?as=org-admin");
-  await expect(mainNav(page)).toHaveText(["Packets", "New packet", "Approvals"]);
+  await expect(mainNav(page)).toHaveText(["Packets", "New packet", "Approvals", "Outbox", "Admin"]);
   await expect(page.getByRole("banner").getByText("Jordan Lee").filter({ visible: true })).toBeVisible();
 });
 
@@ -98,7 +98,7 @@ test("Platform admin: Organizations only, packet screens are Not found", async (
   await expect(mainNav(page)).toHaveText(["Organizations"]);
   await expect(page.getByRole("banner").getByText("Platform admin").filter({ visible: true })).toBeVisible();
   await expectNoViolations(page, "organizations");
-  for (const path of ["/approvals", "/new", "/packets/pk-1001", "/packets/pk-1001/audit"]) {
+  for (const path of ["/approvals", "/new", "/outbox", "/admin/users", "/packets/pk-1001", "/packets/pk-1001/audit"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1, name: "This page doesn't exist" }), path).toBeVisible();
   }
@@ -118,4 +118,91 @@ test("Sign in: signed-out page, wrong password, then the asked-for page", async 
   await page.getByLabel("Password").fill("any-password");
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Approvals" })).toBeVisible();
+});
+
+// Frontend slice F2 (DESIGN.md patterns b, d and l).
+test("Staff: admin screens are Not found", async ({ page }) => {
+  await page.goto("/?as=staff");
+  for (const path of ["/admin", "/admin/users", "/admin/checklists"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1, name: "This page doesn't exist" }), path).toBeVisible();
+  }
+});
+
+test("Outbox: saved document requests, read-only", async ({ page }) => {
+  await page.goto("/outbox?as=staff");
+  await expect(page.getByRole("heading", { level: 1, name: "Outbox" })).toBeVisible();
+  await expect(page.getByText("EnrollCheck doesn't email anyone yet.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve" })).toHaveCount(0);
+  await expectNoViolations(page, "outbox");
+});
+
+test("Approvals: edit the draft, then approve the edited version", async ({ page }) => {
+  await page.goto("/approvals?as=staff");
+  await page.getByRole("button", { name: "Edit draft" }).click();
+  const text = page.getByLabel("Email text");
+  await text.fill("");
+  await page.getByRole("button", { name: "Approve edited version" }).click();
+  await expect(page.getByText("Write the email text before approving.")).toBeVisible();
+  await expectNoViolations(page, "edit draft error");
+  await text.fill("Hello, one corrected sentence from staff.");
+  await page.getByRole("button", { name: "Approve edited version" }).click();
+  await expect(page.getByText("Approved. Your edited version was saved to the outbox.").first()).toBeVisible();
+  await page.getByRole("link", { name: "Outbox" }).click();
+  await expect(page.getByText("Hello, one corrected sentence from staff.")).toBeVisible();
+  await expect(page.getByText(/Edited before approval by Sam Rivera/)).toBeVisible();
+});
+
+test("Packet review: dismiss an issue with a reason", async ({ page }) => {
+  await page.goto("/packets/pk-1001?as=staff");
+  await expect(page.getByRole("button", { name: "Dismiss issue" }).first()).toBeVisible();
+  const before = await page.getByRole("button", { name: "Dismiss issue" }).count();
+  await page.getByRole("button", { name: "Dismiss issue" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Dismiss issue" }).click();
+  await expect(dialog.getByText("Write why this issue is wrong before dismissing it.")).toBeVisible();
+  await expectNoViolations(page, "dismiss dialog");
+  await dialog.getByLabel("Why is this issue wrong? (required)").fill("The form was signed on the back page.");
+  await dialog.getByRole("button", { name: "Dismiss issue" }).click();
+  await expect(page.getByText("Dismissed (1)")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Dismiss issue" })).toHaveCount(before - 1);
+  await page.getByText("Dismissed (1)").click();
+  await expect(page.getByText("Dismissed by Sam Rivera: The form was signed on the back page.")).toBeVisible();
+});
+
+test("Admin → Users: list, add with errors, own account protected", async ({ page }) => {
+  await page.goto("/admin?as=org-admin");
+  await expect(page.getByRole("heading", { level: 2, name: "Users" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: /^Jordan Lee \(you\)/ })).toBeVisible();
+  await expectNoViolations(page, "users");
+  await page.getByRole("button", { name: "Add user" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Add user" }).click();
+  await expect(dialog.getByText("Enter a name.")).toBeVisible();
+  await expect(dialog.getByText("Use at least 12 characters.")).toBeVisible();
+  await expectNoViolations(page, "add user errors");
+  await dialog.getByLabel("Name").fill("Robin Test");
+  await dialog.getByLabel("Email").fill("sam.rivera@example.org");
+  await dialog.getByLabel("Initial password").fill("a-long-enough-password");
+  await dialog.getByRole("button", { name: "Add user" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("already uses this email");
+  await dialog.getByLabel("Email").fill("robin.test@example.org");
+  await dialog.getByRole("button", { name: "Add user" }).click();
+  await expect(page.getByRole("cell", { name: /^Robin Test/ })).toBeVisible();
+  await page.getByRole("button", { name: "Edit Jordan Lee" }).click();
+  await expect(page.getByRole("dialog").getByText("You can't disable or demote your own account.")).toBeVisible();
+  await expect(page.getByRole("dialog").getByRole("radio")).toHaveCount(0);
+});
+
+test("Admin → Checklists: turn one off, and New packet stops offering it", async ({ page }) => {
+  await page.goto("/admin/checklists?as=org-admin");
+  await expect(page.getByRole("heading", { level: 2, name: "Checklists" })).toBeVisible();
+  await expectNoViolations(page, "checklists");
+  await page.getByRole("button", { name: /^Turn off Childcare/ }).click();
+  await expectNoViolations(page, "turn off dialog");
+  await page.getByRole("dialog").getByRole("button", { name: "Turn off" }).click();
+  await expect(page.getByRole("button", { name: /^Turn on Childcare/ })).toBeVisible();
+  await page.getByRole("link", { name: "New packet" }).click();
+  await expect(page.getByRole("radio", { name: /Childcare/ })).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: /onboarding/i })).toHaveCount(1);
 });

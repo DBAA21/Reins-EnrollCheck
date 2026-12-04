@@ -14,11 +14,11 @@ import { ACTION_STATUS, APPROVAL_REMINDER } from "@/lib/status";
 import { formatDateTime, waitingFor } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
-// DESIGN.md pattern d: tabs per state; PROPOSED never appears in the queue.
+// DESIGN.md pattern d: tabs per state; PROPOSED never appears in the queue, and approved document requests
+// move to the Outbox screen (pattern l).
 const TABS: { id: string; label: string; states: ActionStatus[] }[] = [
   { id: "waiting", label: "Waiting for approval", states: ["PENDING_APPROVAL"] },
   { id: "escalated", label: "Escalated", states: ["ESCALATED"] },
-  { id: "outbox", label: "Saved to outbox", states: ["APPROVED", "EXECUTED"] },
   { id: "rejected", label: "Rejected", states: ["REJECTED"] },
 ];
 
@@ -40,13 +40,15 @@ export function ApprovalsPage() {
     );
 
   const all = data.data;
-  const decide = async (a: Action, decision: "APPROVE" | "REJECT", reason?: string) => {
+  const decide = async (a: Action, decision: "APPROVE" | "REJECT", options: { reason?: string; editedDraft?: string } = {}) => {
     try {
-      await api.decide(a.actionId, { decision, reason });
+      await api.decide(a.actionId, { decision, ...options });
       toast(
-        decision === "APPROVE"
-          ? { tone: "success", title: "Approved. The document request was saved to the outbox." }
-          : { tone: "success", title: "Rejected. Nothing was saved to the outbox." },
+        decision === "REJECT"
+          ? { tone: "success", title: "Rejected. Nothing was saved to the outbox." }
+          : options.editedDraft
+            ? { tone: "success", title: "Approved. Your edited version was saved to the outbox." }
+            : { tone: "success", title: "Approved. The document request was saved to the outbox." },
       );
       data.reload();
     } catch {
@@ -95,7 +97,7 @@ export function ApprovalsPage() {
                           </Button>
                         </div>
                       )}
-                      <ApprovalCard action={current} onDecide={(d, r) => decide(current, d, r)} />
+                      <ApprovalCard action={current} onDecide={(d, o) => decide(current, d, o)} />
                     </div>
                   )}
                 </div>
@@ -109,9 +111,9 @@ export function ApprovalsPage() {
 }
 
 /** DESIGN.md pattern d: one queue row is one button; two lines, so nothing wraps in the narrow column. */
-function QueueRow({ action: a, selected, onSelect }: { action: Action; selected: boolean; onSelect: () => void }) {
+export function QueueRow({ action: a, selected, onSelect, when: whenText }: { action: Action; selected: boolean; onSelect: () => void; when?: string }) {
   const open = a.status === "PENDING_APPROVAL" || a.status === "ESCALATED";
-  const when = open ? waitingFor(a.createdAt) : a.decidedAt ? `Decided ${formatDateTime(a.decidedAt)}` : "";
+  const when = whenText ?? (open ? waitingFor(a.createdAt) : a.decidedAt ? `Decided ${formatDateTime(a.decidedAt)}` : "");
   const to = [a.recipientRole, a.recipientName || a.recipientEmail].filter(Boolean).join(" · ");
   return (
     <li className="border-b border-hairline last:border-b-0">

@@ -1,5 +1,7 @@
 import type {
   Action,
+  AdminPlugin,
+  AdminUser,
   AuditEvent,
   CurrentUser,
   Decision,
@@ -7,9 +9,11 @@ import type {
   Packet,
   PacketSummary,
   Passage,
+  NewUser,
   Plugin,
   ReviewPhase,
   SensitiveKind,
+  UserChange,
 } from "./types";
 
 /**
@@ -53,4 +57,20 @@ export interface ApiClient {
   listApprovals(): Promise<Action[]>;
   /** POST /api/approvals/{actionId}; the server records the signed-in user */
   decide(actionId: string, decision: Decision): Promise<Action>;
+  /** GET /api/outbox: approved document requests saved to the outbox, newest first */
+  listOutbox(): Promise<Action[]>;
+  /** POST /api/packets/{id}/findings/{findingId}/dismiss (UI-07) */
+  dismissFinding(packetId: string, findingId: string, reason: string): Promise<void>;
+
+  // Org admin (DESIGN.md pattern l). Staff calls get 403 (AC-04).
+  /** GET /api/admin/users */
+  listUsers(): Promise<AdminUser[]>;
+  /** POST /api/admin/users */
+  createUser(user: NewUser): Promise<AdminUser>;
+  /** POST /api/admin/users/{userId} */
+  updateUser(userId: string, change: UserChange): Promise<AdminUser>;
+  /** GET /api/admin/plugins */
+  listAdminPlugins(): Promise<AdminPlugin[]>;
+  /** PUT /api/admin/plugins/{pluginId} */
+  setPluginEnabled(pluginId: string, enabled: boolean): Promise<AdminPlugin>;
 }
