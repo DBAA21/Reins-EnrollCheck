@@ -35,6 +35,11 @@ public final class OfflineLlmClient implements LlmClient {
   }
 
   @Override
+  public String provider() {
+    return "offline";
+  }
+
+  @Override
   public CompletionStage<LlmResponse> complete(LlmRequest request) {
     List<ContentBlock> calls = new ArrayList<>();
     for (ToolDef tool : request.tools()) {

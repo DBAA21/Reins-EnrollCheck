@@ -6,7 +6,6 @@
     "employeeName" : "Mei Testwood",
     "dateOfBirth" : "1994-07-05",
     "startDate" : "2026-09-20",
-    "residency" : "resident",
     "email" : "Mei.Testwood@example.org"
   },
   "documents" : [ {

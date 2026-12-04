@@ -25,7 +25,8 @@ public record EnrollCheckSettings(
     String judgeModel,
     int maxReviseRounds,
     org.enrollcheck.core.approval.ApprovalTiming approvalTiming,
-    Duration executionTimeout) {
+    Duration executionTimeout,
+    org.enrollcheck.core.llm.ModelConnection defaultConnection) {
 
   public static final String BLOCKING_DISPATCHER = "enrollcheck.blocking-io-dispatcher";
 
@@ -48,10 +49,36 @@ public record EnrollCheckSettings(
         c.getDuration("timeouts.approval"),
         Path.of(c.getString("output-dir")),
         c.getInt("sessions.max-concurrent"),
-        c.getString("judge.model"),
+        c.getString("judge.model").isBlank() ? llm.getString("model") : c.getString("judge.model"),
         c.getInt("judge.max-revise-rounds"),
         new org.enrollcheck.core.approval.ApprovalTiming(c.getDuration("approval.remind-every"),
             c.getInt("approval.max-reminders"), c.getDuration("approval.escalate-after")),
-        c.getDuration("timeouts.execution"));
+        c.getDuration("timeouts.execution"),
+        connection(llm));
+  }
+
+  /** LM-02, LM-05: the platform default model connection, from the llm block (filled from environment variables). */
+  private static org.enrollcheck.core.llm.ModelConnection connection(Config llm) {
+    java.util.Map<String, Double> sampling = new java.util.LinkedHashMap<>();
+    for (String[] k : new String[][] {{"temperature", "temperature"}, {"top-p", "top_p"}, {"top-k", "top_k"}}) {
+      String v = llm.getString(k[0]).strip();
+      if (!v.isEmpty()) {
+        sampling.put(k[1], Double.parseDouble(v));
+      }
+    }
+    java.util.Set<String> accepted = new java.util.LinkedHashSet<>();
+    for (String s : llm.getString("accepted-sampling").split(",")) {
+      if (!s.isBlank()) {
+        accepted.add(s.strip());
+      }
+    }
+    return new org.enrollcheck.core.llm.ModelConnection(llm.getString("provider").strip(), llm.getString("model"),
+        llm.getString("effort"), sampling, new org.enrollcheck.core.llm.ModelConnection.Capabilities(true, true,
+            accepted));
+  }
+
+  /** The Judge's connection: the default connection with the Judge's model (FR-13). */
+  public org.enrollcheck.core.llm.ModelConnection judgeConnection() {
+    return defaultConnection.withModel(judgeModel);
   }
 }

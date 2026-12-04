@@ -14,7 +14,6 @@ applicant:
   employeeName: "{{employeeName}}"
   dateOfBirth: "{{dateOfBirth}}"
   startDate: "{{startDate}}"
-  residency: "resident"
   email: "{{emailUser}}@example.org"
 
 values:

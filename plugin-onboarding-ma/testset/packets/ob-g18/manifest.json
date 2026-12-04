@@ -6,7 +6,6 @@
     "employeeName" : "Lena Mockley",
     "dateOfBirth" : "1996-10-10",
     "startDate" : "2026-10-04",
-    "residency" : "resident",
     "email" : "Lena.Mockley@example.org"
   },
   "documents" : [ {

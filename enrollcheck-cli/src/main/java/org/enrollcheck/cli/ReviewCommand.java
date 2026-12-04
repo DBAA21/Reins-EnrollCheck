@@ -23,7 +23,7 @@ import org.enrollcheck.core.approval.Approver;
 import org.enrollcheck.core.approval.AutoRejectApprover;
 import org.enrollcheck.core.config.EnrollCheckSettings;
 import org.enrollcheck.core.knowledge.InMemoryKnowledgeStore;
-import org.enrollcheck.core.llm.AnthropicLlmClient;
+import org.enrollcheck.core.llm.LlmClients;
 import org.enrollcheck.core.llm.LlmClient;
 import org.enrollcheck.core.llm.RetryingLlmClient;
 import org.enrollcheck.core.model.ReviewReport;
@@ -121,8 +121,13 @@ public final class ReviewCommand implements Callable<Integer> {
           stderr.println("ANTHROPIC_API_KEY is not set. Set it in the environment, or use --llm fake.");
           yield null;
         }
+        if (settings.model().isBlank()) {
+          stderr.println("ENROLLCHECK_LLM_MODEL is not set. Set it to the platform default model's id (D18), "
+              + "or use --llm fake.");
+          yield null;
+        }
         yield new RetryingLlmClient(
-            AnthropicLlmClient.fromEnv(settings.model(), settings.effort(), settings.requestTimeout()),
+            LlmClients.create(settings.defaultConnection(), settings.requestTimeout()),
             settings.maxAttempts(), settings.retryBaseDelay());
       }
     };
@@ -187,7 +192,7 @@ public final class ReviewCommand implements Callable<Integer> {
       return reviewer;
     }
     return new RetryingLlmClient(
-        AnthropicLlmClient.fromEnv(settings.judgeModel(), settings.effort(), settings.requestTimeout()),
+        LlmClients.create(settings.judgeConnection(), settings.requestTimeout()),
         settings.maxAttempts(), settings.retryBaseDelay());
   }
 

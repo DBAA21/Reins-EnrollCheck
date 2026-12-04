@@ -13,6 +13,8 @@
 - New admin screens. The demo uses two organizations to show isolation.
 - Sign-in, the organization model and the database land in M1. Sections after 3 are renumbered.
 
+Amendments to v0.3 (owner, 2026-12-03): no pinned model, with a platform default model and optional per-organization model connections (new subsection "Model connections" in Section 4, D18, NFR-07 rewritten); D12 closed, so OB-04 has no variant and onboarding-ma has no tax-residency field; uploaded files behind a FileStore interface (DS-07); deployment readiness rules (new Section 13, DR-01 to DR-18, D19; later sections renumbered).
+
 ## 1. Purpose and scope
 
 EnrollCheck is general software: an organization signs in, enables the domains it needs, and reviews its own packets against those domains' requirements. Every finding is verified and cited, and no outbound action runs without human approval.
@@ -139,6 +141,22 @@ Every request runs as a signed-in user inside one organization. Isolation holds 
 | PI-05 | A plugin's failure (exception or bad output) fails only that session, never other sessions or plugins | Must | Fault-injection test with a throwing rule |
 | PI-06 | Each plugin JAR loaded from the plugins/ folder gets its own classloader | Could | Two plugins with conflicting library versions both load |
 
+### Model connections
+
+EnrollCheck pins no model (D18). Organizations that run their own models, such as models they trained in-house, connect them; organizations without one use the platform's default general model. A model that rejects sampling parameters never receives them.
+
+| ID | Requirement | Priority | Acceptance check |
+| --- | --- | --- | --- |
+| LM-01 | The core calls models only through an LlmClient interface (messages, tools, JSON-schema output, returns a CompletionStage); no provider SDK is imported outside its adapter class | Must | ArchUnit test |
+| LM-02 | A platform default model (provider, model ID, key) is set through environment variables by the platform admin; any organization without its own connection uses it. Default provider: Anthropic | Must | A fresh organization reviews a packet with no model setup |
+| LM-03 | An Org admin can configure the organization's own connection per role (Reviewer, Judge): provider type, base URL, model ID, API key | Should | A review in that organization uses the configured model |
+| LM-04 | Provider adapters: Anthropic (Must); OpenAI-compatible chat completions with tool calling (Should), which covers most self-hosted model servers | Must / Should | Each adapter passes the same contract tests |
+| LM-05 | Each connection declares its capabilities (tool calling, JSON-schema output, accepted sampling parameters); adapters send only supported parameters | Must | Test: a model marked as rejecting sampling parameters never receives one |
+| LM-06 | "Test connection" runs a capability check (one tool call and one schema-valid JSON reply) before a connection can be saved | Should | A model without tool calling cannot be saved |
+| LM-07 | Organization API keys are encrypted at rest (key from an environment variable; a cloud key service later), never logged, never returned to the browser | Must once LM-03 exists | Keys appear in no response, log line or audit event |
+| LM-08 | Organization base URLs must use HTTPS; private-network addresses need platform-admin approval | Should | A URL pointing at a private address is refused by default |
+| LM-09 | An organization's packets go only to its own connection or the platform default; the audit log records provider and model ID on every LLM call | Must | Isolation suite: org A's review never calls org B's connection |
+
 ## 5. Web app
 
 Staff and admins use EnrollCheck only through a web app in the browser; they never see the command line, JSON or YAML. After sign-in, everyone sees only their own organization, and the header always shows the user and organization.
@@ -158,6 +176,7 @@ Staff and admins use EnrollCheck only through a web app in the browser; they nev
 | Knowledge | Org admin | Upload the organization's own policy documents per domain, see indexing status, remove documents | Must |
 | Requirements | Org admin | See each enabled domain's requirements; add or tighten requirements for the organization | Should |
 | Settings | Org admin | Organization name, email sender name, escalation contact | Should |
+| Model connection | Org admin | Connect the organization's own model per role, test the connection, or keep the platform default (LM-03, LM-06) | Should |
 | Organizations | Platform admin | Create organizations and their first admin; see installed plugins and shared-regulation ingest status | Must |
 
 | ID | Requirement | Priority | Acceptance check |
@@ -244,7 +263,6 @@ displayName: Employee onboarding (Massachusetts)
 applicantFields:
   - { id: employeeName, label: Employee name, type: text, required: true }
   - { id: startDate, label: First day of work, type: date, required: true }
-  - { id: residency, label: Tax residency, type: choice, options: [resident, nonresident-alien] }
   - { id: email, label: Employee email, type: email, required: true }
 documentTypes:
   - id: form-i9
@@ -255,7 +273,7 @@ requirements:
   - id: OB-02
     description: Form I-9 Section 2 completed by the third business day after start
     documentType: form-i9
-    appliesWhen: always        # or e.g. { attribute: residency, equals: nonresident-alien }
+    appliesWhen: always        # or e.g. { attribute: <applicant field id>, equals: <value> }
     checks:
       - presence
       - signature: { field: employerSignature }
@@ -293,12 +311,12 @@ Applicant form: child name, date of birth, enrollment start date, parent or guar
 | OB-01 | Form I-9 Section 1 completed and signed by the employee by the first day of work | presence, signature, deadline | MISSING, UNSIGNED, LATE |
 | OB-02 | Form I-9 Section 2 completed and signed by the employer by the third business day after start | presence, signature, deadline | MISSING, UNSIGNED, LATE |
 | OB-03 | Federal Form W-4 on file and signed | presence, signature | MISSING, UNSIGNED |
-| OB-04 | Massachusetts Form M-4 on file and signed; nonresident-alien variant per D12 | presence, signature, appliesWhen | MISSING, UNSIGNED |
+| OB-04 | Massachusetts Form M-4 on file and signed | presence, signature | MISSING, UNSIGNED |
 | OB-05 | PFML notice given within 30 days of hire, with a signed acknowledgment or a record that the employee declined | presence, deadline, custom (signed or declined) | MISSING, UNSIGNED, LATE |
 | OB-06 | New-hire report filed with DOR within 14 days of the first day of work | presence of a filing record, deadline | MISSING, LATE |
 | OB-07 | Employee name and date of birth match across all forms | consistency | INCONSISTENT |
 
-Applicant form: employee name, date of birth, first day of work, tax residency, employee email. OB-01 is new in this spec: the proposal names only the Section 2 deadline, and USCIS also sets a day-one deadline for Section 1. Business-day counting (weekends, holidays) is confirmed from the I-9 instructions.
+Applicant form: employee name, date of birth, first day of work, employee email. OB-01 is new in this spec: the proposal names only the Section 2 deadline, and USCIS also sets a day-one deadline for Section 1. Business-day counting (weekends, holidays) is confirmed from the I-9 instructions.
 
 Shared corpus: USCIS Form I-9 instructions, IRS Form W-4 instructions, and Massachusetts DOR and DFML guidance on M-4, [new-hire reporting](https://www.mass.gov/how-to/report-new-hires) and the [PFML notice](https://www.mass.gov/info-details/informing-your-workforce-about-paid-family-and-medical-leave).
 
@@ -374,6 +392,7 @@ Three stores, each for what it does best. Data that belongs to one organization 
 | DS-03 | The core uses storage through interfaces (PacketStore, AuditStore and so on); PostgreSQL versions live in enrollcheck-store, and tests or eval can use in-memory versions | Must | Core unit tests run with no database |
 | DS-04 | Database calls from actors run on the dedicated blocking dispatcher or through an async driver | Must | No JDBC call on Akka's default dispatcher |
 | DS-05 | PostgreSQL is the record of truth for packets and findings; Neo4j packet nodes can be rebuilt from it | Should | A rebuild command restores graph queries after packet nodes are wiped |
+| DS-07 | Uploaded files are reached only through a FileStore interface (put, get and delete, keyed by orgId plus a key). v1 ships LocalFileStore, writing under data/{orgId}/; a later S3 store replaces it with one new class plus configuration | Must | Core and web code reach files only through FileStore (ArchUnit) |
 | DS-06 | A documented backup and restore procedure covers PostgreSQL, Neo4j and the data folder | Could | The README describes and tests one restore |
 
 ## 11. Architecture
@@ -456,7 +475,7 @@ Safety, isolation and traceability come first: no unapproved action, no data cro
 | NFR-04 | Reliability | Claude, Neo4j and database calls retry with exponential backoff on transient errors (max 3 attempts), then the session fails cleanly | Fault-injection test with a failing fake client |
 | NFR-05 | Non-blocking | No blocking I/O on Akka's default dispatcher: async clients with pipeToSelf, or a dedicated blocking dispatcher | Dispatcher declared in config; no blocking call in actor code |
 | NFR-06 | Bounded cost | Per-session caps on LLM calls and tool steps (configurable); tokens logged per call | Hitting a cap ends the session with BUDGET_EXCEEDED |
-| NFR-07 | Reproducibility | Temperature 0, model IDs pinned in config, asOfDate from the manifest, seeded test-set generator | Eval output records model IDs and a config hash |
+| NFR-07 | Reproducibility | Provider, model ID and the settings actually sent are recorded on every call; prompts are versioned in the repo with a prompt hash recorded per run; asOfDate comes from the manifest; the test-set generator is seeded; raw LLM responses are kept in the audit log | Eval output records provider, model ID, settings, prompt hash and config hash |
 | NFR-08 | Privacy | Synthetic data only; the data folder is git-ignored; secrets come only from environment variables | CI fails on a committed .env file or key pattern |
 | NFR-09 | Testability | CI runs with a scripted fake LLM and needs no API key; PostgreSQL and Neo4j tests use Testcontainers; frontend unit tests plus one browser test of the staff flow | GitHub Actions passes with no secrets set |
 | NFR-10 | Portability | The core and frontend hold no domain vocabulary; the core has no plugin dependency | ArchUnit test and deny-list check pass in CI |
@@ -466,9 +485,34 @@ Safety, isolation and traceability come first: no unapproved action, no data cro
 | NFR-14 | Startup | One command (docker compose up) starts PostgreSQL, Neo4j and the app; staff only open a link | README quick start works on a clean machine with Docker |
 | NFR-15 | Isolation | No data, file, knowledge chunk or live event crosses organizations | The isolation suite (TI-06) passes in CI |
 
-## 13. Evaluation
+## 13. Deployment readiness
 
-The harness runs three configurations on both plugins' test sets and reports precision, recall, unsupported-claim rate and time per packet. Eval runs in a dedicated evaluation organization with no private knowledge, so results measure the plugins alone. The usability check (Section 5) is reported separately.
+EnrollCheck will later run as a non-commercial test deployment on the public internet (target: AWS), with synthetic data only (D19). It is not deployed in this course. These rules lock in now every structural choice that would be expensive to change once real organizations and data exist, so the later move is configuration and infrastructure work, not a rewrite. CLAUDE.md carries the same rules for every change; docs/deployment.md describes the intended AWS shape.
+
+| ID | Requirement | Priority | Milestone | Acceptance check |
+| --- | --- | --- | --- | --- |
+| DR-01 | Config profiles local, test and prod; all settings from environment variables; prod refuses to start with any missing setting | Must | M1 | Starting the prod profile without a required variable fails with a clear message |
+| DR-02 | UUID primary keys and UTC timestamptz columns in every table | Must | M1 | Schema review; no serial IDs exposed in any URL |
+| DR-03 | Sign-in sessions stored in PostgreSQL (for example Spring Session JDBC), so restarts keep users signed in and a second instance would work | Must | M1 | Restart the app; a signed-in browser stays signed in |
+| DR-04 | Health endpoints: liveness, and readiness that checks PostgreSQL and Neo4j | Must | M1 | Readiness fails when the database is down |
+| DR-05 | A multi-stage Dockerfile for the app: non-root user, health check, image tagged with the git SHA in CI | Must | M1 | CI builds the image; the container passes its health check |
+| DR-06 | Graceful shutdown: stop taking new reviews, mark in-flight sessions Failed with a retry option, close pools (Akka CoordinatedShutdown plus Spring shutdown) | Must | M1 | A shutdown test leaves no session stuck in Reviewing |
+| DR-07 | JSON logs on stdout with requestId and orgId; no document text, secrets or tokens in logs | Must | M1 | A log test scans output for known secret and document strings |
+| DR-08 | Behind a reverse proxy: honor X-Forwarded headers through config; cookies get the Secure flag in prod; HSTS and a Content Security Policy in prod | Must | M1 | Prod-profile test checks cookie flags and response headers |
+| DR-09 | EncryptionService interface for secrets at rest (organization API keys); v1 uses a key from an environment variable, a cloud key service later | Must | M1 | No crypto key or cipher code outside the EncryptionService adapter |
+| DR-10 | Notifier interface for system email (escalations, later password reset); v1 writes to the outbox, never sends | Must | M1 | No SMTP or email SDK outside the Notifier adapter |
+| DR-11 | Pending approvals and their due times live in PostgreSQL; after a restart the ApprovalActor reloads them and re-arms its timers | Must | M3 | Restart with a pending approval; the reminder still fires |
+| DR-12 | Organization knowledge indexing runs as a background job with status in the database, not inside the upload request | Must | M4 | Uploading a large policy returns at once; status moves from Indexing to Ready |
+| DR-13 | Uploads: size limits, file type checked by content (not by extension), served with Content-Disposition: attachment, and a no-op scan hook where malware scanning can plug in later | Must | M1 | A renamed executable is refused; the scan hook is called on every upload |
+| DR-14 | Sign-in attempt limiting per account and per IP | Should | M3 | Repeated failures lock out temporarily |
+| DR-15 | Per-organization usage counters (reviews, LLM tokens per month) recorded from the audit data, to watch LLM spending now and support quotas or billing later | Should | M3 | Usage per organization can be queried |
+| DR-16 | Organization offboarding: export and delete all of one organization's data (database rows, Neo4j nodes, files) | Could | M5 | Deleting a test organization leaves no rows, nodes or files with its orgId |
+| DR-17 | Organization time zone setting; dates shown in it, stored in UTC | Should | M3 | The same event shows local time per organization |
+| DR-18 | Seed data, demo organizations and the evaluation organization load only in the local and test profiles | Must | M1 | The prod profile starts with no demo data |
+
+## 14. Evaluation
+
+The harness runs three configurations on both plugins' test sets and reports precision, recall, unsupported-claim rate and time per packet. Eval runs in a dedicated evaluation organization with no private knowledge, so results measure the plugins alone. It runs on the platform default model (LM-02); comparing a second model is a Could. The usability check (Section 5) is reported separately.
 
 **Test sets**
 
@@ -494,9 +538,9 @@ The harness runs three configurations on both plugins' test sets and reports pre
 
 Config 3's code pre-check pushes its structural unsupported rate near zero by design. To test real support, hand-check 30 random findings per configuration: does the cited passage actually back the finding?
 
-Output: results.csv (one row per packet and configuration) and summary.md (one table per plugin, plus a per-type breakdown). One run per cell by default; --repeat 3 reports mean and range. Portability is logged in docs/core-changes.md, target zero entries.
+Output: results.csv (one row per packet and configuration) and summary.md (one table per plugin, plus a per-type breakdown). Model outputs are not deterministic, so config 3 runs with --repeat 3 on both plugins and reports mean and range; the other cells run once by default (--repeat 3 works for any cell). Portability is logged in docs/core-changes.md, target zero entries.
 
-## 14. Repository, build and deliverables
+## 15. Repository, build and deliverables
 
 One public GitHub repository, Reins-EnrollCheck, Maven multi-module, with CI that builds and tests everything without secrets. This spec goes into the repo as docs/requirements.md.
 
@@ -520,7 +564,7 @@ One public GitHub repository, Reins-EnrollCheck, Maven multi-module, with CI tha
 - Akka Typed version pinned to the course setup; CI must resolve it without local-only credentials.
 - Maven builds the frontend too, so one mvn package produces the whole app; CI installs a Node LTS release.
 - PostgreSQL, Neo4j 5.x and the app run through docker compose; integration tests use Testcontainers.
-- Secrets only from environment variables: ANTHROPIC_API_KEY, POSTGRES_URL, POSTGRES_USER, POSTGRES_PASSWORD, NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD, the first platform admin's email and password, plus an embedding key if D5 needs one.
+- Settings and secrets only from environment variables: the platform default model (ENROLLCHECK_LLM_PROVIDER, ENROLLCHECK_LLM_MODEL and its settings), the file-storage root (ENROLLCHECK_DATA_DIR), ANTHROPIC_API_KEY, POSTGRES_URL, POSTGRES_USER, POSTGRES_PASSWORD, NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD, the first platform admin's email and password, plus an embedding key if D5 needs one.
 - The existing CI stays (build workflow, Dependabot, CodeQL, branch ruleset); add frontend lint, unit tests, the isolation suite and the browser test of the staff flow.
 
 | Deliverable | Contents | Done when |
@@ -531,7 +575,7 @@ One public GitHub repository, Reins-EnrollCheck, Maven multi-module, with CI tha
 | Final report | Design rationale, results for both plugins, isolation design, usability notes, core-change log, lessons learned | Its result tables come straight from summary.md |
 | Live demo | Two organizations in the browser: review, approve, audit log, and a failed attempt to see the other organization's data, with no code change between domains | The docs/demo.md script runs end to end |
 
-## 15. Plugin extraction readiness
+## 16. Plugin extraction readiness
 
 Both plugins stay in this repo until the course is submitted, then move to their own repos. Until then they are written so the move is mechanical, with no refactoring.
 
@@ -562,24 +606,24 @@ Extraction steps, after course submission:
 4. Give each plugin repo a slim CI (build, CodeQL, Dependabot) generated from a template repository.
 5. Optional: an enrollcheck-plugin-template repo showing a third-party plugin built elsewhere and dropped in as a JAR.
 
-## 16. Milestones and acceptance criteria
+## 17. Milestones and acceptance criteria
 
 Five milestones, each ending in a demoable system. Isolation is built in from M1, because adding it later means touching every query. Dates wait on the final deadline (D1).
 
-1. **M1 · Skeleton end to end.** BOM, plugin-api, testkit, store with Flyway migrations, sign-in with roles, orgId on every table (one seeded organization), core actors with a stub Judge and an auto-approver, fake LLM, plugin-stub, REST API, and a bare page that uploads a stub packet and shows its report; DESIGN.md tokens wired into the Tailwind theme.
+1. **M1 · Skeleton end to end.** BOM, plugin-api, testkit, store with Flyway migrations, sign-in with roles, orgId on every table (one seeded organization), core actors with a stub Judge and an auto-approver, fake LLM, LlmClient with the Anthropic adapter and the platform default model (LM-01, LM-02, LM-05, LM-09), uploads through FileStore (DS-07), deployment readiness (DR-01 to DR-10, DR-13, DR-18), plugin-stub, REST API, and a bare page that uploads a stub packet and shows its report; DESIGN.md tokens wired into the Tailwind theme.
     - Done when: a signed-in user uploads a stub packet in the browser and sees its report, the CLI path works, one real Claude call succeeds, and CI is green.
 2. **M2 · daycare-ma.** requirements.yaml with applicant fields, rules, shared EEC corpus ingested, Neo4j graph, real Claude Reviewer with tools, 20–30 labeled packets; New packet, Packet review and Domains screens.
     - Done when: a daycare packet is uploaded through the form and its findings read in the browser; configs 1 and 2 run on the daycare test set.
-3. **M3 · Judge, approvals and audit.** Code pre-check, real Judge with the revision loop, ApprovalActor with timers and escalation, outbox; Approvals, Audit log, Outbox and Users screens.
+3. **M3 · Judge, approvals and audit.** Code pre-check, real Judge with the revision loop, ApprovalActor with timers and escalation, outbox; Approvals, Audit log, Outbox and Users screens; pending approvals that survive a restart (DR-11), sign-in attempt limiting (DR-14), usage counters (DR-15), organization time zones (DR-17).
     - Done when: all three configs run on daycare-ma, the timer test passes, and every approval in the audit log names its user.
-4. **M4 · onboarding-ma, second organization, isolation.** Onboarding plugin at full depth; a second organization; organization knowledge upload and retrieval; Knowledge and Organizations screens; the isolation suite.
+4. **M4 · onboarding-ma, second organization, isolation.** Onboarding plugin at full depth; a second organization; organization knowledge upload and retrieval, indexed as a background job (DR-12); Knowledge and Organizations screens; the isolation suite.
     - Done when: the three-way evaluation runs on both plugins, the isolation suite passes, an organization's policy is cited only in its own reviews, and no frontend edit was needed for the new domain.
-5. **M5 · Polish and usability.** Document viewer, organization requirements (KL-04, KL-05), Settings screen, visual polish against DESIGN.md, user guide, usability check with two staff, demo script.
+5. **M5 · Polish and usability.** Document viewer, organization requirements (KL-04, KL-05), Settings screen, Model connection screen with per-organization connections (LM-03), the OpenAI-compatible adapter (LM-04), Test connection (LM-06), encrypted keys (LM-07) and the base-URL rule (LM-08), organization offboarding (DR-16), visual polish against DESIGN.md, user guide, usability check with two staff, demo script.
     - Done when: two staff complete the core tasks unaided and the two-organization browser demo runs end to end.
 
 If time runs short, cut in this order: quote highlighting, draft editing (FR-19), the Settings screen, organization requirements (KL-04, KL-05), repeated eval runs, sentence-window retrieval (KR-04), row-level security (TI-08), deeper immunization checks (D11).
 
-## 17. Out of scope
+## 18. Out of scope
 
 v1 leaves out anything that touches real people, real systems or public hosting.
 
@@ -593,11 +637,13 @@ v1 leaves out anything that touches real people, real systems or public hosting.
 - Cluster sharding and multi-node deployment.
 - Akka Persistence for in-flight sessions: a session cut off by a restart is marked Failed and re-run.
 - Fine-tuning any model.
-- The plugin extraction itself (Section 15), which happens after course submission.
+- Commercial use, actually deploying to the internet, infrastructure-as-code, autoscaling, and running more than one app instance stay out of scope for the course. The deployment readiness rules (Section 13) only keep them possible.
+- Per-organization embedding models: embeddings stay platform-wide (D5), because shared and organization knowledge vectors must come from the same embedding model.
+- The plugin extraction itself (Section 16), which happens after course submission.
 
-## 18. Open decisions
+## 19. Open decisions
 
-D6, D7, D15 and D17 are settled. Each open decision has a recommended default; once settled, it moves into the sections above.
+D6, D7, D12, D15, D17, D18 and D19 are settled. Each open decision has a recommended default; once settled, it moves into the sections above.
 
 | # | Decision | Options | Recommended default |
 | --- | --- | --- | --- |
@@ -607,14 +653,16 @@ D6, D7, D15 and D17 are settled. Each open decision has a recommended default; o
 | D4 | LLM client library | (a) the official [Anthropic Java SDK](https://platform.claude.com/docs/en/cli-sdks-libraries/sdks/java); (b) Spring AI, which the course LLM lecture names for use with Akka | (a): its async client returns CompletableFuture for pipeToSelf, and a hand-run tool loop logs every call. Switch to (b) if the course grades Spring AI use; D13 (a) makes that easy |
 | D5 | Embedding model | (a) local in-process model (e.g. all-MiniLM-L6-v2 via ONNX); (b) Voyage AI API; (c) another hosted API | (a): free, offline, works in CI |
 | D6 | Human interface | — | **Decided:** web app for staff and admins (Section 5); CLI for platform admins and developers |
-| D7 | Repository | — | **Decided:** one public repo, Reins-EnrollCheck; plugins move out after submission (Section 15) |
+| D7 | Repository | — | **Decided:** one public repo, Reins-EnrollCheck; plugins move out after submission (Section 16) |
 | D8 | Cluster setup | (a) plain local ActorSystem; (b) like the midterm: single node, singleton supervisor, no sharding | (b) |
 | D9 | Finding type for missed deadlines | Add LATE, or fold deadlines into EXPIRED | Add LATE |
 | D10 | What config 1 includes | Pure LLM (no tools, no rules), or LLM plus rule results | Pure LLM baseline |
 | D11 | daycare-ma values | Immunization depth (presence, provider signature, dates vs full dose-by-age schedule); exam validity window; minimum emergency contacts | Presence + signature + dates; you supply the window and the count |
-| D12 | Nonresident-alien withholding form | The proposal says M-4A; confirm the current form name against DOR's forms before writing OB-04 | Verify before coding |
+| D12 | Nonresident-alien withholding form | — | **Decided:** No M-4A exists; OB-04 applies to every employee |
 | D13 | Web stack | (a) Spring Boot with Spring Security and Flyway, hosting the ActorSystem, plus React, TypeScript, Vite and Tailwind; (b) Akka HTTP with the same frontend; (c) server-rendered pages | (a): a stack the author already knows, with sign-in, uploads, migrations and live updates built in, and it keeps Spring AI open |
 | D14 | Design guidance | One DESIGN.md from awesome-design-md as the single visual language, e.g. Notion, Mintlify, Stripe or Wise | Your pick; a light, reading-friendly style suits document-heavy screens |
 | D15 | Sign-in | — | **Decided:** local accounts with Platform admin, Org admin and Staff roles; Must |
 | D16 | Organization requirements | (a) organizations may add or tighten requirements, never loosen; (b) organization knowledge only, no requirement changes | (a) as a Should |
 | D17 | Data storage | — | **Decided:** PostgreSQL for application data, Neo4j for knowledge and graph, a per-organization folder for files (Section 10) |
+| D18 | Model choice | — | **Decided:** No pinned model. Platform default model plus optional per-organization connections (LM-01 to LM-09) |
+| D19 | Deployment readiness | — | **Decided:** Deployment readiness rules (CLAUDE.md) and DR-01 to DR-18; a non-commercial test deployment with synthetic data only comes after the course |

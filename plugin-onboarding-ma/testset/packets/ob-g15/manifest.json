@@ -6,7 +6,6 @@
     "employeeName" : "Arjun Demoson",
     "dateOfBirth" : "2001-12-22",
     "startDate" : "2026-09-18",
-    "residency" : "resident",
     "email" : "Arjun.Demoson@example.org"
   },
   "documents" : [ {

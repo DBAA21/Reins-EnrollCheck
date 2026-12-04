@@ -56,7 +56,7 @@ class SecondPluginTest {
     }
     assertThat(plugin).as("installed plugins: %s", plugins.findValuesAsText("id")).isNotNull();
     assertThat(plugin.get("applicantFields").findValuesAsText("id"))
-        .containsExactly("employeeName", "dateOfBirth", "startDate", "residency", "email");
+        .containsExactly("employeeName", "dateOfBirth", "startDate", "email");
     assertThat(plugin.get("documentTypes")).hasSize(5);
 
     Path sample = Path.of("..", "plugin-onboarding-ma", "samples", "missing-i9");

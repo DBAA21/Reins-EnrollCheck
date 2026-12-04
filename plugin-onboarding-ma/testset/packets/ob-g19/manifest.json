@@ -6,7 +6,6 @@
     "employeeName" : "Owen Mockley",
     "dateOfBirth" : "1994-01-23",
     "startDate" : "2026-10-08",
-    "residency" : "resident",
     "email" : "Owen.Mockley@example.org"
   },
   "documents" : [ {

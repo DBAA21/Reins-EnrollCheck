@@ -6,7 +6,6 @@
     "employeeName" : "Samira Demoson",
     "dateOfBirth" : "1988-11-13",
     "startDate" : "2026-10-10",
-    "residency" : "resident",
     "email" : "Samira.Demoson@example.org"
   },
   "documents" : [ {

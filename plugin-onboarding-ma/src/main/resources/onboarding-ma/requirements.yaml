@@ -9,8 +9,6 @@ applicantFields:
   - { id: employeeName, label: Employee name, type: text, required: true }
   - { id: dateOfBirth, label: Date of birth, type: date, required: true }
   - { id: startDate, label: First day of work, type: date, required: true }
-  # D12: no requirement depends on it (every employee files Form M-4); kept because SPEC section 6 lists it.
-  - { id: residency, label: Tax residency, type: choice, options: [ "resident", "nonresident-alien" ] }
   - { id: email, label: Employee email, type: email, required: true }
 # FR-29: values the app masks until a person reveals them (a reveal is logged, FR-30). The forms carry no
 # Social Security number field the Reviewer extracts.

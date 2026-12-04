@@ -7,7 +7,7 @@ argument-hint: <milestone, e.g. M1>
 Plan milestone $ARGUMENTS. If no milestone was given, use the first unchecked milestone in docs/PROGRESS.md.
 
 1. Read:
-   - milestone $ARGUMENTS in docs/requirements.md section 16, and every FR/AC/TI/PI/UI/KL/KR/DS/NFR row and section it depends on;
+   - milestone $ARGUMENTS in docs/requirements.md section 17, and every FR/AC/TI/PI/LM/UI/KL/KR/DS/NFR/DR row and section it depends on;
    - docs/DECISIONS.md;
    - the last entries of docs/PROGRESS.md, including known issues;
    - the code the milestone touches.

@@ -31,8 +31,9 @@ import java.util.concurrent.CompletionStage;
 /**
  * The real Claude client, on the official Anthropic Java SDK's async client (D4). The API key comes
  * only from the ANTHROPIC_API_KEY environment variable. The SDK's own retries are turned off, so
- * {@link RetryingLlmClient} is the single retry policy (NFR-04). The model id and effort are pinned
- * from config, and no sampling parameters are sent: the model rejects them (NFR-07).
+ * {@link RetryingLlmClient} is the single retry policy (NFR-04). The model id and settings come from a
+ * {@link ModelConnection} (D18): nothing is pinned, and a sampling setting is sent only when the connection says the
+ * model accepts it (LM-05).
  *
  * <p>Each response is kept as the SDK's own {@link MessageParam}, so the assistant turn, thinking
  * blocks included, goes back to the API unchanged during a tool loop.
@@ -40,24 +41,30 @@ import java.util.concurrent.CompletionStage;
 public final class AnthropicLlmClient implements LlmClient {
 
   private final AnthropicClientAsync client;
-  private final String model;
-  private final OutputConfig.Effort effort;
+  private final ModelConnection connection;
 
-  public AnthropicLlmClient(AnthropicClientAsync client, String model, String effort) {
+  public AnthropicLlmClient(AnthropicClientAsync client, ModelConnection connection) {
+    if (!"anthropic".equals(connection.provider())) {
+      throw new IllegalArgumentException("not an anthropic connection: " + connection.provider());
+    }
     this.client = client;
-    this.model = model;
-    this.effort = OutputConfig.Effort.of(effort);
+    this.connection = connection;
   }
 
   /** Reads ANTHROPIC_API_KEY (and the other ANTHROPIC_* settings) from the environment. */
-  public static AnthropicLlmClient fromEnv(String model, String effort, Duration timeout) {
+  static AnthropicLlmClient fromEnv(ModelConnection connection, Duration timeout) {
     var client = AnthropicOkHttpClient.builder().fromEnv().maxRetries(0).timeout(timeout).build().async();
-    return new AnthropicLlmClient(client, model, effort);
+    return new AnthropicLlmClient(client, connection);
   }
 
   @Override
   public String model() {
-    return model;
+    return connection.modelId();
+  }
+
+  @Override
+  public String provider() {
+    return connection.provider();
   }
 
   @Override
@@ -79,12 +86,19 @@ public final class AnthropicLlmClient implements LlmClient {
 
   // ---- request ------------------------------------------------------------------------------
 
-  private MessageCreateParams toParams(LlmRequest request) {
+  /** Package-visible for the LM-05 test: what would be sent, without sending it. */
+  MessageCreateParams toParams(LlmRequest request) {
     var b = MessageCreateParams.builder()
-        .model(model)
+        .model(connection.modelId())
         .maxTokens(request.maxTokens())
-        .system(request.system())
-        .outputConfig(OutputConfig.builder().effort(effort).build());
+        .system(request.system());
+    if (connection.effort() != null) {
+      b.outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.of(connection.effort())).build());
+    }
+    // LM-05: only the sampling settings the model accepts; a model that rejects them never receives one. This SDK
+    // version has no typed sampling fields, so they go in the request body under the API's own names.
+    connection.sentSampling().forEach((name, value) -> b.putAdditionalBodyProperty(name,
+        name.equals("top_k") ? JsonValue.from(Math.round(value)) : JsonValue.from(value)));
     for (ToolDef t : request.tools()) {
       b.addTool(toTool(t));
     }
@@ -190,8 +204,8 @@ public final class AnthropicLlmClient implements LlmClient {
     return new LlmCallException(kind, msg, t);
   }
 
-  /** For logging: which settings this client sends. */
+  /** For logging: provider, model and the settings this client actually sends (NFR-07). */
   public Map<String, Object> describe() {
-    return Map.of("model", model, "effort", effort.asString(), "samplingParameters", "none");
+    return connection.sentSettings();
   }
 }

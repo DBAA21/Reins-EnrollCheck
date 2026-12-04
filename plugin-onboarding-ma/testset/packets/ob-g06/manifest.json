@@ -6,7 +6,6 @@
     "employeeName" : "Tomas Sample",
     "dateOfBirth" : "1995-04-22",
     "startDate" : "2026-10-05",
-    "residency" : "resident",
     "email" : "Tomas.Sample@example.org"
   },
   "documents" : [ {

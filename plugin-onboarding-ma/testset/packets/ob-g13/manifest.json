@@ -6,7 +6,6 @@
     "employeeName" : "Priya Specimen",
     "dateOfBirth" : "1985-08-03",
     "startDate" : "2026-10-02",
-    "residency" : "resident",
     "email" : "Priya.Specimen@example.org"
   },
   "documents" : [ {
