@@ -1,9 +1,9 @@
 # EnrollCheck
 
-EnrollCheck is a domain-free framework for reviewing document packets, built on Java 21, Akka Typed 2.6.21 and the Claude API. It reviews one packet against a plugin's requirements. It returns verified findings (missing, expired, late, unsigned, inconsistent), each with evidence and a citation, and logs every step to a trajectory. No outbound action runs without human approval. Domain knowledge lives in plugins: daycare-ma (MA EEC childcare) and onboarding-ma (MA employee onboarding).
+EnrollCheck is a domain-free, multi-tenant framework for reviewing document packets, built on Java 21, Akka Typed 2.6.21 and the Claude API. Each organization signs in, enables the domains it needs and works only with its own data. It reviews one packet against a plugin's requirements. It returns verified findings (missing, expired, late, unsigned, inconsistent), each with evidence and a citation, and logs every step to a trajectory. No outbound action runs without human approval. Domain knowledge lives in plugins: daycare-ma (MA EEC childcare) and onboarding-ma (MA employee onboarding).
 
 ## Sources of truth
-- docs/SPEC.md: requirements and acceptance criteria (v0.2, milestones M1–M5)
+- docs/requirements.md: requirements and acceptance criteria (v0.3, milestones M1–M5 in section 16)
 - docs/DECISIONS.md: choices and their status
 - DESIGN.md: visual design; read it only before UI work
 - docs/PROGRESS.md: progress log
@@ -23,6 +23,8 @@ EnrollCheck is a domain-free framework for reviewing document packets, built on 
 - All Neo4j access goes through named, parameterized queries; nothing builds Cypher from LLM output.
 - No blocking calls in actor code: async clients with pipeToSelf, or the dedicated blocking dispatcher.
 - Human approval goes through an approver interface (console implementation first), so a web approver can be added without core changes.
+- Tenant isolation (requirements section 4): every organization-owned record carries orgId, and every read and write goes through one org-scoped data-access layer, never ad hoc. No endpoint accepts an orgId from the client; it always comes from the session.
+- Plugins never touch the database, Neo4j or the network; they get data only through plugin-api types and hold no per-organization state.
 
 ## Plugin extraction readiness (decision)
 Plugins will later move to their own repositories. Until then, keep them extractable:
@@ -49,6 +51,6 @@ Plugins will later move to their own repositories. Until then, keep them extract
 - Lint after editing DESIGN.md: `npx -y @google/design.md@0.4.0 lint DESIGN.md` (pinned version, see docs/design/reference/README.md).
 
 ## Secrets
-- The API key lives only in the local, git-ignored `.env`, which is never committed. Load it before starting: `set -a; source .env; set +a`. The code reads only environment variables (ANTHROPIC_API_KEY, NEO4J_*).
+- The API key lives only in the local, git-ignored `.env`, which is never committed. Load it before starting: `set -a; source .env; set +a`. The code reads only environment variables (ANTHROPIC_API_KEY, POSTGRES_*, NEO4J_*, the first platform admin's email and password).
 - Never print a key or put it in a command, log, test fixture or any other file.
 - Claude does not read `.env` (deny rule in .claude/settings.json).

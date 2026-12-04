@@ -13,41 +13,37 @@ No third-party skills, plugins or MCP servers.
 - .claude/settings.json:
   - A Stop hook (.claude/hooks/run-tests.sh) runs `mvn -q test` whenever Claude tries to finish a turn with changes outside docs/, *.md and .claude/. A failure sends Claude back to work.
   - Permission rules: mvn and read-only git commands are allowed, git commit and git push ask first, and .env is never read.
-- .claude/agents/spec-reviewer.md: a read-only reviewer that checks a diff against one milestone in docs/SPEC.md.
+- .claude/agents/spec-reviewer.md: a read-only reviewer that checks a diff against one milestone in docs/requirements.md.
 - .claude/skills/plan-slice and .claude/skills/finish-slice: the `/plan-slice M<n>` and `/finish-slice M<n>` commands used below.
-- docs/SPEC.md: the source of truth for requirements and acceptance criteria.
-- docs/DECISIONS.md: the decisions D1–D15 and the build settings, each with a status.
+- docs/requirements.md: the source of truth for requirements and acceptance criteria (v0.3).
+- docs/DECISIONS.md: the decisions D1–D17 and the build settings, each with a status.
 - docs/PROGRESS.md: the milestone checklist and log.
 - DESIGN.md: the visual design system, read only before UI work.
 
 ## Milestones
-The milestones are M1–M5 from docs/SPEC.md section 13 (v0.2). That section is authoritative; this is a summary. Each one ends in a demoable system with all unit tests passing. M1–M3 were reopened under v0.2; their backend parts were done under v0.1 (tags m1-done, m2-done, m3-done).
+The milestones are M1–M5 from docs/requirements.md section 16 (v0.3, adopted 2026-12-03). That section is authoritative; this is a summary. Each one ends in a demoable system with all unit tests passing. Isolation is built in from M1. Work done under v0.1 and v0.2 (actors, plugins, eval, web API, frontend) carries over; docs/PROGRESS.md lists what each milestone still needs.
 
 M1 — Skeleton end to end
-- Build: enrollcheck-bom, enrollcheck-plugin-api (the SPI moves out of core), enrollcheck-plugin-testkit, the web/cli split of enrollcheck-app, REST API, a bare web page that uploads a stub packet and shows its report, DESIGN.md tokens in the Tailwind theme. Surefire excludes `@Tag("integration")`; the `integration` profile runs those tests.
-- Done when: a stub packet goes from browser upload to report, and also through the CLI, with one real Claude call; CI is green. The real call is a manual smoke run plus an integration test, never part of CI (docs/DECISIONS.md).
+- Build: BOM, plugin-api, testkit, enrollcheck-store with Flyway migrations, sign-in with roles, orgId on every table (one seeded organization), core actors, fake LLM, plugin-stub, REST API, a bare page that uploads a stub packet and shows its report, DESIGN.md tokens in the Tailwind theme.
+- Done when: a signed-in user uploads a stub packet in the browser and sees its report, the CLI path works, one real Claude call succeeds, and CI is green.
 
 M2 — daycare-ma
-- Build: applicant fields in requirements.yaml, rules as Reviewer tools (FR-11), the New packet and Packet review screens with live progress.
+- Build: applicant fields, rules, shared EEC corpus ingested, Neo4j graph, real Claude Reviewer with tools, 20–30 labeled packets; New packet, Packet review and Domains screens.
 - Done when: a daycare packet is uploaded through the form and its findings read in the browser; configs 1 and 2 run on the daycare test set.
 
 M3 — Judge, approvals and audit
-- Build: approvals that name their user, persistence and rerun, local accounts (D15), the Approvals, Audit log and Outbox screens.
-- Done when: all three configs run on daycare-ma, the timer test passes, and every approval in the audit log names its user. Then tag `m4-baseline`.
+- Build: code pre-check, Judge with the revision loop, ApprovalActor with timers and escalation, outbox; Approvals, Audit log, Outbox and Users screens.
+- Done when: all three configs run on daycare-ma, the timer test passes, and every approval in the audit log names its user.
 
-After v0.1's M3 — report.html (D6)
-- A static report.html rendered from report.json and the trajectory. It is kept as a developer/CLI artifact; the web app is the staff interface.
-
-M4 — onboarding-ma
-- Build: the second plugin at the same depth as daycare-ma, added with no core or UI change.
-- Done when: the onboarding form and findings appear in the web app without frontend edits, and the three-way evaluation runs on both plugins.
-- Portability check: `git diff --stat m4-baseline..HEAD -- enrollcheck-core enrollcheck-web frontend` is empty, or every change is listed in docs/core-changes.md with its reason. A core change is a finding about the abstraction, not something to hide.
+M4 — onboarding-ma, second organization, isolation
+- Build: the onboarding plugin at full depth, a second organization, organization knowledge upload and retrieval, Knowledge and Organizations screens, the isolation suite.
+- Done when: the three-way evaluation runs on both plugins, the isolation suite passes, an organization's policy is cited only in its own reviews, and no frontend edit was needed for the new domain.
 
 M5 — Polish and usability
-- Build: document viewer, polish against DESIGN.md, staff guide, usability check with two staff, docs/demo.md.
-- Done when: two staff complete the core tasks unaided and the browser demo runs end to end.
+- Build: document viewer, organization requirements (KL-04, KL-05), Settings screen, polish against DESIGN.md, user guide, usability check with two staff, docs/demo.md.
+- Done when: two staff complete the core tasks unaided and the two-organization browser demo runs end to end.
 
-If time runs short, cut in the order given at the end of SPEC section 13.
+If time runs short, cut in the order given at the end of requirements section 16.
 
 ## The slice loop
 1. Start clean: run `/clear` or open a new session.
@@ -61,9 +57,9 @@ If time runs short, cut in the order given at the end of SPEC section 13.
 
 If the skills aren't available, use these prompts instead:
 
-> Read milestone M<n> in docs/SPEC.md section 13, the related FR/NFR/KR rows and docs/DECISIONS.md, and produce an implementation plan: the files to change, each actor's messages in and out, supervision and timeouts, and the tests that prove each acceptance criterion. Don't write code yet.
+> Read milestone M<n> in docs/requirements.md section 16, the related FR/AC/TI/PI/UI/KL/KR/DS/NFR rows and docs/DECISIONS.md, and produce an implementation plan: the files to change, each actor's messages in and out, supervision and timeouts, and the tests that prove each acceptance criterion. Don't write code yet.
 
-> Use the spec-reviewer subagent to review this diff against milestone M<n> in docs/SPEC.md. Report only correctness problems, missing criteria and untested edge cases; skip style.
+> Use the spec-reviewer subagent to review this diff against milestone M<n> in docs/requirements.md. Report only correctness problems, missing criteria and untested edge cases; skip style.
 
 ## Steering
 - Watch the first minute of implementation. Press Esc the moment it drifts.
@@ -79,7 +75,7 @@ If the skills aren't available, use these prompts instead:
   - `/effort high` for actor-protocol design and for concurrency or supervision bugs;
   - the default effort for routine code;
   - `ultrathink` in a single prompt for one hard question.
-- For a long slice, `/goal mvn -q test passes and every M<n> acceptance criterion in docs/SPEC.md has a passing test` keeps Claude going until the condition holds.
+- For a long slice, `/goal mvn -q test passes and every M<n> acceptance criterion in docs/requirements.md has a passing test` keeps Claude going until the condition holds.
 - Commit after every slice. `/rewind` does not restore files changed by Bash commands, so git is the real safety net.
 
 ## Verification strategy

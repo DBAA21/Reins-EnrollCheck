@@ -856,7 +856,7 @@ Every outbound email is a **document request** (see the glossary), and every doc
 - **Internal names** (SessionActor, JudgeActor, ReviewerActor, ApprovalActor, LlmClient, trajectory, tool names, model IDs, enum names like PENDING_APPROVAL) appear only inside the audit log's "Technical details".
 - **CLI output** follows the same status labels, copy and masking rules (CLAUDE.md "UI and design").
 
-**Glossary** (mirrors docs/SPEC.md section 2):
+**Glossary** (mirrors docs/requirements.md section 2):
 
 | Say | Not | Meaning |
 |---|---|---|
@@ -873,7 +873,7 @@ Every outbound email is a **document request** (see the glossary), and every doc
 
 ### i. SPEC enum mapping
 
-How the enums in docs/SPEC.md map to the statuses above. This table wins over any older mapping.
+How the enums in docs/requirements.md map to the statuses above. This table wins over any older mapping.
 
 **Finding type → status tag**
 
