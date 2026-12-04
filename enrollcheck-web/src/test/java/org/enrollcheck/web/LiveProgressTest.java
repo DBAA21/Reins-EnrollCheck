@@ -82,9 +82,9 @@ class LiveProgressTest {
         List.of(new PacketService.Upload("application_form.md", Files.readAllBytes(form))));
 
     var client = HttpClient.newBuilder().cookieHandler(new java.net.CookieManager()).build();
-    var login = client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/login"))
+    var login = client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/auth/login"))
         .header("Content-Type", "application/json")
-        .POST(HttpRequest.BodyPublishers.ofString("{\"name\":\"dana\",\"password\":\"dana-demo\"}")).build(),
+        .POST(HttpRequest.BodyPublishers.ofString("{\"email\":\"dana@example.org\",\"password\":\"test-only-seed-password\"}")).build(),
         HttpResponse.BodyHandlers.ofString());
     assertThat(login.statusCode()).isEqualTo(200);
     var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/packets/"

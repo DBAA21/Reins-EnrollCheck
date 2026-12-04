@@ -34,6 +34,26 @@ public class ApiErrors {
     return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(new ErrorBody(m, List.of(m)));
   }
 
+  @ExceptionHandler(InvalidInputException.class)
+  public ResponseEntity<ErrorBody> invalid(InvalidInputException e) {
+    return ResponseEntity.badRequest().body(new ErrorBody(e.getMessage(), e.problems()));
+  }
+
+  /** 403 for a signed-in user whose role or organization doesn't allow the call (AC-04, TI-07). */
+  @ExceptionHandler(org.springframework.security.access.AccessDeniedException.class)
+  public ResponseEntity<ErrorBody> denied(org.springframework.security.access.AccessDeniedException e) {
+    String m = "Your account can't do this.";
+    return ResponseEntity.status(HttpStatus.FORBIDDEN).body(new ErrorBody(m, List.of(m)));
+  }
+
+  /** The database is unreachable after its retries (NFR-04): a plain message, the cause only in the log (UI-12). */
+  @ExceptionHandler(org.enrollcheck.core.store.StoreUnavailableException.class)
+  public ResponseEntity<ErrorBody> storeDown(org.enrollcheck.core.store.StoreUnavailableException e) {
+    log.error("Store unavailable", e);
+    String m = "EnrollCheck can't reach its database right now. Try again in a minute.";
+    return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(new ErrorBody(m, List.of(m)));
+  }
+
   @ExceptionHandler(ConflictException.class)
   public ResponseEntity<ErrorBody> conflict(ConflictException e) {
     return ResponseEntity.status(HttpStatus.CONFLICT).body(new ErrorBody(e.getMessage(), List.of(e.getMessage())));

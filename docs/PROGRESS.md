@@ -20,6 +20,28 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
 - Next:
 -->
 
+### 2026-12-03 — M1-a: store, organizations, sign-in (branch `m1a-store-auth`)
+- Plan: the M1 plan (three sub-slices), approved by the owner with its recommendations; see DECISIONS "M1 under v0.3".
+- Done:
+  - New module `enrollcheck-store`: Flyway V1 (`organizations`, `organization_plugins`, `users`; uuid PKs, timestamptz) and V2 (Spring Session tables). `PgDatabase` (owner migrates, app role connects), `PgOrganizationStore`, `PgUserStore`.
+  - Core `core.store`: `OrgId`, `Role`, `Organization`, `UserAccount`, `OrganizationStore`, `UserStore`, in-memory versions, `StoreUnavailableException`.
+  - Web:
+    - Sign-in: email login at `/api/auth/login`, `/api/auth/logout`, `/api/me` (the frontend's CurrentUser), with `SignedInUser` as a serializable principal. Roles by path: platform, admin, packets.
+    - Admin APIs: `/api/platform/organizations`, `/api/admin/users`.
+    - Startup and config: `FirstPlatformAdmin`, `SeedData`, `RequiredSettings`, profiles local, test and prod, Spring Session JDBC.
+    - Removed: `Accounts` and `SessionController`, along with the demo password hashes in application.yml.
+  - docker compose: a `postgres:17.7` service with an app-role init script (checked in a throwaway container).
+  - README: local setup with `.env`.
+- Tests:
+  - Existing web tests moved to `/api/auth/login` and the seeded test users. Assertions changed only where the requirement did: the email field, "That email and password…", role ORG_ADMIN instead of ADMIN.
+  - New: `InMemoryStoresTest` (4), `PgDatabaseSettingsTest` (3), `AuthApiTest` (6), `AdminApiTest` (5), `StartupRulesTest` (6).
+  - New integration tests: `PgStoresIT` (4) and `SessionPersistenceIT` (1, DR-03: signed in across a restart on PostgreSQL).
+- Evidence:
+  - `mvn -q test`, exit 0: 469 tests (cli 81, core 217, plugin-api 20, testkit 11, store 3, web 79, daycare 30, onboarding 23, stub 5), 0 failures.
+  - `mvn -q verify -Pintegration -pl enrollcheck-store`: `PgStoresIT` 4/4 on postgres:17.7.
+  - `-pl enrollcheck-web -Dit.test=SessionPersistenceIT`: 1/1.
+- Known gap: packets, approvals and audit logs are not yet org-scoped (M1-b). CSRF tokens come in M1-c.
+
 ### 2026-12-03 — Deployment readiness rules (D19) (branch `deployment-readiness`)
 - Done:
   - CLAUDE.md "Deployment readiness (decision)".

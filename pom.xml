@@ -15,6 +15,7 @@
     <module>enrollcheck-bom</module>
     <module>enrollcheck-plugin-api</module>
     <module>enrollcheck-core</module>
+    <module>enrollcheck-store</module>
     <module>enrollcheck-plugin-testkit</module>
     <module>plugin-stub</module>
     <module>plugin-daycare-ma</module>

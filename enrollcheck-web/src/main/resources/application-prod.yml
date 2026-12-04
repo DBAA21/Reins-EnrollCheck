@@ -1,0 +1,6 @@
+# Production profile (DR-01): every setting from the environment; RequiredSettings refuses to start when one is
+# missing. No seed data (DR-18). Proxy headers, cookie flags, HSTS and CSP arrive with DR-08 (M1-c).
+enrollcheck:
+  web:
+    store: postgres
+    llm: claude

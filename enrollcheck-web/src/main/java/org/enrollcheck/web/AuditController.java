@@ -153,7 +153,7 @@ public class AuditController {
       throws IOException {
     StoredPacket s = finished(packetId);
     Map<String, Object> payload = new LinkedHashMap<>();
-    payload.put("user", SessionController.name(principal));
+    payload.put("user", SignedInUser.nameOf(principal));
     payload.put("field", reveal == null || reveal.field() == null ? "" : reveal.field());
     payload.put("label", reveal == null || reveal.label() == null ? "" : reveal.label());
     TrajectoryAppender.append(Path.of(s.trajectoryPath()), "web", EventType.VALUE_REVEALED, payload, clock);
@@ -184,7 +184,7 @@ public class AuditController {
   private synchronized void mark(String packetId, Finding f, Annotation.Kind kind, String reason, Principal principal,
       EventType type) throws IOException {
     StoredPacket s = finished(packetId);
-    String user = SessionController.name(principal);
+    String user = SignedInUser.nameOf(principal);
     if (store.annotations(packetId).stream().anyMatch(a -> a.kind() == kind && a.findingId().equals(f.findingId()))) {
       throw new ConflictException(kind == Annotation.Kind.DISMISSED
           ? "This issue was already dismissed." : "This issue was already marked as reviewed.");

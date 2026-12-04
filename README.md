@@ -3,12 +3,35 @@ CSYE7374 Final Project
 
 ## Web app (staff)
 
+Put these in the git-ignored `.env` (choose your own values; none ships in the repo):
+
 ```sh
-mvn -q -DskipTests package
-java -jar enrollcheck-web/target/enrollcheck-web.jar          # http://127.0.0.1:8080, offline LLM
+POSTGRES_URL=jdbc:postgresql://127.0.0.1:5432/enrollcheck
+POSTGRES_USER=enrollcheck_app            # the app's role
+POSTGRES_PASSWORD=...
+POSTGRES_MIGRATION_USER=enrollcheck_owner  # owns the schema, runs the Flyway migrations
+POSTGRES_MIGRATION_PASSWORD=...
+NEO4J_PASSWORD=...
+ENROLLCHECK_ADMIN_EMAIL=you@example.org  # the first platform admin, created at first start (AC-02)
+ENROLLCHECK_ADMIN_PASSWORD=...           # at least 12 characters
+ENROLLCHECK_SEED_PASSWORD=...            # optional: seeds a demo organization (local profile only)
 ```
 
-It listens on localhost only and keeps packets, reports and audit logs in the git-ignored `data/` folder. With
+```sh
+set -a; source .env; set +a
+docker compose up -d                                         # PostgreSQL and Neo4j
+mvn -q -DskipTests package
+java -jar enrollcheck-web/target/enrollcheck-web.jar          # http://127.0.0.1:8080, local profile, offline LLM
+```
+
+The local profile migrates the database at start and, with `ENROLLCHECK_SEED_PASSWORD`, creates "Demo organization"
+with `orgadmin@example.org` (Org admin) and `staff@example.org` (Staff), both with that password. Sign in with an
+email and password. Profiles: `local` (default), `test` (unit tests: in-memory stores), `prod` (every setting from
+the environment; it refuses to start when one is missing, DR-01). Sign-in API: `POST /api/auth/login`
+`{email, password}`, `POST /api/auth/logout`, `GET /api/me`. Admin API: `/api/admin/users` (Org admins),
+`/api/platform/organizations` (platform admins).
+
+It listens on localhost only and keeps packets, reports and audit logs in the git-ignored `data/` folder (organizations, users and sign-in sessions are in PostgreSQL; packets follow in M1-b). With
 `--enrollcheck.web.llm=claude` it uses the platform default model. No model is pinned (D18): put
 `ANTHROPIC_API_KEY` and `ENROLLCHECK_LLM_MODEL` (the model id) in `.env` and load it first
 (`set -a; source .env; set +a`). Other model settings (`ENROLLCHECK_LLM_PROVIDER`, `_EFFORT`, `_ACCEPTED_SAMPLING`,

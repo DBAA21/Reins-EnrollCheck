@@ -86,7 +86,7 @@ public class ApprovalController {
   @PostMapping("/{actionId}")
   public ResponseEntity<?> decide(@PathVariable("actionId") String actionId, @RequestBody DecisionRequest body,
       Principal principal) {
-    String user = SessionController.name(principal);
+    String user = SignedInUser.nameOf(principal);
     Decision decision;
     String choice = body == null || body.decision() == null ? "" : body.decision();
     String reason = body == null || body.reason() == null || body.reason().isBlank() ? null : body.reason().strip();

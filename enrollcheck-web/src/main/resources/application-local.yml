@@ -1,0 +1,11 @@
+# Local developer install (DR-01): PostgreSQL from docker compose (POSTGRES_* in .env), the offline LLM unless
+# ENROLLCHECK_WEB_LLM=claude, and the demo organization (DR-18) when ENROLLCHECK_SEED_PASSWORD is set.
+# The first platform admin comes from ENROLLCHECK_ADMIN_EMAIL / ENROLLCHECK_ADMIN_PASSWORD (AC-02).
+enrollcheck:
+  web:
+    store: postgres
+  seed:
+    organization: Demo organization
+    users:
+      - { name: Org admin (demo), email: orgadmin@example.org, role: ORG_ADMIN }
+      - { name: Staff (demo), email: staff@example.org, role: STAFF }

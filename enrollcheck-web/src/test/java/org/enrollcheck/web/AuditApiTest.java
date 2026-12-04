@@ -48,8 +48,9 @@ class AuditApiTest {
 
   private MockHttpSession dana() throws Exception {
     var session = new MockHttpSession();
-    mvc.perform(post("/api/login").session(session).contentType("application/json")
-        .content("{\"name\":\"dana\",\"password\":\"dana-demo\"}")).andExpect(status().isOk());
+    mvc.perform(post("/api/auth/login").session(session).contentType("application/json")
+        .content("{\"email\":\"dana@example.org\",\"password\":\"test-only-seed-password\"}"))
+        .andExpect(status().isOk());
     return session;
   }
 

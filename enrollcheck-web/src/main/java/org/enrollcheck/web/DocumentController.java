@@ -126,7 +126,7 @@ public class DocumentController {
       throw new ConflictException("Wait until the review has finished, then open the original file.");
     }
     Map<String, Object> payload = new LinkedHashMap<>();
-    payload.put("user", SessionController.name(principal));
+    payload.put("user", SignedInUser.nameOf(principal));
     payload.put("field", "document:" + documentId);
     payload.put("label", "Original file");
     TrajectoryAppender.append(Path.of(s.trajectoryPath()), "web", EventType.VALUE_REVEALED, payload, clock);

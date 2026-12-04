@@ -43,12 +43,16 @@ class ApprovalApiTest {
     return Json.mapper().readTree(r.andReturn().getResponse().getContentAsString());
   }
 
+  /** Seeded test users (application-test.yml): {@code dana} is Staff, {@code alex} an Org admin. */
   private MockHttpSession signIn(String name, String password) throws Exception {
     var session = new MockHttpSession();
-    mvc.perform(post("/api/login").session(session).contentType("application/json")
-        .content("{\"name\":\"" + name + "\",\"password\":\"" + password + "\"}")).andExpect(status().isOk());
+    mvc.perform(post("/api/auth/login").session(session).contentType("application/json")
+        .content("{\"email\":\"" + name + "@example.org\",\"password\":\"" + password + "\"}"))
+        .andExpect(status().isOk());
     return session;
   }
+
+  private static final String SEED_PASSWORD = "test-only-seed-password";
 
   /** Uploads the stub packet that is missing its proof of address and waits for its document request. */
   private String waitingRequest(MockHttpSession session) throws Exception {
@@ -83,24 +87,24 @@ class ApprovalApiTest {
   void signInIsRequiredAndNamesTheUser() throws Exception {
     JsonNode e = json(mvc.perform(get("/api/packets")).andExpect(status().isUnauthorized()));
     assertThat(e.get("message").asText()).isEqualTo("Sign in to continue.");
-    e = json(mvc.perform(post("/api/login").contentType("application/json")
-        .content("{\"name\":\"dana\",\"password\":\"wrong\"}")).andExpect(status().isUnauthorized()));
-    assertThat(e.get("message").asText()).isEqualTo("That name and password don't match an account.");
+    e = json(mvc.perform(post("/api/auth/login").contentType("application/json")
+        .content("{\"email\":\"dana@example.org\",\"password\":\"wrong\"}")).andExpect(status().isUnauthorized()));
+    assertThat(e.get("message").asText()).isEqualTo("That email and password don't match an account.");
 
-    var dana = signIn("dana", "dana-demo");
+    var dana = signIn("dana", SEED_PASSWORD);
     JsonNode me = json(mvc.perform(get("/api/me").session(dana)).andExpect(status().isOk()));
     assertThat(me.get("name").asText()).isEqualTo("dana");
     assertThat(me.get("role").asText()).isEqualTo("STAFF");
-    var alex = signIn("alex", "alex-demo");
-    assertThat(json(mvc.perform(get("/api/me").session(alex))).get("role").asText()).isEqualTo("ADMIN");
+    var alex = signIn("alex", SEED_PASSWORD);
+    assertThat(json(mvc.perform(get("/api/me").session(alex))).get("role").asText()).isEqualTo("ORG_ADMIN");
 
-    mvc.perform(post("/api/logout").session(dana)).andExpect(status().isNoContent());
+    mvc.perform(post("/api/auth/logout").session(dana)).andExpect(status().isNoContent());
     mvc.perform(get("/api/me").session(dana)).andExpect(status().isUnauthorized());
   }
 
   @Test
   void aRejectionIsRecordedWithItsUserAndReasonAndNothingRuns() throws Exception {
-    var dana = signIn("dana", "dana-demo");
+    var dana = signIn("dana", SEED_PASSWORD);
     String id = waitingRequest(dana);
     // Marks wait until the review has finished (its audit log is still being written).
     JsonNode early = json(mvc.perform(post("/api/packets/{id}/reveals", id).session(dana).contentType("application/json")
@@ -129,7 +133,7 @@ class ApprovalApiTest {
 
   @Test
   void anApprovalWithAnEditedDraftRunsTheEditedText() throws Exception {
-    var alex = signIn("alex", "alex-demo");
+    var alex = signIn("alex", SEED_PASSWORD);
     String id = waitingRequest(alex);
     String edited = "Hello Riley,\n\nPlease bring a utility bill with your address.\n";
     String body = Json.mapper().createObjectNode().put("decision", "APPROVE").put("editedDraft", edited).toString();
@@ -145,7 +149,7 @@ class ApprovalApiTest {
 
   @Test
   void badDecisionsArePlainlyRefused() throws Exception {
-    var dana = signIn("dana", "dana-demo");
+    var dana = signIn("dana", SEED_PASSWORD);
     JsonNode e = json(decide(dana, "p-x~a1", "{\"decision\":\"MAYBE\"}").andExpect(status().isBadRequest()));
     assertThat(e.get("message").asText()).isEqualTo("Choose Approve or Reject.");
     e = json(decide(dana, "p-x~a1", "{\"decision\":\"REJECT\",\"editedDraft\":\"x\"}").andExpect(status().isBadRequest()));
@@ -157,11 +161,11 @@ class ApprovalApiTest {
   /** NFR-13: a state-changing request from another origin (even another port on localhost) is refused. */
   @Test
   void requestsFromAnotherOriginAreRefused() throws Exception {
-    var dana = signIn("dana", "dana-demo");
-    JsonNode e = json(mvc.perform(post("/api/logout").session(dana).header("Origin", "http://localhost:9999"))
+    var dana = signIn("dana", SEED_PASSWORD);
+    JsonNode e = json(mvc.perform(post("/api/auth/logout").session(dana).header("Origin", "http://localhost:9999"))
         .andExpect(status().isForbidden()));
     assertThat(e.get("message").asText()).isEqualTo("This request came from another site and was refused.");
     mvc.perform(get("/api/me").session(dana).header("Origin", "http://localhost:9999")).andExpect(status().isOk());
-    mvc.perform(post("/api/logout").session(dana).header("Origin", "http://localhost")).andExpect(status().isNoContent());
+    mvc.perform(post("/api/auth/logout").session(dana).header("Origin", "http://localhost")).andExpect(status().isNoContent());
   }
 }
