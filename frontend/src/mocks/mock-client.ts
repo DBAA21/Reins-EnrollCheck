@@ -1,5 +1,5 @@
 import type { ApiClient } from "@/api/client";
-import type { Action, AuditEvent, CurrentUser, Packet, ReviewPhase } from "@/api/types";
+import type { Action, AdminUser, AuditEvent, ConnectionInput, CurrentUser, DocumentPages, KnowledgeDoc, ModelConnection, ModelRole, OrgSettings, RequirementChange, NewOrganization, NewUser, Organization, Packet, ReviewPhase, UserChange } from "@/api/types";
 import { ApiError } from "@/api/http-client";
 import * as fixtures from "./fixtures/data";
 
@@ -15,6 +15,13 @@ export class MockApiClient implements ApiClient {
   private packets = clone(fixtures.packets);
   private actions = clone(fixtures.actions);
   private audit = clone(fixtures.audit);
+  private users = clone(fixtures.adminUsers);
+  private enabled = new Set(fixtures.enabledPlugins);
+  private knowledge = clone(fixtures.knowledge);
+  private orgs = clone(fixtures.organizations);
+  private requirements = clone(fixtures.requirementGroups);
+  private settings = clone(fixtures.settings);
+  private models = clone(fixtures.modelConnections);
   private counter = 2000;
 
   /**
@@ -47,7 +54,7 @@ export class MockApiClient implements ApiClient {
 
   async listPlugins() {
     await wait();
-    return clone(fixtures.plugins);
+    return clone(fixtures.plugins.filter((p) => this.enabled.has(p.id)));
   }
 
   async listPackets() {
@@ -159,6 +166,289 @@ export class MockApiClient implements ApiClient {
     this.log(packetId, "VALUE_REVEALED", `Showed ${label}`, { field });
   }
 
+  async listOutbox() {
+    await wait();
+    return clone(this.actions.filter((a) => a.status === "EXECUTED"))
+      .sort((a, b) => (b.decidedAt ?? b.createdAt).localeCompare(a.decidedAt ?? a.createdAt));
+  }
+
+  async dismissFinding(packetId: string, findingId: string, reason: string) {
+    await wait();
+    const f = this.packets.find((p) => p.packetId === packetId)?.findings.find((x) => x.findingId === findingId);
+    if (!f) throw new ApiError(404, "This issue doesn't exist.");
+    if (f.dismissedBy) throw new ApiError(409, "This issue was already dismissed.");
+    f.dismissedBy = this.user.name;
+    f.dismissReason = reason;
+    this.log(packetId, "FINDING_DISMISSED", `Dismissed issue ${findingId}: ${reason}`, { findingId, reason });
+  }
+
+  async listUsers() {
+    await wait();
+    this.adminOnly();
+    return clone(this.users);
+  }
+
+  async createUser(u: NewUser) {
+    await wait(300);
+    this.adminOnly();
+    const problems: string[] = [];
+    if (!u.name.trim()) problems.push("Enter a name.");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(u.email)) problems.push("Enter an email address like name@example.org.");
+    if (u.password.length < 12) problems.push("Use at least 12 characters for the password.");
+    if (problems.length) throw new ApiError(400, problems[0]!, problems);
+    if (this.users.some((x) => x.email.toLowerCase() === u.email.toLowerCase()))
+      throw new ApiError(409, "Someone in your organization already uses this email.");
+    const user: AdminUser = { userId: `u-${++this.counter}`, name: u.name.trim(), email: u.email.trim(), role: u.role, active: true, lastSignInAt: null };
+    this.users.push(user);
+    return clone(user);
+  }
+
+  async updateUser(userId: string, change: UserChange) {
+    await wait(300);
+    this.adminOnly();
+    const u = this.users.find((x) => x.userId === userId);
+    if (!u) throw new ApiError(404, "This user doesn't exist.");
+    const demotes = change.role === "STAFF" || change.active === false;
+    if (demotes && userId === this.user.userId) throw new ApiError(409, "You can't disable or demote your own account.");
+    if (demotes && u.role === "ORG_ADMIN" && this.users.filter((x) => x.role === "ORG_ADMIN" && x.active).length <= 1)
+      throw new ApiError(409, "Keep at least one active Org admin.");
+    Object.assign(u, change);
+    return clone(u);
+  }
+
+  async listAdminPlugins() {
+    await wait();
+    this.adminOnly();
+    return fixtures.plugins.map((p) => ({ pluginId: p.id, displayName: p.displayName, enabled: this.enabled.has(p.id) }));
+  }
+
+  async setPluginEnabled(pluginId: string, enabled: boolean) {
+    await wait(300);
+    this.adminOnly();
+    const p = fixtures.plugins.find((x) => x.id === pluginId);
+    if (!p) throw new ApiError(404, "This checklist isn't installed.");
+    if (enabled) this.enabled.add(pluginId);
+    else this.enabled.delete(pluginId);
+    return { pluginId, displayName: p.displayName, enabled };
+  }
+
+  async listKnowledge() {
+    await wait();
+    this.adminOnly();
+    return clone(this.knowledge);
+  }
+
+  /** Indexing runs in the background (DR-12): QUEUED, then INDEXING, then READY; a name with "scan" fails. */
+  async uploadKnowledge(pluginId: string, files: File[]) {
+    await wait(300);
+    this.adminOnly();
+    const bad = files.filter((f) => !/\.(pdf|txt|md)$/i.test(f.name));
+    if (bad.length) throw new ApiError(400, `${bad[0]!.name} can't be used. Use PDF, TXT or MD.`);
+    if (!this.enabled.has(pluginId)) throw new ApiError(409, "Turn this checklist on before adding policy documents.");
+    const added: KnowledgeDoc[] = files.map((f) => ({
+      documentId: `k-${++this.counter}`, pluginId, fileName: f.name, sizeBytes: f.size, uploadedAt: new Date().toISOString(),
+      uploadedBy: this.user.name, status: "QUEUED", passageCount: null,
+    }));
+    this.knowledge.push(...added);
+    for (const d of added) {
+      setTimeout(() => (d.status = "INDEXING"), 1500);
+      setTimeout(() => {
+        if (/scan/i.test(d.fileName)) {
+          d.status = "FAILED";
+          d.error = "This PDF has no text layer. Upload a text-based PDF, a TXT or an MD file.";
+        } else {
+          d.status = "READY";
+          d.passageCount = Math.max(1, Math.round(d.sizeBytes / 4000));
+        }
+      }, 3500);
+    }
+    return clone(added);
+  }
+
+  async removeKnowledge(documentId: string) {
+    await wait(300);
+    this.adminOnly();
+    if (!this.knowledge.some((d) => d.documentId === documentId)) throw new ApiError(404, "This document doesn't exist.");
+    this.knowledge = this.knowledge.filter((d) => d.documentId !== documentId);
+  }
+
+  async listOrganizations() {
+    await wait();
+    this.platformOnly();
+    return clone(this.orgs);
+  }
+
+  async createOrganization(o: NewOrganization) {
+    await wait(300);
+    this.platformOnly();
+    const problems: string[] = [];
+    if (!o.name.trim()) problems.push("Enter the organization's name.");
+    if (!o.admin.name.trim()) problems.push("Enter the first Org admin's name.");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(o.admin.email)) problems.push("Enter an email address like name@example.org.");
+    if (o.admin.password.length < 12) problems.push("Use at least 12 characters for the password.");
+    if (problems.length) throw new ApiError(400, problems[0]!, problems);
+    if (this.orgs.some((x) => x.name.toLowerCase() === o.name.trim().toLowerCase()))
+      throw new ApiError(409, "An organization with this name already exists.");
+    const org: Organization = { orgId: `org-${++this.counter}`, name: o.name.trim(), createdAt: new Date().toISOString(), userCount: 1, enabledPluginIds: [] };
+    this.orgs.push(org);
+    return clone(org);
+  }
+
+  async listPlatformPlugins() {
+    await wait();
+    this.platformOnly();
+    return clone(fixtures.platformPlugins);
+  }
+
+  async getDocumentPages(packetId: string, documentId: string): Promise<DocumentPages> {
+    await wait();
+    const p = this.packets.find((x) => x.packetId === packetId);
+    const doc = p?.documents.find((d) => d.documentId === documentId);
+    if (!p || !doc) throw new ApiError(404, "This document doesn't exist.");
+    const texts = fixtures.documentText[`${packetId}/${documentId}`] ?? Array.from({ length: doc.pages }, () => "");
+    return {
+      documentId, typeId: doc.typeId, label: doc.label, fileName: doc.fileName,
+      pages: texts.map((text, i) => {
+        const ev = p.findings.flatMap((f) => f.evidence.map((e) => ({ f, e })))
+          .filter(({ e }) => e.documentId === documentId && e.page === i + 1 && e.quote && text.includes(e.quote));
+        return {
+          number: i + 1,
+          text,
+          highlights: ev.map(({ f, e }) => ({ findingId: f.findingId, start: text.indexOf(e.quote!), end: text.indexOf(e.quote!) + e.quote!.length })),
+          sensitive: ev.filter(({ e }) => e.sensitive).map(({ e }) => ({ start: text.indexOf(e.quote!), end: text.indexOf(e.quote!) + e.quote!.length, kind: e.sensitive! })),
+        };
+      }),
+    };
+  }
+
+  documentDownloadUrl(packetId: string, documentId: string) {
+    const texts = fixtures.documentText[`${packetId}/${documentId}`] ?? [];
+    return URL.createObjectURL(new Blob([texts.join("\f")], { type: "text/plain" }));
+  }
+
+  async listRequirements() {
+    await wait();
+    this.adminOnly();
+    return clone(this.requirements.filter((g) => this.enabled.has(g.pluginId)));
+  }
+
+  /** KL-05: a change may only make a requirement stricter. */
+  async changeRequirement(c: RequirementChange) {
+    await wait(300);
+    this.adminOnly();
+    const group = this.requirements.find((g) => g.pluginId === c.pluginId);
+    if (!group) throw new ApiError(404, "This checklist isn't turned on.");
+    const overrideId = `o-${++this.counter}`;
+    const passage = fixtures.policyPassages.find((x) => x.chunkId === c.policyChunkId);
+    if (!passage) throw new ApiError(400, "Choose one of your policy passages.");
+    if (c.type === "TIGHTEN") {
+      const check = group.requirements.find((r) => r.requirementId === c.requirementId)?.checks[c.checkIndex];
+      if (!check?.limit) throw new ApiError(404, "This check has no limit to change.");
+      if (!(c.value > 0 && c.value < check.limit.pluginValue))
+        throw new ApiError(400, `This would be less strict than the checklist (${check.limit.pluginValue}). Organizations can only tighten requirements.`);
+      check.summary = check.summary.replace(String(check.limit.value), String(c.value));
+      check.limit = { ...check.limit, value: c.value, overrideId, policyChunkId: c.policyChunkId };
+    } else {
+      if (!c.description.trim()) throw new ApiError(400, "Describe the requirement.");
+      const n = group.requirements.filter((r) => r.origin === "ORG").length + 1;
+      const type = fixtures.plugins.find((p) => p.id === c.pluginId)?.documentTypes.find((t) => t.id === c.documentType);
+      if (!type) throw new ApiError(400, "Choose a document type.");
+      group.requirements.push({
+        requirementId: `ORG-${n}`, description: c.description.trim(), documentType: { id: type.id, label: type.label },
+        origin: "ORG", overrideId, policyChunkId: c.policyChunkId, checks: [{ kind: "presence", summary: "Must be on file" }],
+      });
+    }
+    return { overrideId };
+  }
+
+  async removeRequirementChange(overrideId: string) {
+    await wait(300);
+    this.adminOnly();
+    for (const g of this.requirements) {
+      g.requirements = g.requirements.filter((r) => r.overrideId !== overrideId);
+      for (const r of g.requirements)
+        for (const c of r.checks)
+          if (c.limit?.overrideId === overrideId) {
+            c.summary = c.summary.replace(String(c.limit.value), String(c.limit.pluginValue));
+            c.limit = { value: c.limit.pluginValue, unit: c.limit.unit, pluginValue: c.limit.pluginValue };
+          }
+    }
+  }
+
+  async listPolicyPassages(pluginId: string) {
+    await wait();
+    this.adminOnly();
+    const ready = new Set(this.knowledge.filter((d) => d.pluginId === pluginId && d.status === "READY").map((d) => d.documentId));
+    return clone(fixtures.policyPassages.filter((p) => ready.has(p.documentId)));
+  }
+
+  async getSettings() {
+    await wait();
+    this.adminOnly();
+    return clone(this.settings);
+  }
+
+  async saveSettings(v: OrgSettings) {
+    await wait(300);
+    this.adminOnly();
+    const problems: string[] = [];
+    if (!v.organizationName.trim()) problems.push("Enter the organization's name.");
+    if (!v.emailSenderName.trim()) problems.push("Enter a sender name.");
+    if (v.escalationContact.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.escalationContact.email)) problems.push("Enter an email address like name@example.org.");
+    if (problems.length) throw new ApiError(400, problems[0]!, problems);
+    this.settings = clone(v);
+    return clone(v);
+  }
+
+  async getModelConnections() {
+    await wait();
+    this.adminOnly();
+    return clone(this.models);
+  }
+
+  /** LM-06 and LM-08 in the mock: a model ID with "notools" can't call tools; http and private hosts are refused. */
+  async testModelConnection(_role: ModelRole, c: ConnectionInput) {
+    await wait(600);
+    this.adminOnly();
+    const problems: string[] = [];
+    if (c.provider === "OPENAI_COMPATIBLE") {
+      if (!c.baseUrl?.startsWith("https://")) problems.push("Use an https:// address.");
+      else if (/\/\/(localhost|127\.|10\.|192\.168\.)/.test(c.baseUrl)) problems.push("This address is on a private network. A platform admin has to approve it.");
+    }
+    if (!c.modelId.trim()) problems.push("Enter the model ID.");
+    const toolCalling = !/notools/i.test(c.modelId);
+    if (!toolCalling) problems.push("The model didn't answer the tool call. EnrollCheck needs a model with tool calling.");
+    return { ok: problems.length === 0, capabilities: { toolCalling, jsonSchemaOutput: toolCalling, samplingParams: c.provider === "OPENAI_COMPATIBLE" }, problems };
+  }
+
+  async saveModelConnection(role: ModelRole, c: ConnectionInput) {
+    const t = await this.testModelConnection(role, c);
+    if (!t.ok) throw new ApiError(400, t.problems[0]!, t.problems);
+    const r = this.models.roles.find((x) => x.role === role)!;
+    const keySet = Boolean(c.apiKey) || Boolean(r.connection?.keySet);
+    const saved: ModelConnection = {
+      provider: c.provider, baseUrl: c.provider === "OPENAI_COMPATIBLE" ? c.baseUrl : undefined, modelId: c.modelId.trim(),
+      keySet, capabilities: t.capabilities, testedAt: new Date().toISOString(),
+    };
+    r.connection = saved;
+    return clone(saved);
+  }
+
+  async removeModelConnection(role: ModelRole) {
+    await wait(300);
+    this.adminOnly();
+    this.models.roles.find((x) => x.role === role)!.connection = null;
+  }
+
+  private platformOnly() {
+    if (this.user.role !== "PLATFORM_ADMIN") throw new ApiError(403, "Only a platform admin can do this.");
+  }
+
+  /** AC-04: the server answers 403 to anyone but an Org admin. */
+  private adminOnly() {
+    if (this.user.role !== "ORG_ADMIN") throw new ApiError(403, "Only an Org admin can do this.");
+  }
+
   async listApprovals() {
     await wait();
     return clone(this.actions).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -177,6 +467,10 @@ export class MockApiClient implements ApiClient {
     } else {
       a.status = "EXECUTED";
       a.outboxFile = `outbox/${a.packetId}-${a.actionId}.txt`;
+      if (d.editedDraft) {
+        a.body = d.editedDraft;
+        a.editedBy = this.user.name;
+      }
     }
     this.log(a.packetId, "APPROVAL_DECIDED",
       d.decision === "REJECT" ? `Rejected document request ${actionId}: ${d.reason}` : `Approved document request ${actionId}`,

@@ -116,19 +116,31 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
   }
 
   const visible = packet.findings.filter(shown);
+  const dismissed = packet.findings.filter((f) => f.status !== "REJECTED" && f.dismissedBy);
+  const finished = packet.status !== "UPLOADED"; // REVIEWING and FAILED returned above
   const tones = byTone(visible);
   const waiting = packet.actions.filter((a) => a.status === "PENDING_APPROVAL").length;
   const needsLook = visible.filter((f) => f.status === "UNVERIFIED");
   const regular = visible.filter((f) => f.status !== "UNVERIFIED");
 
   const open = (f: Finding) => (c: Citation, opener: HTMLElement) => setCitation({ c, opener, requirementId: f.requirementId });
+  const dismiss = async (findingId: string, reason: string) => {
+    try {
+      await api.dismissFinding(packet.packetId, findingId, reason);
+      toast({ tone: "success", title: "Issue dismissed. It no longer counts for this packet." });
+      reload();
+    } catch (e) {
+      toast({ tone: "danger", title: "We couldn't dismiss this issue.", body: e instanceof Error ? e.message : undefined });
+      throw e;
+    }
+  };
   const markReviewed = async (findingId: string, note: string) => {
     await api.markReviewed(packet.packetId, findingId, note);
     toast({ tone: "success", title: "Marked as reviewed." });
     reload();
   };
   const row = (f: Finding, showDocument = false) => (
-    <FindingRow key={f.findingId} finding={f} packet={packet} showDocument={showDocument} onOpenCitation={open(f)} onMarkReviewed={markReviewed} onReveal={onReveal} />
+    <FindingRow key={f.findingId} finding={f} packet={packet} showDocument={showDocument} onDismiss={finished ? dismiss : undefined} onOpenCitation={open(f)} onMarkReviewed={markReviewed} onReveal={onReveal} />
   );
 
   return (
@@ -178,6 +190,24 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
               <ul className="overflow-hidden rounded-lg border border-hairline">{g.findings.map((f) => row(f))}</ul>
             </section>
           ))}
+          {dismissed.length > 0 && (
+            <details>
+              <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-sm px-sm text-button hover:bg-surface-hover">
+                Dismissed ({dismissed.length})
+              </summary>
+              <ul className="mt-sm overflow-hidden rounded-lg border border-hairline">
+                {dismissed.map((f) => (
+                  <li key={f.findingId} className="grid gap-xxs border-b border-hairline px-lg py-md last:border-b-0">
+                    <span className="text-body-medium">{f.summary}</span>
+                    <span className="text-body-sm text-ink-muted">
+                      Dismissed by {f.dismissedBy}
+                      {f.dismissReason ? `: ${f.dismissReason}` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </TabsContent>
 
         <TabsContent value="requirements">

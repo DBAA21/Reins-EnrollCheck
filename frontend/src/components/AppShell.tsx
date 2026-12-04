@@ -21,12 +21,13 @@ export function useActivePlugin(plugin: Plugin | null | undefined) {
   }, [plugin, set]);
 }
 
-// DESIGN.md pattern k: each role sees only its own screens (UI-15). "Admin" joins the Org admin's list once the
-// first admin screen exists.
+// DESIGN.md pattern k: each role sees only its own screens (UI-15).
 const NAV: { to: string; label: string; end: boolean; roles: Role[] }[] = [
   { to: "/", label: "Packets", end: true, roles: ["STAFF", "ORG_ADMIN"] },
   { to: "/new", label: "New packet", end: false, roles: ["STAFF", "ORG_ADMIN"] },
   { to: "/approvals", label: "Approvals", end: false, roles: ["STAFF", "ORG_ADMIN"] },
+  { to: "/outbox", label: "Outbox", end: false, roles: ["STAFF", "ORG_ADMIN"] },
+  { to: "/admin", label: "Admin", end: false, roles: ["ORG_ADMIN"] },
   { to: "/", label: "Organizations", end: true, roles: ["PLATFORM_ADMIN"] },
 ];
 

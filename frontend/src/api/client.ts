@@ -1,15 +1,33 @@
 import type {
   Action,
+  AdminPlugin,
+  AdminUser,
   AuditEvent,
+  ConnectionInput,
+  ConnectionTest,
+  DocumentPages,
+  KnowledgeDoc,
+  ModelConnection,
+  ModelConnections,
+  ModelRole,
+  OrgPassage,
+  OrgSettings,
+  RequirementChange,
+  RequirementGroup,
+  NewOrganization,
+  Organization,
+  PlatformPlugin,
   CurrentUser,
   Decision,
   NewPacket,
   Packet,
   PacketSummary,
   Passage,
+  NewUser,
   Plugin,
   ReviewPhase,
   SensitiveKind,
+  UserChange,
 } from "./types";
 
 /**
@@ -53,4 +71,61 @@ export interface ApiClient {
   listApprovals(): Promise<Action[]>;
   /** POST /api/approvals/{actionId}; the server records the signed-in user */
   decide(actionId: string, decision: Decision): Promise<Action>;
+  /** GET /api/outbox: approved document requests saved to the outbox, newest first */
+  listOutbox(): Promise<Action[]>;
+  /** POST /api/packets/{id}/findings/{findingId}/dismiss (UI-07) */
+  dismissFinding(packetId: string, findingId: string, reason: string): Promise<void>;
+
+  // Org admin (DESIGN.md pattern l). Staff calls get 403 (AC-04).
+  /** GET /api/admin/users */
+  listUsers(): Promise<AdminUser[]>;
+  /** POST /api/admin/users */
+  createUser(user: NewUser): Promise<AdminUser>;
+  /** POST /api/admin/users/{userId} */
+  updateUser(userId: string, change: UserChange): Promise<AdminUser>;
+  /** GET /api/admin/plugins */
+  listAdminPlugins(): Promise<AdminPlugin[]>;
+  /** PUT /api/admin/plugins/{pluginId} */
+  setPluginEnabled(pluginId: string, enabled: boolean): Promise<AdminPlugin>;
+  /** GET /api/admin/knowledge */
+  listKnowledge(): Promise<KnowledgeDoc[]>;
+  /** POST /api/admin/knowledge (multipart: pluginId, files); indexing runs in the background */
+  uploadKnowledge(pluginId: string, files: File[]): Promise<KnowledgeDoc[]>;
+  /** DELETE /api/admin/knowledge/{documentId} */
+  removeKnowledge(documentId: string): Promise<void>;
+
+  // Platform admin (DESIGN.md pattern l "Organizations"). No organization data (TI-07).
+  /** GET /api/platform/organizations */
+  listOrganizations(): Promise<Organization[]>;
+  /** POST /api/platform/organizations: the organization and its first Org admin */
+  createOrganization(org: NewOrganization): Promise<Organization>;
+  /** GET /api/platform/plugins */
+  listPlatformPlugins(): Promise<PlatformPlugin[]>;
+
+  /** GET /api/packets/{id}/documents/{docId}/pages (DESIGN.md pattern m) */
+  getDocumentPages(packetId: string, documentId: string): Promise<DocumentPages>;
+  /** GET /api/packets/{id}/documents/{docId}: the original file, as a download (DR-13); logged as a reveal */
+  documentDownloadUrl(packetId: string, documentId: string): string;
+
+  // Org admin, F4 (DESIGN.md pattern l).
+  /** GET /api/admin/requirements */
+  listRequirements(): Promise<RequirementGroup[]>;
+  /** POST /api/admin/requirements */
+  changeRequirement(change: RequirementChange): Promise<{ overrideId: string }>;
+  /** DELETE /api/admin/requirements/{overrideId} */
+  removeRequirementChange(overrideId: string): Promise<void>;
+  /** GET /api/admin/knowledge/passages?pluginId= */
+  listPolicyPassages(pluginId: string): Promise<OrgPassage[]>;
+  /** GET /api/admin/settings */
+  getSettings(): Promise<OrgSettings>;
+  /** PUT /api/admin/settings */
+  saveSettings(settings: OrgSettings): Promise<OrgSettings>;
+  /** GET /api/admin/model-connections */
+  getModelConnections(): Promise<ModelConnections>;
+  /** POST /api/admin/model-connections/test (LM-06) */
+  testModelConnection(role: ModelRole, input: ConnectionInput): Promise<ConnectionTest>;
+  /** PUT /api/admin/model-connections/{role}; the server tests again before saving */
+  saveModelConnection(role: ModelRole, input: ConnectionInput): Promise<ModelConnection>;
+  /** DELETE /api/admin/model-connections/{role}: back to the platform default */
+  removeModelConnection(role: ModelRole): Promise<void>;
 }

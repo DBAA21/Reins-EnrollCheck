@@ -66,7 +66,11 @@ export interface Citation {
   sectionLabel: string;
   /** False when the rule isn't in the plugin or the passage isn't in the corpus (FR-28). */
   resolves: boolean;
+  /** UI-14: SHARED is the checklist's regulation, ORG the organization's own policy. Missing means SHARED. */
+  scope?: KnowledgeScope;
 }
+
+export type KnowledgeScope = "SHARED" | "ORG";
 
 export interface Evidence {
   documentId: string | null;
@@ -137,6 +141,8 @@ export interface Passage {
   highlight?: number;
   whyApplies: string;
   fullTextUrl?: string;
+  /** UI-14; missing means SHARED. */
+  scope?: KnowledgeScope;
 }
 
 export interface Action {
@@ -162,6 +168,8 @@ export interface Action {
   outboxFile?: string;
   /** True when the draft hides sensitive values (DESIGN.md pattern d). */
   hidesSensitive?: boolean;
+  /** Set when the draft was edited before approval (UI-08); the server may not send it yet. */
+  editedBy?: string;
 }
 
 export type AuditEventType =
@@ -216,6 +224,34 @@ export interface NewPacket {
 export interface Decision {
   decision: "APPROVE" | "REJECT";
   reason?: string;
+  /** UI-08 edit: approve this text instead of the draft. Only with APPROVE. */
+  editedDraft?: string;
+}
+
+/** GET /api/admin/users (Org admin, AC-03, AC-06). */
+export interface AdminUser {
+  userId: string;
+  name: string;
+  email: string;
+  role: Exclude<Role, "PLATFORM_ADMIN">;
+  active: boolean;
+  lastSignInAt: string | null;
+}
+
+export interface NewUser {
+  name: string;
+  email: string;
+  role: AdminUser["role"];
+  password: string;
+}
+
+export type UserChange = Partial<Pick<AdminUser, "name" | "role" | "active">>;
+
+/** GET /api/admin/plugins: every installed checklist with this organization's state (PI-01). */
+export interface AdminPlugin {
+  pluginId: string;
+  displayName: string;
+  enabled: boolean;
 }
 
 /** The three roles (requirements section 4, DESIGN.md pattern k). */
@@ -229,4 +265,139 @@ export interface CurrentUser {
   role: Role;
   /** Null only for a platform admin, who belongs to no organization. */
   organization: { orgId: string; name: string } | null;
+}
+
+/** GET /api/admin/knowledge: one of the organization's policy documents (KL-01, KL-02, DR-12). */
+export interface KnowledgeDoc {
+  documentId: string;
+  pluginId: string;
+  fileName: string;
+  sizeBytes: number;
+  uploadedAt: string;
+  uploadedBy: string;
+  status: "QUEUED" | "INDEXING" | "READY" | "FAILED";
+  passageCount: number | null;
+  /** One plain sentence, only when FAILED. */
+  error?: string;
+}
+
+/** GET /api/platform/organizations (platform admin; no organization data beyond counts, TI-07). */
+export interface Organization {
+  orgId: string;
+  name: string;
+  createdAt: string;
+  userCount: number;
+  enabledPluginIds: string[];
+}
+
+export interface NewOrganization {
+  name: string;
+  admin: { name: string; email: string; password: string };
+}
+
+/** GET /api/platform/plugins: installed checklists and their shared-regulation ingest (KL-06). */
+export interface PlatformPlugin {
+  pluginId: string;
+  displayName: string;
+  version: string;
+  sharedPassageCount: number;
+  ingest: { status: "READY" | "INDEXING" | "FAILED" | "NOT_INGESTED"; finishedAt: string | null; error?: string };
+}
+
+/** GET /api/packets/{id}/documents/{docId}/pages (DESIGN.md pattern m). Offsets are into a page's text. */
+export interface DocumentPages {
+  documentId: string;
+  typeId: string;
+  label: string;
+  fileName: string;
+  pages: {
+    number: number;
+    text: string;
+    highlights: { findingId: string; start: number; end: number }[];
+    sensitive: { start: number; end: number; kind: SensitiveKind }[];
+  }[];
+}
+
+/** GET /api/admin/requirements (KL-04, KL-05). Check summaries are written by the server (UI-11). */
+export interface RequirementGroup {
+  pluginId: string;
+  requirements: RequirementView[];
+}
+
+export interface RequirementView {
+  requirementId: string;
+  description: string;
+  documentType: { id: string; label: string };
+  origin: "PLUGIN" | "ORG";
+  overrideId?: string;
+  policyChunkId?: string;
+  checks: CheckView[];
+}
+
+export type LimitUnit = "days" | "businessDays" | "months";
+
+export interface CheckView {
+  kind: "presence" | "signature" | "expiry" | "deadline" | "consistency";
+  summary: string;
+  /** Only on a check an organization can tighten. `value` is the effective one. */
+  limit?: { value: number; unit: LimitUnit; pluginValue: number; overrideId?: string; policyChunkId?: string };
+}
+
+export type RequirementChange =
+  | { type: "TIGHTEN"; pluginId: string; requirementId: string; checkIndex: number; value: number; policyChunkId: string }
+  | { type: "ADD"; pluginId: string; description: string; documentType: string; policyChunkId: string };
+
+/** GET /api/admin/knowledge/passages: the organization's READY policy passages, for citing a change. */
+export interface OrgPassage {
+  chunkId: string;
+  documentId: string;
+  fileName: string;
+  sectionLabel: string;
+  preview: string;
+}
+
+/** GET, PUT /api/admin/settings. */
+export interface OrgSettings {
+  organizationName: string;
+  emailSenderName: string;
+  escalationContact: { name: string; email: string };
+  timeZone: string;
+}
+
+export type ModelRole = "REVIEWER" | "JUDGE";
+export type ModelProvider = "ANTHROPIC" | "OPENAI_COMPATIBLE";
+
+export interface ModelCapabilities {
+  toolCalling: boolean;
+  jsonSchemaOutput: boolean;
+  samplingParams: boolean;
+}
+
+/** A saved connection. The key is never sent to the browser, only whether one is saved (LM-07). */
+export interface ModelConnection {
+  provider: ModelProvider;
+  baseUrl?: string;
+  modelId: string;
+  keySet: boolean;
+  capabilities: ModelCapabilities;
+  testedAt: string;
+}
+
+export interface ModelConnections {
+  platformDefault: { provider: ModelProvider; modelId: string };
+  roles: { role: ModelRole; connection: ModelConnection | null }[];
+}
+
+export interface ConnectionInput {
+  provider: ModelProvider;
+  baseUrl?: string;
+  modelId: string;
+  /** Omitted to keep the saved key. */
+  apiKey?: string;
+}
+
+export interface ConnectionTest {
+  ok: boolean;
+  capabilities: ModelCapabilities;
+  problems: string[];
 }

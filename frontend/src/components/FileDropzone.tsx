@@ -16,6 +16,7 @@ export function FileDropzone({
   accept,
   maxBytes,
   documentTypes,
+  listLabel = "Files to review",
   files,
   onChange,
   invalid,
@@ -23,7 +24,10 @@ export function FileDropzone({
 }: {
   accept: string[];
   maxBytes: number;
-  documentTypes: DocumentType[];
+  /** UI-03 document types; leave out for uploads that have none (Knowledge). */
+  documentTypes?: DocumentType[];
+  /** The accessible name of the picked-files list. */
+  listLabel?: string;
   files: PickedFile[];
   onChange: (files: PickedFile[]) => void;
   invalid?: boolean;
@@ -101,12 +105,13 @@ export function FileDropzone({
         </ul>
       )}
       {files.length > 0 && (
-        <ul className="overflow-hidden rounded-lg border border-hairline" aria-label="Files to review">
+        <ul className="overflow-hidden rounded-lg border border-hairline" aria-label={listLabel}>
           {files.map((f, i) => (
             <li key={f.file.name} className="flex flex-wrap items-center gap-sm border-b border-hairline px-lg py-sm last:border-b-0">
               <span className="min-w-0 flex-1 break-all">
                 {f.file.name} <span className="text-body-sm text-ink-muted">({fileSize(f.file.size)})</span>
               </span>
+              {documentTypes && (<>
               <label className="sr-only" htmlFor={`type-${i}`}>
                 Document type for {f.file.name}
               </label>
@@ -123,6 +128,7 @@ export function FileDropzone({
                   </option>
                 ))}
               </select>
+              </>)}
               <Button variant="ghost" type="button" onClick={() => onChange(files.filter((_, j) => j !== i))}>
                 Remove<span className="sr-only"> {f.file.name}</span>
               </Button>

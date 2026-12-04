@@ -5,6 +5,7 @@ import { LoadingRows, ErrorState } from "@/components/States";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { WIDE, useMediaQuery } from "@/hooks/useMediaQuery";
+import { citationSource } from "@/lib/status";
 
 // DESIGN.md pattern c: the regulation excerpt in a side panel, without leaving the review. At ≥1280px the panel
 // is non-modal and the page beside it stays usable; below that it is a modal dialog with the scrim.
@@ -41,19 +42,20 @@ export function CitationPanel({
           onInteractOutside={(e) => wide && e.preventDefault()}
         >
           <SheetHeader>
+            <p className="text-body-sm-medium text-ink-muted">{citationSource(citation)}</p>
             <SheetTitle ref={titleRef}>{citation.ruleName}</SheetTitle>
             <SheetDescription>
               Rule {citation.ruleId} · {citation.sectionLabel}
             </SheetDescription>
           </SheetHeader>
-          <PassageBody pluginId={pluginId} chunkId={citation.chunkId} requirementId={requirementId} />
+          <PassageBody pluginId={pluginId} chunkId={citation.chunkId} requirementId={requirementId} policy={citation.scope === "ORG"} />
         </SheetContent>
       )}
     </Sheet>
   );
 }
 
-function PassageBody({ pluginId, chunkId, requirementId }: { pluginId: string; chunkId: string; requirementId?: string }) {
+function PassageBody({ pluginId, chunkId, requirementId, policy }: { pluginId: string; chunkId: string; requirementId?: string; policy: boolean }) {
   const p = useLoad((api) => api.getPassage(pluginId, chunkId, requirementId), [pluginId, chunkId, requirementId]);
   if (p.state === "loading") return <LoadingRows rows={3} label="Loading the regulation" />;
   if (p.state === "error")
@@ -84,7 +86,7 @@ function PassageBody({ pluginId, chunkId, requirementId }: { pluginId: string; c
         <p className="text-body-medium">Why this applies</p>
         <p>{passage.whyApplies}</p>
       </div>
-      {passage.fullTextUrl && (
+      {passage.fullTextUrl && !policy && (
         <a href={passage.fullTextUrl} target="_blank" rel="noreferrer">
           Open full regulation (opens in a new tab)
         </a>

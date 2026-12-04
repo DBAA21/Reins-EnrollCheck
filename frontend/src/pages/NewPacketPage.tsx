@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ListChecks } from "lucide-react";
 import { useNavigate } from "react-router";
 import type { Plugin, ReviewPhase } from "@/api/types";
 import { useApi, useLoad } from "@/api/context";
@@ -7,7 +8,7 @@ import { PageHeader, useActivePlugin } from "@/components/AppShell";
 import { FileDropzone, type PickedFile } from "@/components/FileDropzone";
 import { Notification } from "@/components/Notification";
 import { ReviewProgress } from "@/components/ReviewProgress";
-import { ErrorState, LoadingRows } from "@/components/States";
+import { EmptyState, ErrorState, LoadingRows } from "@/components/States";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -23,6 +24,15 @@ export function NewPacketPage() {
       <>
         <PageHeader title="New packet" />
         <ErrorState title="We couldn't load the checklists." action={<Button onClick={plugins.reload}>Try again</Button>} />
+      </>
+    );
+  if (plugins.data.length === 0)
+    return (
+      <>
+        <PageHeader title="New packet" />
+        <EmptyState icon={ListChecks} title="No checklists are turned on">
+          An Org admin can turn them on in Admin → Checklists.
+        </EmptyState>
       </>
     );
   return <NewPacketForm plugins={plugins.data} />;

@@ -2,7 +2,7 @@
 // This file stands in for what the server and the plugins will send through the API, so it is the only place in
 // the frontend that holds domain words (UI-11). scripts/check-domain-words.mjs exempts this folder only.
 // Regulation excerpts are placeholder text written for the demo, not the regulations' wording.
-import type { Action, AuditEvent, CurrentUser, Packet, Passage, Plugin } from "@/api/types";
+import type { Action, AdminUser, AuditEvent, CurrentUser, KnowledgeDoc, ModelConnections, OrgPassage, OrgSettings, Organization, Packet, Passage, PlatformPlugin, Plugin, RequirementGroup } from "@/api/types";
 
 export const plugins: Plugin[] = [
   {
@@ -97,6 +97,18 @@ export const passages: Record<string, Passage> = {
     highlight: 1,
     whyApplies: "No signed Form W-4 is in the packet.",
   },
+  "org-0001#staff-handbook-2026#3.2": {
+    chunkId: "org-0001#staff-handbook-2026#3.2",
+    sectionLabel: "Staff handbook 3.2 Health records",
+    source: "staff-handbook-2026.pdf",
+    scope: "ORG",
+    paragraphs: [
+      "Placeholder policy text written for the demo.",
+      "Before a child's first day, the front desk checks that the physical exam on file is dated within the last 12 months. An older exam is requested again from the family.",
+    ],
+    highlight: 1,
+    whyApplies: "Your organization's handbook asks for the same 12-month window as the regulation.",
+  },
 };
 
 // Times are relative to when the app loads, so the demo always shows fresh waiting times.
@@ -145,7 +157,10 @@ export const packets: Packet[] = [
         status: "VERIFIED",
         summary: "The physical exam is more than 12 months old.",
         documentId: "d3",
-        citations: [{ ruleId: "DC-02", ruleName: "Physical exam on file", chunkId: "eec-606-cmr-7#7.04(7)", sectionLabel: "606 CMR 7.04(7) Children's records", resolves: true }],
+        citations: [
+          { ruleId: "DC-02", ruleName: "Physical exam on file", chunkId: "eec-606-cmr-7#7.04(7)", sectionLabel: "606 CMR 7.04(7) Children's records", resolves: true, scope: "SHARED" },
+          { ruleId: "DC-02", ruleName: "Health records in the staff handbook", chunkId: "org-0001#staff-handbook-2026#3.2", sectionLabel: "Staff handbook 3.2 Health records", resolves: true, scope: "ORG" },
+        ],
         evidence: [{ documentId: "d3", page: 1, quote: "Date of exam: 02/21/2025", field: "examDate" }],
       },
       {
@@ -366,3 +381,125 @@ export const users: CurrentUser[] = [
   { userId: "u-0002", name: "Jordan Lee", email: "jordan.lee@example.org", role: "ORG_ADMIN", organization },
   { userId: "u-0003", name: "Pat Quinn", email: "pat.quinn@example.org", role: "PLATFORM_ADMIN", organization: null },
 ];
+
+/** The organization's accounts on the Users screen (DESIGN.md pattern l). The first two are the mock sign-ins. */
+export const adminUsers: AdminUser[] = [
+  { userId: "u-0001", name: "Sam Rivera", email: "sam.rivera@example.org", role: "STAFF", active: true, lastSignInAt: at(20) },
+  { userId: "u-0002", name: "Jordan Lee", email: "jordan.lee@example.org", role: "ORG_ADMIN", active: true, lastSignInAt: at(5) },
+  { userId: "u-0004", name: "Casey Morgan", email: "casey.morgan@example.org", role: "STAFF", active: true, lastSignInAt: null },
+  { userId: "u-0005", name: "Drew Patel", email: "drew.patel@example.org", role: "STAFF", active: false, lastSignInAt: at(60 * 24 * 12) },
+];
+
+/** Checklists turned on for the organization (Admin → Checklists). */
+export const enabledPlugins: string[] = plugins.map((p) => p.id);
+
+/** The organization's own policy documents (Admin → Knowledge). */
+export const knowledge: KnowledgeDoc[] = [
+  { documentId: "k-0001", pluginId: "daycare-ma", fileName: "staff-handbook-2026.pdf", sizeBytes: 245_760, uploadedAt: at(60 * 24 * 6), uploadedBy: "Jordan Lee", status: "READY", passageCount: 18 },
+  { documentId: "k-0002", pluginId: "daycare-ma", fileName: "illness-and-exclusion-policy.md", sizeBytes: 12_400, uploadedAt: at(60 * 24 * 2), uploadedBy: "Jordan Lee", status: "READY", passageCount: 6 },
+  { documentId: "k-0003", pluginId: "daycare-ma", fileName: "scanned-intake-form.pdf", sizeBytes: 1_830_000, uploadedAt: at(60 * 3), uploadedBy: "Jordan Lee", status: "FAILED", passageCount: null, error: "This PDF has no text layer. Upload a text-based PDF, a TXT or an MD file." },
+];
+
+/** What a platform admin sees (Organizations): counts only, never organization data (TI-07). */
+export const organizations: Organization[] = [
+  { orgId: "org-0001", name: "Maple Grove Services", createdAt: at(60 * 24 * 40), userCount: 4, enabledPluginIds: ["daycare-ma", "onboarding-ma"] },
+  { orgId: "org-0002", name: "Harbor Point Learning", createdAt: at(60 * 24 * 9), userCount: 2, enabledPluginIds: ["daycare-ma"] },
+  { orgId: "org-0003", name: "Northfield Staffing Co.", createdAt: at(60 * 5), userCount: 1, enabledPluginIds: [] },
+];
+
+export const platformPlugins: PlatformPlugin[] = [
+  { pluginId: "daycare-ma", displayName: "Childcare enrollment (Massachusetts)", version: "1.4.0", sharedPassageCount: 120, ingest: { status: "READY", finishedAt: at(60 * 24 * 3) } },
+  { pluginId: "onboarding-ma", displayName: "Employee onboarding (Massachusetts)", version: "1.4.0", sharedPassageCount: 26, ingest: { status: "READY", finishedAt: at(60 * 24 * 3) } },
+];
+
+/** Page text of pk-1001's documents (document viewer). Synthetic; quotes match the issues' evidence. */
+export const documentText: Record<string, string[]> = {
+  "pk-1001/d1": [
+    "CHILD FACE SHEET\n\nChild's name: Avery Sample\nDate of birth: 03/14/2023\nParent or guardian: Robin Sample\n\nHome address: 12 Placeholder Lane, Sampletown",
+    "EMERGENCY CONTACTS\n\nContact 1: Jamie Sample (aunt)\nPhone: \n\nDoctor: Sample Pediatrics",
+  ],
+  "pk-1001/d2": ["IMMUNIZATION RECORD\n\nPatient: Avery Sample\nAll required doses recorded.\nCertified by: Sample Pediatrics, 10/02/2026"],
+  "pk-1001/d3": [
+    "PHYSICAL EXAMINATION STATEMENT\n\nChild: Avery Sample\nDate of birth: 03/41/2023\nDate of exam: 02/21/2025\n\nThe child is in good health and may take part in all program activities.",
+    "Practitioner signature: Dr. Sample\nLicense: placeholder",
+  ],
+  "pk-1001/d4": [
+    "PARENT ENROLLMENT AGREEMENT\n\nProgram hours, fees and policies are described on the following pages.",
+    "FEES AND SCHEDULE\n\nPlaceholder text about fees.",
+    "PHOTO CONSENT\n\nI agree that the program may take photos of my child for classroom use.\n\nParent signature: ________",
+    "FIELD TRIP CONSENT\n\nParent signature: Robin Sample",
+  ],
+};
+
+/** Admin → Requirements. Summaries are what the server writes from the plugin (UI-11). */
+export const requirementGroups: RequirementGroup[] = [
+  {
+    pluginId: "daycare-ma",
+    requirements: [
+      {
+        requirementId: "DC-01", description: "Immunization record from a health care provider with dates on file, or a valid exemption",
+        documentType: { id: "immunization-record", label: "Immunization record" }, origin: "PLUGIN",
+        checks: [
+          { kind: "presence", summary: "Must be on file (or an exemption)" },
+          { kind: "signature", summary: "Signed by the health care provider" },
+          { kind: "expiry", summary: "Certified within the last 12 months", limit: { value: 12, unit: "months", pluginValue: 12 } },
+        ],
+      },
+      {
+        requirementId: "DC-02", description: "Physical examination statement on file, signed, from an exam within the last 12 months",
+        documentType: { id: "physical-exam", label: "Physical examination statement" }, origin: "PLUGIN",
+        checks: [
+          { kind: "presence", summary: "Must be on file" },
+          { kind: "signature", summary: "Signed by the practitioner" },
+          { kind: "expiry", summary: "Exam within the last 12 months", limit: { value: 12, unit: "months", pluginValue: 12 } },
+        ],
+      },
+      {
+        requirementId: "DC-03", description: "At least one emergency contact listed with name and telephone number",
+        documentType: { id: "emergency-contacts", label: "Child face sheet with emergency contacts" }, origin: "PLUGIN",
+        checks: [{ kind: "presence", summary: "Must be on file" }],
+      },
+    ],
+  },
+  {
+    pluginId: "onboarding-ma",
+    requirements: [
+      {
+        requirementId: "OB-02", description: "Form I-9 Section 2 completed within 3 business days of the first day of work",
+        documentType: { id: "form-i9", label: "Form I-9" }, origin: "PLUGIN",
+        checks: [
+          { kind: "presence", summary: "Must be on file" },
+          { kind: "deadline", summary: "Section 2 within 3 business days of the start date", limit: { value: 3, unit: "businessDays", pluginValue: 3 } },
+        ],
+      },
+    ],
+  },
+];
+
+/** The organization's READY policy passages a requirement change can cite. */
+export const policyPassages: OrgPassage[] = [
+  { chunkId: "org-0001#staff-handbook-2026#3.2", documentId: "k-0001", fileName: "staff-handbook-2026.pdf", sectionLabel: "Staff handbook 3.2 Health records", preview: "Before a child's first day, the front desk checks that the physical exam on file is dated within the last 12 months." },
+  { chunkId: "org-0001#staff-handbook-2026#3.4", documentId: "k-0001", fileName: "staff-handbook-2026.pdf", sectionLabel: "Staff handbook 3.4 Annual updates", preview: "Families renew health records every six months so classroom staff always have current information." },
+  { chunkId: "org-0001#illness-policy#2", documentId: "k-0002", fileName: "illness-and-exclusion-policy.md", sectionLabel: "Illness policy 2 Contacts", preview: "Each child has two emergency contacts other than the parents." },
+];
+
+export const settings: OrgSettings = {
+  organizationName: "Maple Grove Services",
+  emailSenderName: "Maple Grove front desk",
+  escalationContact: { name: "Jordan Lee", email: "jordan.lee@example.org" },
+  timeZone: "America/New_York",
+};
+
+export const modelConnections: ModelConnections = {
+  platformDefault: { provider: "ANTHROPIC", modelId: "platform-default-model" },
+  roles: [
+    { role: "REVIEWER", connection: null },
+    {
+      role: "JUDGE",
+      connection: {
+        provider: "OPENAI_COMPATIBLE", baseUrl: "https://models.example.org/v1", modelId: "in-house-checker-2",
+        keySet: true, capabilities: { toolCalling: true, jsonSchemaOutput: true, samplingParams: false }, testedAt: at(60 * 24 * 4),
+      },
+    },
+  ],
+};

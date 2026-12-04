@@ -1,13 +1,15 @@
 import { useState } from "react";
-import { FileText } from "lucide-react";
+import { CircleX, FileText } from "lucide-react";
+import { Link } from "react-router";
 import type { Citation, Finding, Packet, SensitiveKind } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { MaskedValue } from "@/components/MaskedValue";
+import { ReasonDialog } from "@/components/ReasonDialog";
 import { StatusTag, TONE_TEXT } from "@/components/StatusTag";
-import { NO_VALID_CITATION, findingStatus, secondCheck, unsupported } from "@/lib/status";
+import { NO_VALID_CITATION, citationSource, findingStatus, secondCheck, unsupported } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
 // DESIGN.md pattern b: status + what's wrong, which document, citation, evidence, second check.
@@ -17,8 +19,11 @@ export function FindingRow({
   onOpenCitation,
   onMarkReviewed,
   onReveal,
+  onDismiss,
   showDocument = false,
 }: {
+  /** UI-07: offered once the review has finished (DESIGN.md pattern b). */
+  onDismiss?: (findingId: string, reason: string) => Promise<void>;
   /** True where the group title doesn't already name the document (the "Needs a human look" group). */
   showDocument?: boolean;
   finding: Finding;
@@ -34,10 +39,11 @@ export function FindingRow({
   return (
     <li
       className={cn(
-        "grid min-h-18 gap-xs border-b border-hairline bg-canvas px-lg py-md last:border-b-0 hover:bg-surface-hover",
+        "flex min-h-18 flex-wrap items-start gap-x-md gap-y-xs border-b border-hairline bg-canvas px-lg py-md last:border-b-0 hover:bg-surface-hover md:flex-nowrap",
         isUnsupported && "outline-1 -outline-offset-1 outline-border-control outline-dashed",
       )}
     >
+      <div className="grid w-full min-w-0 gap-xs md:w-auto md:flex-1">
       <div className="flex flex-wrap items-center gap-x-sm gap-y-xs">
         <StatusTag status={findingStatus(f)} />
         {isUnsupported && <StatusTag status={NO_VALID_CITATION} />}
@@ -53,6 +59,7 @@ export function FindingRow({
             .filter((c) => c.resolves)
             .map((c) => (
               <p key={c.chunkId}>
+                <span className="text-body-sm-medium">{citationSource(c)}: </span>
                 <button
                   type="button"
                   className="cursor-pointer text-left text-ink underline decoration-1 underline-offset-3 hover:decoration-2"
@@ -84,6 +91,26 @@ export function FindingRow({
         ) : (
           <MarkReviewed findingId={f.findingId} onConfirm={onMarkReviewed} />
         ))}
+      </div>
+
+      {onDismiss && (
+        <div className="-my-xxs shrink-0">
+          <ReasonDialog
+            trigger={(open) => (
+              <Button variant="ghost" type="button" onClick={open}>
+                <CircleX aria-hidden="true" /> Dismiss issue
+              </Button>
+            )}
+            title="Dismiss this issue?"
+            description={f.summary}
+            label="Why is this issue wrong? (required)"
+            help="Your name and reason are saved in the audit log."
+            missing="Write why this issue is wrong before dismissing it."
+            action="Dismiss issue"
+            onConfirm={(reason) => onDismiss(f.findingId, reason)}
+          />
+        </div>
+      )}
     </li>
   );
 }
@@ -101,7 +128,13 @@ function Evidence({ finding: f, packet, onReveal }: { finding: Finding; packet: 
         return (
           <li key={i} className="flex flex-wrap items-center gap-x-xs">
             <FileText className="size-4 text-ink-muted" aria-hidden="true" />
-            <span>{where}:</span>
+            {e.documentId && e.page ? (
+              <span>
+                <Link to={`/packets/${packet.packetId}/documents/${e.documentId}?page=${e.page}&issue=${f.findingId}`}>{where}</Link>:
+              </span>
+            ) : (
+              <span>{where}:</span>
+            )}
             {e.quote ? (
               e.sensitive ? (
                 <MaskedValue kind={e.sensitive} value={e.quote} onReveal={onReveal} />

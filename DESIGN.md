@@ -731,11 +731,8 @@ Prompts and rules for agents building EnrollCheck screens. Read this whole file 
 
 ## Known Gaps
 
-- **Draft editing (FR-19, UI-08 'edit') is not designed.** The approval preview is read-only until a pattern for editing a draft, showing the edit, and logging it is added here.
 - **Dark theme** isn't defined. Don't invert the light tokens; a dark theme needs its own validated pairs.
 - **Charts, print styles, date pickers and multi-select** aren't specified. Specify them here before building.
-- **Admin screens** (Users, Checklists, Knowledge, Requirements, Settings, Model connection, Organizations) aren't designed yet beyond their place in pattern k. Each gets its Iteration Guide entry before it is built.
-- **Document viewer (Should)** is only described by pattern b's evidence link and `evidence-highlight`. Its layout isn't designed yet.
 - Lucide icon names were current when this was written. Check them against the installed version.
 
 ## EnrollCheck patterns
@@ -770,7 +767,7 @@ A row in a `list-group`, `{spacing.md}` / `{spacing.lg}` padding, with hover `{c
 1. **Status tag** + **what's wrong** in `{typography.body-medium}`: "The physician's exam form is missing", "The signature is missing on the consent form".
 2. **Which document**, in `{typography.body}` `{colors.ink-muted}`: the document's name, or "Not in packet".
 3. **Rule citation**, on one line in `{typography.body-sm}`: the rule name as a link (it opens the side panel), then the rule ID, then the regulation source. Example with illustrative values: "Physical exam on file · Rule DC-02 · [section label from the plugin]". Rule IDs and sources always come from the plugin; the UI never invents them.
-4. **Evidence**, in `{typography.body-sm}`: "Page 2: 'Date of exam: 03/03/2025'". It is a ghost button that opens the document at that page with the quote in `evidence-highlight` (document viewer, Should). Masked values stay masked (pattern g). A MISSING issue shows "Not found among: [document list]" instead.
+4. **Evidence**, in `{typography.body-sm}`: "Page 2 of [document]: 'Date of exam: 03/03/2025'". The "Page 2 of [document]" part is a `link` that opens the document viewer at that page with this issue's quote highlighted (pattern m). Masked values stay masked (pattern g). A MISSING issue shows "Looked in: [document list]" instead, with no link.
 5. **Second check**, in `{typography.body-sm}`, with an icon:
    - "Double-checked" (`shield-check`, `{colors.success-fg}`): VERIFIED.
    - "Second check still disagrees" (`shield-alert`, `{colors.attention-fg}`): UNVERIFIED after FR-14's limit of 2 revision rounds. The issue's tag becomes Needs review, and it moves to the "Needs a human look" group (FR-27, UI-06).
@@ -782,12 +779,18 @@ A row in a `list-group`, `{spacing.md}` / `{spacing.lg}` padding, with hover `{c
 - The citation line reads "No rule was found for this issue. Check it yourself before acting on it."
 - It never goes into a document request: only double-checked issues do (FR-15, D16). A secondary "Mark as reviewed" button opens a dialog with an optional note. The mark clears the unsupported flag and is logged.
 
+**Dismissing an issue (UI-07).** Once the review has finished, every shown issue has a ghost "Dismiss issue" button at the end of its row (`circle-x`).
+- It opens a `dialog` "Dismiss this issue?" with the issue's sentence repeated in the body, a required `textarea` "Why is this issue wrong? (required)", helper text "Your name and reason are saved in the audit log.", and a footer with ghost "Cancel" and primary "Dismiss issue". An empty reason shows an inline error on submit.
+- A dismissed issue counts for nothing: it leaves its group and the who-has-to-act summary, and moves to a collapsed "Dismissed (n)" disclosure at the end of the Issues tab. There each row shows the issue's sentence and "Dismissed by Sam Rivera: wrong document type", in `{typography.body-sm}` `{colors.ink-muted}`, with no status tag.
+- Dismissing can't be undone in v1. While the review is still running, the button isn't shown.
+
 ### c. Citations open in a side panel
 
 - Choosing a rule name opens the `side-panel` without leaving the review. The issue list keeps its scroll position and selection.
 - Panel content: the rule name as the title; the rule ID and regulation source in `{typography.body-sm}`; the excerpt in `{typography.body}` at max 680px, with the cited passage in `evidence-highlight`; "Why this applies" in one plain sentence; and a link "Open full regulation (opens in a new tab)".
 - Opening another citation replaces the content instead of stacking a second panel. Esc or "Close panel" closes it and returns focus to the link.
 - The panel shows the excerpt's source and its version or date, as the plugin provides them.
+- **Source of a citation (UI-14).** Every citation says where its passage comes from, in `{typography.body-sm-medium}` before the rule name in the issue row and above the title in the panel: **"Regulation"** for the checklist's shared regulations, **"Your policy"** for the organization's own policy documents (requirements section 8). A "Your policy" panel shows the policy document's name as its source and has no "Open full regulation" link. The two labels differ in words only, never in color.
 
 ### d. Approvals
 
@@ -795,17 +798,18 @@ Every outbound email is a **document request** (see the glossary), and every doc
 
 - **PROPOSED**: never in the approval queue. It appears only in the audit log, and in report.html for a review that stopped before approval.
 - **PENDING_APPROVAL** ("Waiting for approval"): in the queue, actionable.
-- **APPROVED** ("Approved"): shown briefly, until the outbox write finishes.
-- **EXECUTED** ("Saved to outbox"): read-only.
+- **APPROVED** ("Approved"): shown briefly in the preview, until the outbox write finishes.
+- **EXECUTED** ("Saved to outbox"): read-only, on the Outbox screen (pattern l), not in the Approvals tabs.
 - **REJECTED** ("Rejected"): read-only, always with the reason.
 - **ESCALATED** ("Escalated"): in the queue for admins, always with why.
 
-- **Tabs**: Waiting for approval · Escalated · Saved to outbox · Rejected, each with a count. Approved items appear under "Saved to outbox" with the Approved tag until the write finishes.
+- **Tabs**: Waiting for approval · Escalated · Rejected, each with a count. Approved document requests leave Approvals and appear on the Outbox screen.
 - **Queue**: a `list-group`, not a table, so nothing wraps in the narrow column. Each row is one button that selects it (selected: `{colors.surface-selected}` and the 3px ink left bar). First line: the packet's applicant name in `{typography.body-medium}`, and the waiting time ("Waiting 12 min") or decision time on the right. Second line, in `{typography.body-sm}` `{colors.ink-muted}`: the recipient ("To" role, name or email), then the status tag and approval-reminder badges on the right. FR-17 approval reminders show as a neutral `bell` tag, "Approval reminder 1 of 2" (UI-09).
 - **Preview**: the full email exactly as it will be saved: To, Subject, body in `{typography.body}`, and the issues it is based on as links. Personal data follows pattern g. The preview header says "Sensitive details are hidden here and in the email" when that's true.
 - **Actions** (Waiting for approval only), right-aligned in the preview footer:
   - `button-secondary` **"Reject"** opens a `dialog` "Reject this document request?". It has a required `textarea` "Reason (required)", helper text "The reason is saved in the audit log.", and a footer with ghost "Cancel" and primary "Reject". An empty reason shows an inline error on submit.
   - `button-primary` **"Approve"** records the decision with the signed-in user (FR-16, UI-08). Then a success toast says "Approved. The document request was saved to the outbox."
+  - `button-secondary` **"Edit draft"** sits at the left end of the same footer (UI-08 edit, FR-19). It turns the body into a `textarea` (same 680px width, at least 12 rows) holding the draft, with helper text "Your edited version is saved to the outbox, and the change is recorded in the audit log." The footer becomes ghost "Cancel editing" and primary "Approve edited version"; Reject isn't offered while editing (reject the original instead). An empty draft shows an inline error. To, Subject and the linked issues can't be edited.
 - **Escalated** items say why in one line: "No decision after 2 approval reminders. An admin needs to decide." Whether an admin can still approve or reject an escalated item comes from the SPEC (see the open question in docs/DECISIONS.md).
 - **Read-only items** show who decided and when: "Rejected by Sam Rivera at 2:14 PM: Wrong recipient."
 - **Copy**: the button is "Approve". No label, toast or helper text in v1 says "send" or "sent". The word becomes "Sent" only if real delivery is ever added (FR-18).
@@ -924,8 +928,8 @@ Every signed-in person works inside one organization (requirements section 4), a
 
 | Role | Primary navigation | Home |
 |---|---|---|
-| Staff | Packets · New packet · Approvals | Packets |
-| Org admin | Packets · New packet · Approvals · Admin | Packets |
+| Staff | Packets · New packet · Approvals · Outbox | Packets |
+| Org admin | Packets · New packet · Approvals · Outbox · Admin | Packets |
 | Platform admin | Organizations | Organizations |
 
 - **Admin** opens the Org admin area. It has a secondary navigation of `tab`-styled links under its page header, listing only the admin screens that exist: Users · Checklists · Knowledge · Requirements · Settings · Model connection.
@@ -933,6 +937,55 @@ Every signed-in person works inside one organization (requirements section 4), a
 - Opening a route the role can't use shows the regular Not found page, so a hidden screen can't be discovered by its URL. The server refuses the call as well (AC-04); the page never relies on hiding alone.
 - The organization's name is always in the `app-header` user menu (requirements section 5). Pages don't repeat it.
 - Copy names roles as "Platform admin", "Org admin" and "Staff" (pattern h glossary).
+
+### l. Outbox and admin screens
+
+**Outbox** (requirements section 5, FR-18): every document request that was approved and saved to the outbox, newest first.
+- Same two-region layout and queue rows as Approvals (pattern d), read-only, with no tabs. The queue row's right side shows "Saved Mar 3, 2026, 2:14 PM".
+- A `notification-info` under the page header: "EnrollCheck doesn't email anyone yet. Approved document requests are saved here so you can check them." This is the requirement's "simulated" label; the copy rule against "send" and "sent" still holds.
+- The preview shows To, Subject, the body, the issues it is based on, "Approved by Sam Rivera at 2:14 PM" and, when the server says so, "Edited before approval by Sam Rivera". The file name (`outbox/...`) appears only in a collapsed "Technical details".
+- Empty: "Nothing in the outbox yet" / "Approved document requests appear here."
+
+**Admin area** (Org admin only, pattern k): page header "Admin" (`heading-lg`) with the tab-styled links under it. Each admin screen is one `list-group` or data table, a primary action in the page header, and dialogs for changes. Changes apply right away and end in a success toast; there is no separate save step.
+
+- **Users** (AC-03, AC-06): a data table with Name (and email below it in `{typography.body-sm}` `{colors.ink-muted}`), Role ("Org admin" or "Staff"), Status, Last signed in, and a ghost "Edit" per row. Status is plain text "Active", or a neutral status tag "Disabled".
+  - Primary "Add user" opens a `dialog` "Add a user": Name, Email, Role (radio: Staff, Org admin) and Initial password (at least 12 characters, helper "Share it with them in person. EnrollCheck doesn't email anyone yet."). Footer: ghost "Cancel", primary "Add user".
+  - "Edit" opens "Edit Sam Rivera": Name, Role, and Status (radio: Active, Disabled; helper "A disabled user can't sign in. Their past decisions stay in the audit log."). Footer: ghost "Cancel", primary "Save changes".
+  - Your own row can't be disabled or demoted: those options are left out of your own Edit dialog, with the helper "You can't disable or demote your own account." The server enforces it too.
+- **Checklists** (PI-01): a `list-group` of every installed checklist by display name, with "On" (success tag `circle-check`) or "Off" (neutral tag) and a secondary "Turn on" or "Turn off" at the end of the row.
+  - "Turn on" applies right away. "Turn off" opens a `dialog` "Turn off Childcare enrollment?": "Staff can't start new packets with this checklist. Existing packets, approvals and audit logs stay." Footer: ghost "Cancel", primary "Turn off".
+  - When every checklist is off, New packet shows an empty state: "No checklists are turned on" / "An Org admin can turn them on in Admin → Checklists."
+- **Knowledge** (KL-01, KL-02): the organization's own policy documents, per checklist. Intro line under the screen heading: "Your own policies, handbooks and templates. Reviews with that checklist cite them as "Your policy". Only your organization can use them."
+  - One `list-group` per checklist that is on, titled with its display name, with a secondary "Add policy documents" in the group's title row. It opens a `dialog` "Add policy documents to Childcare enrollment" holding a `file-dropzone` (PDF, TXT or MD, no document types), with ghost "Cancel" and primary "Add documents".
+  - Each row: file name in `{typography.body-medium}`; "Added by Jordan Lee on Mar 3, 2026 · 240 KB" in `{typography.body-sm}` `{colors.ink-muted}`; the indexing status; and a ghost "Remove".
+  - Indexing status, as status tags: "Waiting to index" (neutral, `clock`), "Indexing" (neutral, `loader`), "Ready · 18 passages" (success, `circle-check`), "Couldn't index" (attention, `circle-alert`, since an admin has to act) with the server's reason on the line below. Indexing runs in the background (DR-12). The list updates on its own while anything is waiting or indexing, and status changes are announced politely (`aria-live="polite"`).
+  - "Remove" opens "Remove staff-handbook.pdf?": "Reviews stop using its passages right away. Earlier issues keep their citations in the audit log." Ghost "Cancel", primary "Remove".
+  - Empty group: "No policy documents for this checklist yet." With every checklist off, the screen shows the empty state "No checklists are turned on" with a link to Admin → Checklists.
+- **Organizations** (platform admin home, AC-03, TI-07): page header "Organizations" with primary "Create organization".
+  - A data table: Name, Users (a count), Checklists on (display names, comma-separated, or "None"), Created. Rows aren't links: a platform admin can't open an organization's packets or knowledge.
+  - "Create organization" opens a `dialog` "Create an organization": Organization name, then a fieldset "First Org admin" with Name, Email and Initial password (same rules and helper as Users). Footer: ghost "Cancel", primary "Create organization". The success toast says "Created Maple Grove Services. Jordan Lee can sign in now."
+  - Below the table, a section "Installed checklists" (`heading-md`): a `list-group` with each checklist's display name, its version and "120 regulation passages" in `{typography.body-sm}` `{colors.ink-muted}`, and its ingest status: "Ready" (success), "Ingesting" (neutral, `loader`), "Not ingested" or "Couldn't ingest" (attention, with the reason below). Shared regulations are ingested outside the web app (KL-06), so this list is read-only.
+- **Requirements** (KL-04, KL-05): one `list-group` per checklist that is on, with a secondary "Add a requirement" in the group's title row. Intro line: "Your organization can add requirements or make the checklist's stricter, never looser. Each change cites one of your own policy passages."
+  - Each row: the requirement ID and description in `{typography.body-medium}`; its checks as plain sentences in `{typography.body-sm}`, written by the server ("Must be on file", "Signed by the provider", "No older than 12 months"); and "From the checklist" or "Added by your organization" in `{colors.ink-muted}`.
+  - A check with a limit (a validity window or a deadline) has a ghost "Make stricter" next to it. A tightened check reads "No older than 6 months (checklist: 12 months) · Based on your policy", with a ghost "Undo" that restores the checklist's value.
+  - "Make stricter" opens a `dialog` "Make DC-02 stricter": a number field labeled by its unit ("Valid for (months)", "Within (business days)") that must be lower than the checklist's value, helper "The checklist allows 12 months. Enter a lower number.", and a required "Your policy passage" select. Footer: ghost "Cancel", primary "Make stricter". A value that isn't lower shows the inline error "Enter a number lower than 12. Organizations can only make requirements stricter." (KL-05); the server refuses it too.
+  - "Add a requirement" opens "Add a requirement to Childcare enrollment": Description, Document type (select from the checklist's document types), and the required "Your policy passage" select. It means "a document of this type must be on file". Footer: ghost "Cancel", primary "Add requirement". An added requirement has a ghost "Remove" that asks first.
+  - With no READY policy document for the checklist, the dialogs say "Add a policy document in Admin → Knowledge first, so this change can cite it." with that link, and offer no primary action.
+- **Settings** (requirements section 5, DR-17): one 680px form, not a dialog: Organization name, Email sender name (helper "Shown as the sender of document requests."), Escalation contact name and email (helper "Escalated document requests go to this person."), and Time zone (a select; helper "Times in EnrollCheck and its emails use this zone."). One primary "Save settings" at the end; success toast "Settings saved." Errors follow the form rules (Inputs and forms).
+- **Model connection** (LM-03, LM-05 to LM-08): one section per role, "Reviewer" and "Second check", each a `list-group` card.
+  - Without its own connection, the card says "Uses the platform default: [provider] [model ID]" and offers a secondary "Connect your own model".
+  - With one: provider, model ID, base URL, "API key saved" (never the key or any part of it, LM-07), the capabilities from its last test ("Tool calling · JSON output"), and "Tested Mar 3, 2026". Ghost "Edit" and ghost "Use the platform default" (asks first).
+  - The connect or edit form opens in a `dialog`: Provider (radio: Anthropic, OpenAI-compatible), Base URL (OpenAI-compatible only; helper "Must start with https://."), Model ID, API key (type password; when editing, helper "Leave empty to keep the saved key."). Footer: secondary "Test connection", ghost "Cancel", primary "Save connection".
+  - "Test connection" runs the capability check (LM-06) and shows the result above the footer: a notification-success "The model answered a tool call and returned valid JSON." or a notification-danger with the server's problems. "Save connection" stays enabled; pressed before a passing test of the current values, it shows the inline message "Test the connection first." next to it. The server tests again on save.
+
+### m. Document viewer
+
+The **Document viewer** (Should) opens one document of a packet at a page: `/packets/{id}/documents/{docId}?page=2&issue={findingId}`.
+- Page header: the document's label as `h1` (`heading-lg`), "File: intake.pdf · 4 pages" in `{typography.body-sm}` `{colors.ink-muted}`, a link "Back to [applicant name]" above it, and a ghost "Download original" (`download`), which is logged as a reveal (FR-30) and available once the review has finished.
+- Below it, a pager: secondary "Previous page", "Page 2 of 4" (`aria-live="polite"`), secondary "Next page". Arrow buttons only, no page-number input.
+- The page text in `{typography.body}` at 680px, keeping its line breaks. Quotes behind issues are `evidence-highlight` marks. When opened from an issue, that issue's first highlight scrolls into view and a notification-info above the text names it: "Highlighted: The physical exam is more than 12 months old." with a link back to the issue.
+- Sensitive ranges from the server are masked inline (pattern g), each with its own reveal button.
+- Loading uses skeleton lines; a page that has no text says "This page has no text that EnrollCheck could read."
 
 ### j. Static report (report.html)
 
