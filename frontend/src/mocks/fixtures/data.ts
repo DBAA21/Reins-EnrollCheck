@@ -34,16 +34,6 @@ export const plugins: Plugin[] = [
       { id: "employeeName", label: "Employee name", type: "text", required: true },
       { id: "dateOfBirth", label: "Date of birth", type: "date", required: true, sensitive: "dob" },
       { id: "startDate", label: "First day of work", type: "date", required: true },
-      {
-        id: "residency",
-        label: "Tax residency",
-        type: "choice",
-        required: false,
-        options: [
-          { value: "resident", label: "Resident" },
-          { value: "nonresident-alien", label: "Nonresident alien" },
-        ],
-      },
       { id: "email", label: "Employee email", type: "email", required: true },
     ],
     documentTypes: [

@@ -8,11 +8,11 @@ import { EmptyState, ErrorState, LoadingRows } from "@/components/States";
 import { StatusTag } from "@/components/StatusTag";
 import { useToast } from "@/components/Toast";
 import { Button } from "@/components/ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { ACTION_STATUS, APPROVAL_REMINDER } from "@/lib/status";
 import { formatDateTime, waitingFor } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 // DESIGN.md pattern d: tabs per state; PROPOSED never appears in the queue.
 const TABS: { id: string; label: string; states: ActionStatus[] }[] = [
@@ -78,52 +78,13 @@ export function ApprovalsPage() {
                   {t.id === "waiting" ? "No document request is waiting for a decision." : "No document requests here yet."}
                 </EmptyState>
               ) : (
-                <div className="grid gap-xl lg:grid-cols-[minmax(420px,1fr)_minmax(520px,55%)]">
+                <div className="grid gap-xl lg:grid-cols-[minmax(360px,2fr)_minmax(0,3fr)]">
                   {showQueue && (
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Recipient</TableHead>
-                          <TableHead>For</TableHead>
-                          <TableHead>Status</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {list.map((a) => (
-                          <TableRow key={a.actionId} aria-selected={current?.actionId === a.actionId}>
-                            <TableCell>
-                              <button
-                                type="button"
-                                className="cursor-pointer text-left underline decoration-1 underline-offset-3 hover:decoration-2"
-                                aria-current={current?.actionId === a.actionId ? "true" : undefined}
-                                onClick={() => setSelected(a.actionId)}
-                              >
-                                {a.recipientName || a.recipientEmail || a.recipientRole}
-                              </button>
-                              <span className="block text-body-sm text-ink-muted">{a.recipientRole}</span>
-                            </TableCell>
-                            <TableCell>
-                              {a.applicantName}
-                              <span className="block text-body-sm text-ink-muted">
-                                {a.status === "PENDING_APPROVAL" || a.status === "ESCALATED"
-                                  ? waitingFor(a.createdAt)
-                                  : a.decidedAt
-                                    ? `Decided ${formatDateTime(a.decidedAt)}`
-                                    : ""}
-                              </span>
-                            </TableCell>
-                            <TableCell>
-                              <div className="flex flex-wrap gap-xs">
-                                <StatusTag status={ACTION_STATUS[a.status]} />
-                                {a.status === "PENDING_APPROVAL" && a.approvalReminders > 0 && (
-                                  <StatusTag status={APPROVAL_REMINDER(a.approvalReminders, a.maxApprovalReminders)} />
-                                )}
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        ))}
-                      </TableBody>
-                    </Table>
+                    <ul aria-label={`${t.label} queue`} className="self-start overflow-hidden rounded-lg border border-hairline">
+                      {list.map((a) => (
+                        <QueueRow key={a.actionId} action={a} selected={current?.actionId === a.actionId} onSelect={() => setSelected(a.actionId)} />
+                      ))}
+                    </ul>
                   )}
                   {current && (
                     <div className="grid content-start gap-sm">
@@ -144,5 +105,39 @@ export function ApprovalsPage() {
         })}
       </Tabs>
     </>
+  );
+}
+
+/** DESIGN.md pattern d: one queue row is one button; two lines, so nothing wraps in the narrow column. */
+function QueueRow({ action: a, selected, onSelect }: { action: Action; selected: boolean; onSelect: () => void }) {
+  const open = a.status === "PENDING_APPROVAL" || a.status === "ESCALATED";
+  const when = open ? waitingFor(a.createdAt) : a.decidedAt ? `Decided ${formatDateTime(a.decidedAt)}` : "";
+  const to = [a.recipientRole, a.recipientName || a.recipientEmail].filter(Boolean).join(" · ");
+  return (
+    <li className="border-b border-hairline last:border-b-0">
+      <button
+        type="button"
+        aria-current={selected ? "true" : undefined}
+        onClick={onSelect}
+        className={cn(
+          "grid w-full cursor-pointer gap-xxs px-lg py-sm text-left hover:bg-surface-hover",
+          selected && "bg-surface-selected shadow-[inset_3px_0_0_var(--color-ink)] hover:bg-surface-selected",
+        )}
+      >
+        <span className="flex items-baseline justify-between gap-md">
+          <span className="min-w-0 truncate text-body-medium">{a.applicantName}</span>
+          <span className="shrink-0 text-body-sm text-ink-muted tabular-nums">{when}</span>
+        </span>
+        <span className="flex flex-wrap items-center justify-between gap-x-md gap-y-xs">
+          <span className="min-w-0 truncate text-body-sm text-ink-muted">To {to}</span>
+          <span className="flex min-w-0 flex-wrap gap-xs">
+            <StatusTag status={ACTION_STATUS[a.status]} />
+            {a.status === "PENDING_APPROVAL" && a.approvalReminders > 0 && (
+              <StatusTag status={APPROVAL_REMINDER(a.approvalReminders, a.maxApprovalReminders)} />
+            )}
+          </span>
+        </span>
+      </button>
+    </li>
   );
 }
