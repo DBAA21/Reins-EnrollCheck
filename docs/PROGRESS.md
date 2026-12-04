@@ -1,13 +1,14 @@
 # Progress
 
 ## Milestones
-Milestones are defined in docs/SPEC.md section 13 (v0.2, 2026-12-02). M1–M3 were reopened under v0.2. Their backend parts were done under v0.1, and the tags `m1-done`, `m2-done` and `m3-done` stay as history.
-- [ ] M1 Skeleton end to end: BOM, plugin-api, testkit, web/cli split, REST API, bare web page, Tailwind tokens (v0.1 backend part done: tag m1-done)
-- [ ] M2 daycare-ma: applicant fields, rules as Reviewer tools, New packet and Packet review screens, configs 1–2 (v0.1 backend part done: tag m2-done)
-- [ ] M3 Judge, approvals and audit: named-user approvals, persistence and rerun, sign-in, Approvals, Audit log and Outbox screens, all three configs; tag m4-baseline (v0.1 backend part done: tag m3-done)
+Milestones are defined in docs/requirements.md section 16 (v0.3, adopted 2026-12-03). v0.3 makes EnrollCheck multi-tenant, so all five are open again. What carries over from v0.1/v0.2 is noted per milestone; the tags `m1-done`, `m2-done`, `m3-done` and `m4-baseline` stay as history.
+- [ ] M1 Skeleton end to end: enrollcheck-store with Flyway, sign-in with Platform admin / Org admin / Staff, orgId on every table, one seeded organization. Carried over: BOM, plugin-api, testkit, actors, fake LLM, plugin-stub, REST API, frontend with Tailwind tokens
+- [ ] M2 daycare-ma: Domains screen; Neo4j packet nodes with orgId. Carried over: plugin, corpus, graph, Reviewer tools, test set, New packet and Packet review screens, configs 1–2 offline
+- [ ] M3 Judge, approvals and audit: approvals by a user of the packet's organization, escalation to the Org admin, audit log in an append-only table, Users screen. Carried over: pre-check, Judge loop, ApprovalActor timers, outbox, Approvals, Audit log and Outbox screens
 - [x] (after v0.1 M3) report.html slice (D6), kept as a developer artifact
-- [ ] M4 onboarding-ma with no core or UI change; three-way eval on both plugins (built and checked offline 2026-12-03; waits for the paid runs and the frontend check)
-- [ ] M5 Polish and usability: document viewer, staff guide, usability check, browser demo
+- [ ] M4 onboarding-ma, second organization, isolation: organization knowledge (KL-01..03, KL-06), Knowledge and Organizations screens, the isolation suite (TI-06). Carried over: the onboarding plugin, offline three-way eval
+- [ ] M5 Polish and usability: organization requirements (KL-04, KL-05), Settings screen, user guide with an admin part, two-organization demo, usability check. Carried over: document viewer API, demo script and staff guide for v0.2 (to rewrite)
+- Still waiting from v0.2: the paid Claude runs (owner approval) and the browser check.
 
 ## Log
 <!-- Newest first. One entry per slice:
@@ -18,6 +19,22 @@ Milestones are defined in docs/SPEC.md section 13 (v0.2, 2026-12-02). M1–M3 we
 - Tried but didn't work:
 - Next:
 -->
+
+### 2026-12-03 — Requirements v0.3 adopted (branch `spec-v0.3`)
+- The owner gave requirements v0.3 (multi-tenant: organizations, three roles, PostgreSQL + Flyway in a new enrollcheck-store module, per-organization files and knowledge, admin screens, isolation suite, two-organization demo). The owner chose to take it as written and reopen the decisions it contradicts.
+- Done:
+  - docs/SPEC.md moved to docs/requirements.md with the v0.3 text unchanged, as v0.3 section 14 says. CLAUDE.md, WORKFLOW.md, DESIGN.md (two path references; lint 0 errors, the same 2 warnings as main), the plan-slice and finish-slice skills and the spec-reviewer now point to it and to section 16.
+  - CLAUDE.md: the description is now multi-tenant, with two architecture rules from requirements section 4 (org-scoped data access with no client orgId; plugins touch no database, graph or network) and the new environment variables.
+  - DECISIONS:
+    - Reopened: D12, D14 and NFR-07 (the "Temperature 0" text is back).
+    - Settled by v0.3: D15 (three roles, email sign-in, no default password) and D17 (storage). D13 gains Spring Security and Flyway.
+    - D16 now means organization requirements; the old D16 is kept as "(was D16)".
+    - The spec location is now docs/requirements.md.
+    - A "SPEC v0.3 adoption" section lists what is built but not in v0.3: FR-27–FR-30, plugin API 1.4.0 and the extra endpoints, and the v0.2 demo and guide.
+- Known conflicts the owner should look at:
+  - NFR-07 "Temperature 0" can't be met with the pinned `claude-opus-5-5`, which rejects sampling parameters (400). The code keeps the pinned model and effort until NFR-07 is settled.
+  - OB-04 is coded without a variant. D12's check was already done (no Form M-4A); it stays until D12 is settled again.
+- Next: `/plan-slice M1` in plan mode, covering enrollcheck-store, organizations, sign-in, and orgId through the web, files and Neo4j.
 
 ### 2026-12-03 — M5 part 2: backend asks from the frontend session (branch `m5-v02`)
 - The owner approved all four requests from the frontend session (EnrollCheck UI):
