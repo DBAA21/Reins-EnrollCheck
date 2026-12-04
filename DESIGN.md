@@ -478,7 +478,7 @@ A target never shrinks below 44×44px, and adjacent targets have at least `{spac
 - **App header** (60px, fixed): "EnrollCheck" as plain text in `{typography.heading-sm}` on the left, then primary navigation (Packets, New packet, Approvals), then the plugin badge, then the signed-in user. 1px `{colors.hairline}` bottom border. The audit log is reached from a packet, not from global navigation.
 - **Content width**: lists and tables fill the width up to 1280px, centered beyond that. Reading content (email preview, regulation excerpt, dialog body) is capped at 680px.
 - **Packet review** at ≥1280px has three regions: document list (280px, left) · issues (fluid) · side panel (480px, right, opens on demand).
-- **Approvals** at ≥1024px has two regions: queue (fluid, min 420px) · preview (min 520px, max 55%).
+- **Approvals** at ≥1024px has two regions: queue (two fifths, min 360px) · preview (three fifths).
 - **New packet** is a single column of 680px: applicant form, then drop zone, then the start button.
 
 ### Whitespace philosophy
@@ -535,7 +535,7 @@ Status tags are softly squared (6px), not pills, so they don't read as buttons.
 
 **`button-secondary`**: outlined. `{colors.canvas}` fill, 1px `{colors.border-control}` border, ink text. Hover → `button-secondary-hover`. Used for every other action next to a primary one, including **"Reject"**.
 
-**`button-ghost`**: text-only, ink, `{colors.surface-hover}` on hover. Used for "Cancel", in-row actions ("Open rule", "Show SSN", "Show technical details"), and icon-only buttons (which need a tooltip and an `aria-label`).
+**`button-ghost`**: text-only, ink, no fill of its own (it takes the background it sits on), `{colors.surface-hover}` on hover. Used for "Cancel", in-row actions ("Open rule", "Show SSN", "Show technical details"), and icon-only buttons (which need a tooltip and an `aria-label`).
 
 **`button-danger`**: red fill, white text. **Only for irreversible actions** ("Delete packet"). It always sits in a confirmation dialog. Rejecting a document request isn't irreversible in this sense, so it uses the secondary style.
 
@@ -606,7 +606,7 @@ Status tags are softly squared (6px), not pills, so they don't read as buttons.
 - Success and info toasts dismiss after 8 seconds. The timer pauses on hover and focus, and there is always a close button. Error toasts never auto-dismiss.
 - `role="status"` (`role="alert"` for errors). A toast never holds the only copy of important information.
 
-**`notification-info`** / **`-caution`** / **`-success`** / **`-danger`**: persistent messages in the page flow. The tone background has an icon and a title in the tone color, the body in ink, and an optional ghost action. Examples: caution "This packet changed after the review. Start a new review to update the issues." with "Start review"; info "Approval reminder sent to Admin at 2:40 PM."
+**`notification-info`** / **`-caution`** / **`-success`** / **`-danger`**: persistent messages in the page flow. The tone background has an icon and a title in the tone color, the body in ink, and an optional action: a `link` when it goes somewhere ("Review in Approvals"), a ghost button when it does something ("Start review"). Examples: caution "This packet changed after the review. Start a new review to update the issues." with "Start review"; info "Approval reminder sent to Admin at 2:40 PM."
 
 ### Empty, loading and error states
 
@@ -800,7 +800,7 @@ Every outbound email is a **document request** (see the glossary), and every doc
 - **ESCALATED** ("Escalated"): in the queue for admins, always with why.
 
 - **Tabs**: Waiting for approval · Escalated · Saved to outbox · Rejected, each with a count. Approved items appear under "Saved to outbox" with the Approved tag until the write finishes.
-- **Queue rows**: status tag, recipient (role and name), packet (applicant name), created, waiting time ("Waiting 12 min"), and approval-reminder badges. FR-17 approval reminders show as a neutral `bell` tag, "Approval reminder 1 of 2" (UI-09).
+- **Queue**: a `list-group`, not a table, so nothing wraps in the narrow column. Each row is one button that selects it (selected: `{colors.surface-selected}` and the 3px ink left bar). First line: the packet's applicant name in `{typography.body-medium}`, and the waiting time ("Waiting 12 min") or decision time on the right. Second line, in `{typography.body-sm}` `{colors.ink-muted}`: the recipient ("To" role, name or email), then the status tag and approval-reminder badges on the right. FR-17 approval reminders show as a neutral `bell` tag, "Approval reminder 1 of 2" (UI-09).
 - **Preview**: the full email exactly as it will be saved: To, Subject, body in `{typography.body}`, and the issues it is based on as links. Personal data follows pattern g. The preview header says "Sensitive details are hidden here and in the email" when that's true.
 - **Actions** (Waiting for approval only), right-aligned in the preview footer:
   - `button-secondary` **"Reject"** opens a `dialog` "Reject this document request?". It has a required `textarea` "Reason (required)", helper text "The reason is saved in the audit log.", and a footer with ghost "Cancel" and primary "Reject". An empty reason shows an inline error on submit.
@@ -811,7 +811,7 @@ Every outbound email is a **document request** (see the glossary), and every doc
 
 ### e. Audit log
 
-- A chronological timeline of every step of one review (FR-20). It is grouped by day, oldest first, with a newest-first toggle. Each event is a row in a `list-group`: the time in `{typography.body-sm}` with tabular numerals (absolute local time with seconds and time zone), the event icon, a plain label, a one-line summary and the actor.
+- A chronological timeline of every step of one review (FR-20). It is grouped by day, oldest first, with a newest-first toggle. Each event is one compact row in a `list-group` (at least 48px): the time in `{typography.body-sm}` with tabular numerals (absolute local time with seconds and time zone; the date is the day heading above), the event icon, a plain label, a one-line summary and the actor. When the summary only repeats the label, the row shows the label alone.
 
 | Event | Plain label | Icon (Lucide) | Actor shown |
 |---|---|---|---|
@@ -827,7 +827,7 @@ Every outbound email is a **document request** (see the glossary), and every doc
 | Error | Problem | `circle-alert` | "EnrollCheck" |
 
 - Summaries are plain: "Second check rejected issue 3: the quote wasn't found on the cited page."
-- Under each event, a ghost "Show technical details" disclosure is collapsed by default (`aria-expanded`). It reveals internal component names (e.g. SessionActor, JudgeActor), IDs and seq numbers in `{typography.code}`, the model ID, tokens and latency, and the raw JSON in a `code-block`. Raw payloads follow pattern g.
+- Each row ends in an icon-only ghost button (`chevron-down`, `aria-label` and tooltip "Show technical details", then "Hide technical details", with `aria-expanded`), collapsed by default. The details open inside the row, below it. They reveal internal component names (e.g. SessionActor, JudgeActor), IDs and seq numbers in `{typography.code}`, the model ID, tokens and latency, and the raw JSON in a `code-block`. Raw payloads follow pattern g.
 - Filters: event type and actor. "Download raw log" downloads the JSONL file (UI-10). The audit log is read-only.
 
 ### f. Active plugin

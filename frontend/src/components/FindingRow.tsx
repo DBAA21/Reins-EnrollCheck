@@ -17,7 +17,10 @@ export function FindingRow({
   onOpenCitation,
   onMarkReviewed,
   onReveal,
+  showDocument = false,
 }: {
+  /** True where the group title doesn't already name the document (the "Needs a human look" group). */
+  showDocument?: boolean;
   finding: Finding;
   packet: Packet;
   onOpenCitation: (c: Citation, opener: HTMLElement) => void;
@@ -40,7 +43,7 @@ export function FindingRow({
         {isUnsupported && <StatusTag status={NO_VALID_CITATION} />}
         <p className="text-body-medium">{f.summary}</p>
       </div>
-      <p className="text-ink-muted">{doc ? doc.label : "Not in packet"}</p>
+      {showDocument && <p className="text-body-sm text-ink-muted">{doc ? doc.label : "Not in packet"}</p>}
 
       <div className="grid gap-xxs text-body-sm">
         {isUnsupported ? (
@@ -91,7 +94,8 @@ function Evidence({ finding: f, packet, onReveal }: { finding: Finding; packet: 
     <ul className="grid gap-xxs text-body-sm">
       {f.evidence.map((e, i) => {
         if (e.packetDocuments) {
-          return <li key={i}>Not found among: {e.packetDocuments.join(", ") || "no documents"}</li>;
+          const names = e.packetDocuments.map((id) => packet.documents.find((d) => d.documentId === id)?.label ?? id);
+          return <li key={i} className="text-ink-muted">Looked in: {names.join(", ") || "no documents"}</li>;
         }
         const where = `${e.page ? `Page ${e.page} of ` : ""}${label(e.documentId)}`;
         return (

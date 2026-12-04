@@ -1,11 +1,13 @@
 import { useMemo, useState } from "react";
 import {
-  ArrowDownUp, Bell, Bot, CircleAlert, CircleArrowUp, CircleCheck, Clock, Copy, Eye, FileText, Inbox, ListChecks,
+  ArrowDownUp, Bell, Bot, ChevronDown, CircleAlert, CircleArrowUp, CircleCheck, Clock, Copy, Eye, FileText, Inbox, ListChecks,
   Search, ShieldAlert, ShieldCheck, UserCheck, Wrench, type LucideIcon,
 } from "lucide-react";
 import type { AuditEvent, AuditEventType } from "@/api/types";
 import { Button } from "@/components/ui/button";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate, formatTimeSeconds } from "@/lib/format";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { cn } from "@/lib/utils";
 
 // DESIGN.md pattern e: plain labels and actors; internal names and raw JSON only in "Show technical details".
 const EVENT: Record<AuditEventType, { label: string; icon: LucideIcon; actor?: string; group: string }> = {
@@ -102,54 +104,76 @@ export function AuditTimeline({ events, downloadUrl }: { events: AuditEvent[]; d
 }
 
 function AuditRow({ event: e }: { event: AuditEvent }) {
+  const [open, setOpen] = useState(false);
   const meta = eventInfo(e.eventType);
   const Icon = e.eventType === "VERDICT" && /reject|disagree/i.test(e.summary) ? ShieldAlert : meta.icon;
   const raw = JSON.stringify(e.payload, null, 2);
+  const detailsId = `audit-details-${e.seq}`;
+  const toggle = open ? "Hide technical details" : "Show technical details";
+  // DESIGN.md pattern e: one compact row; a summary that only repeats the label isn't shown twice.
+  const summary = e.summary.trim() === meta.label ? "" : e.summary;
   return (
     <li className="border-b border-hairline last:border-b-0">
-      <div className="grid items-center gap-x-md gap-y-xxs px-lg py-sm lg:grid-cols-[220px_240px_minmax(0,1fr)_200px]">
-        <time dateTime={e.timestamp} className="text-body-sm text-ink-muted tabular-nums">
-          {formatDateTime(e.timestamp)}
-        </time>
-        <span className="inline-flex items-center gap-xs text-body-medium">
-          <Icon className="size-5" aria-hidden="true" />
-          {meta.label}
-        </span>
-        <span className="break-words">{e.summary}</span>
-        <span className="text-body-sm text-ink-muted">{e.user ?? meta.actor ?? "EnrollCheck"}</span>
-      </div>
-      <details className="px-sm pb-xs">
-        <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-sm px-sm text-button hover:bg-surface-hover">
-          Show technical details
-        </summary>
-        <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-md gap-y-xxs px-sm py-xs text-body-sm">
-          <dt className="text-ink-muted">Component</dt>
-          <dd><code className="text-code">{e.actor}</code></dd>
-          <dt className="text-ink-muted">Event</dt>
-          <dd><code className="text-code">{e.eventType}</code></dd>
-          <dt className="text-ink-muted">Sequence</dt>
-          <dd><code className="text-code">{e.seq}</code></dd>
-          {e.model && (<><dt className="text-ink-muted">Model</dt><dd><code className="text-code">{e.model}</code></dd></>)}
-          {e.latencyMs !== undefined && (<><dt className="text-ink-muted">Duration</dt><dd>{e.latencyMs.toLocaleString("en-US")} ms</dd></>)}
-          {(e.inputTokens !== undefined || e.outputTokens !== undefined) && (
-            <><dt className="text-ink-muted">Tokens</dt><dd>{(e.inputTokens ?? 0).toLocaleString("en-US")} in / {(e.outputTokens ?? 0).toLocaleString("en-US")} out</dd></>
-          )}
-        </dl>
-        <div className="relative mx-sm rounded-md bg-surface">
-          <Button
-            variant="ghost"
-            type="button"
-            className="absolute top-xxs right-xxs bg-surface"
-            onClick={() => navigator.clipboard?.writeText(raw)}
-          >
-            <Copy aria-hidden="true" />
-            Copy
-          </Button>
-          <pre className="max-h-[360px] overflow-auto px-md py-sm pr-[110px] font-mono text-code whitespace-pre-wrap" tabIndex={0} aria-label="Raw JSON">
-            {raw}
-          </pre>
+      <div className="grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-md py-xxs pr-xxs pl-lg">
+        <div className="grid items-baseline gap-x-md gap-y-xxs py-xs md:grid-cols-[120px_250px_minmax(0,1fr)] xl:grid-cols-[120px_250px_minmax(0,1fr)_180px]">
+          <time dateTime={e.timestamp} className="text-body-sm text-ink-muted tabular-nums">
+            {formatTimeSeconds(e.timestamp)}
+          </time>
+          <span className="inline-flex items-center gap-xs self-center text-body-medium">
+            <Icon className="size-4 shrink-0 text-ink-muted" aria-hidden="true" />
+            {meta.label}
+          </span>
+          <span className="min-w-0 break-words">{summary}</span>
+          <span className="text-body-sm text-ink-muted md:col-start-3 xl:col-start-auto">{e.user ?? meta.actor ?? "EnrollCheck"}</span>
         </div>
-      </details>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              type="button"
+              aria-label={toggle}
+              aria-expanded={open}
+              aria-controls={detailsId}
+              onClick={() => setOpen((o) => !o)}
+            >
+              <ChevronDown className={cn("transition-transform duration-150", open && "rotate-180")} aria-hidden="true" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>{toggle}</TooltipContent>
+        </Tooltip>
+      </div>
+      {open && (
+        <div id={detailsId} className="grid gap-sm px-lg pb-md">
+          <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-md gap-y-xxs text-body-sm">
+            <dt className="text-ink-muted">Component</dt>
+            <dd><code className="text-code">{e.actor}</code></dd>
+            <dt className="text-ink-muted">Event</dt>
+            <dd><code className="text-code">{e.eventType}</code></dd>
+            <dt className="text-ink-muted">Sequence</dt>
+            <dd><code className="text-code">{e.seq}</code></dd>
+            {e.model && (<><dt className="text-ink-muted">Model</dt><dd><code className="text-code">{e.model}</code></dd></>)}
+            {e.latencyMs !== undefined && (<><dt className="text-ink-muted">Duration</dt><dd>{e.latencyMs.toLocaleString("en-US")} ms</dd></>)}
+            {(e.inputTokens !== undefined || e.outputTokens !== undefined) && (
+              <><dt className="text-ink-muted">Tokens</dt><dd>{(e.inputTokens ?? 0).toLocaleString("en-US")} in / {(e.outputTokens ?? 0).toLocaleString("en-US")} out</dd></>
+            )}
+          </dl>
+          <div className="relative rounded-md bg-surface">
+            <Button
+              variant="ghost"
+              type="button"
+              className="absolute top-xxs right-xxs"
+              onClick={() => navigator.clipboard?.writeText(raw)}
+            >
+              <Copy aria-hidden="true" />
+              Copy
+            </Button>
+            <pre className="max-h-[360px] overflow-auto px-md py-sm pr-[110px] font-mono text-code whitespace-pre-wrap" tabIndex={0} aria-label="Raw JSON">
+              {raw}
+            </pre>
+          </div>
+        </div>
+      )}
     </li>
   );
 }
