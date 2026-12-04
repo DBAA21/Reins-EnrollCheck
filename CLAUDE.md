@@ -3,11 +3,12 @@
 EnrollCheck is a domain-free, multi-tenant framework for reviewing document packets, built on Java 21, Akka Typed 2.6.21 and the Claude API. Each organization signs in, enables the domains it needs and works only with its own data. It reviews one packet against a plugin's requirements. It returns verified findings (missing, expired, late, unsigned, inconsistent), each with evidence and a citation, and logs every step to a trajectory. No outbound action runs without human approval. Domain knowledge lives in plugins: daycare-ma (MA EEC childcare) and onboarding-ma (MA employee onboarding).
 
 ## Sources of truth
-- docs/requirements.md: requirements and acceptance criteria (v0.3, milestones M1–M5 in section 16)
+- docs/requirements.md: requirements and acceptance criteria (v0.3, milestones M1–M5 in section 17)
 - docs/DECISIONS.md: choices and their status
 - DESIGN.md: visual design; read it only before UI work
 - docs/PROGRESS.md: progress log
 - docs/WORKFLOW.md: the slice loop
+- docs/deployment.md: the intended later deployment shape (description only)
 
 ## Commands
 - Build + unit tests: `mvn -q test`
@@ -32,6 +33,16 @@ Plugins will later move to their own repositories. Until then, keep them extract
 - All plugin assets (requirements.yaml, rules, regulation corpus, Neo4j seed data, labeled test set) live inside the plugin module. No references to sibling modules or repo-root files.
 - Plugin poms get versions from enrollcheck-bom, not from private parent-pom configuration.
 - enrollcheck-plugin-api follows semantic versioning; any breaking interface change is recorded in docs/decisions.
+
+## Deployment readiness (decision)
+EnrollCheck will run on the public internet later. Every change must keep that move cheap:
+- All configuration comes from environment variables or config profiles (local, test, prod). No hard-coded hosts, ports, URLs, paths, model IDs or credentials.
+- The web tier keeps no state in memory that a restart or a second instance would lose: sign-in sessions, pending approvals and review status live in PostgreSQL.
+- Primary keys are UUIDs; timestamps are stored in UTC (timestamptz).
+- Files go through FileStore, models through LlmClient, outbound email through a Notifier, secrets encryption through an EncryptionService. No direct use of local paths, provider SDKs, SMTP or crypto keys outside those adapters.
+- Flyway migrations are additive (expand, then contract in a later release); never edit a released migration.
+- Logs go to stdout as JSON with requestId and orgId; they never contain document text, passwords, API keys or tokens.
+- Long-running work (reviews, knowledge indexing) runs outside the HTTP request, with its status stored in the database.
 
 ## Working rules
 - Change only what the current task needs. If the change has to spread beyond the files in the approved plan, say so and ask first. No drive-by refactors.

@@ -21,7 +21,7 @@ No third-party skills, plugins or MCP servers.
 - DESIGN.md: the visual design system, read only before UI work.
 
 ## Milestones
-The milestones are M1–M5 from docs/requirements.md section 16 (v0.3, adopted 2026-12-03). That section is authoritative; this is a summary. Each one ends in a demoable system with all unit tests passing. Isolation is built in from M1. Work done under v0.1 and v0.2 (actors, plugins, eval, web API, frontend) carries over; docs/PROGRESS.md lists what each milestone still needs.
+The milestones are M1–M5 from docs/requirements.md section 17 (v0.3, adopted 2026-12-03). That section is authoritative; this is a summary. Each one ends in a demoable system with all unit tests passing. Isolation is built in from M1. Work done under v0.1 and v0.2 (actors, plugins, eval, web API, frontend) carries over; docs/PROGRESS.md lists what each milestone still needs.
 
 M1 — Skeleton end to end
 - Build: BOM, plugin-api, testkit, enrollcheck-store with Flyway migrations, sign-in with roles, orgId on every table (one seeded organization), core actors, fake LLM, plugin-stub, REST API, a bare page that uploads a stub packet and shows its report, DESIGN.md tokens in the Tailwind theme.
@@ -43,7 +43,7 @@ M5 — Polish and usability
 - Build: document viewer, organization requirements (KL-04, KL-05), Settings screen, polish against DESIGN.md, user guide, usability check with two staff, docs/demo.md.
 - Done when: two staff complete the core tasks unaided and the two-organization browser demo runs end to end.
 
-If time runs short, cut in the order given at the end of requirements section 16.
+If time runs short, cut in the order given at the end of requirements section 17.
 
 ## The slice loop
 1. Start clean: run `/clear` or open a new session.
@@ -57,7 +57,7 @@ If time runs short, cut in the order given at the end of requirements section 16
 
 If the skills aren't available, use these prompts instead:
 
-> Read milestone M<n> in docs/requirements.md section 16, the related FR/AC/TI/PI/UI/KL/KR/DS/NFR rows and docs/DECISIONS.md, and produce an implementation plan: the files to change, each actor's messages in and out, supervision and timeouts, and the tests that prove each acceptance criterion. Don't write code yet.
+> Read milestone M<n> in docs/requirements.md section 17, the related FR/AC/TI/PI/LM/UI/KL/KR/DS/NFR/DR rows and docs/DECISIONS.md, and produce an implementation plan: the files to change, each actor's messages in and out, supervision and timeouts, and the tests that prove each acceptance criterion. Don't write code yet.
 
 > Use the spec-reviewer subagent to review this diff against milestone M<n> in docs/requirements.md. Report only correctness problems, missing criteria and untested edge cases; skip style.
 

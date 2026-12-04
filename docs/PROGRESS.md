@@ -1,7 +1,7 @@
 # Progress
 
 ## Milestones
-Milestones are defined in docs/requirements.md section 16 (v0.3, adopted 2026-12-03). v0.3 makes EnrollCheck multi-tenant, so all five are open again. What carries over from v0.1/v0.2 is noted per milestone; the tags `m1-done`, `m2-done`, `m3-done` and `m4-baseline` stay as history.
+Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12-03). v0.3 makes EnrollCheck multi-tenant, so all five are open again. What carries over from v0.1/v0.2 is noted per milestone; the tags `m1-done`, `m2-done`, `m3-done` and `m4-baseline` stay as history.
 - [ ] M1 Skeleton end to end: enrollcheck-store with Flyway, sign-in with Platform admin / Org admin / Staff, orgId on every table, one seeded organization. Carried over: BOM, plugin-api, testkit, actors, fake LLM, plugin-stub, REST API, frontend with Tailwind tokens
 - [ ] M2 daycare-ma: Domains screen; Neo4j packet nodes with orgId. Carried over: plugin, corpus, graph, Reviewer tools, test set, New packet and Packet review screens, configs 1–2 offline
 - [ ] M3 Judge, approvals and audit: approvals by a user of the packet's organization, escalation to the Org admin, audit log in an append-only table, Users screen. Carried over: pre-check, Judge loop, ApprovalActor timers, outbox, Approvals, Audit log and Outbox screens
@@ -19,6 +19,16 @@ Milestones are defined in docs/requirements.md section 16 (v0.3, adopted 2026-12
 - Tried but didn't work:
 - Next:
 -->
+
+### 2026-12-03 — Deployment readiness rules (D19) (branch `deployment-readiness`)
+- Done:
+  - CLAUDE.md "Deployment readiness (decision)".
+  - docs/requirements.md: new Section 13 with DR-01 to DR-18, each tied to a milestone. Later sections renumbered (milestones are now Section 17, open decisions Section 19), with the references in CLAUDE.md, WORKFLOW.md, DECISIONS, the skills and the spec-reviewer updated. The milestone texts list their DR items; out of scope and D19 added.
+  - docs/deployment.md: the intended AWS shape, description only.
+  - DECISIONS: D19, "Akka license" (2.6.21, Apache-2.0 in every module POM), and "Existing code vs. the deployment rules", which lists each gap with its milestone.
+  - Small fix: `ENROLLCHECK_AKKA_HOST` and `ENROLLCHECK_AKKA_PORT` for the cluster node.
+- Evidence: `mvn -q test`, exit 0: 445 tests, 0 failures (the cluster tests start nodes from the changed cluster config).
+- Next: plan M1 with DR-01 to DR-10, DR-13 and DR-18, once #20 is merged.
 
 ### 2026-12-03 — Owner decisions: model connections (D18), D12 closed, FileStore (branch `decisions-models-d12-filestore`)
 - Spec (docs/requirements.md):
