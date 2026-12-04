@@ -303,3 +303,101 @@ export interface PlatformPlugin {
   sharedPassageCount: number;
   ingest: { status: "READY" | "INDEXING" | "FAILED" | "NOT_INGESTED"; finishedAt: string | null; error?: string };
 }
+
+/** GET /api/packets/{id}/documents/{docId}/pages (DESIGN.md pattern m). Offsets are into a page's text. */
+export interface DocumentPages {
+  documentId: string;
+  typeId: string;
+  label: string;
+  fileName: string;
+  pages: {
+    number: number;
+    text: string;
+    highlights: { findingId: string; start: number; end: number }[];
+    sensitive: { start: number; end: number; kind: SensitiveKind }[];
+  }[];
+}
+
+/** GET /api/admin/requirements (KL-04, KL-05). Check summaries are written by the server (UI-11). */
+export interface RequirementGroup {
+  pluginId: string;
+  requirements: RequirementView[];
+}
+
+export interface RequirementView {
+  requirementId: string;
+  description: string;
+  documentType: { id: string; label: string };
+  origin: "PLUGIN" | "ORG";
+  overrideId?: string;
+  policyChunkId?: string;
+  checks: CheckView[];
+}
+
+export type LimitUnit = "days" | "businessDays" | "months";
+
+export interface CheckView {
+  kind: "presence" | "signature" | "expiry" | "deadline" | "consistency";
+  summary: string;
+  /** Only on a check an organization can tighten. `value` is the effective one. */
+  limit?: { value: number; unit: LimitUnit; pluginValue: number; overrideId?: string; policyChunkId?: string };
+}
+
+export type RequirementChange =
+  | { type: "TIGHTEN"; pluginId: string; requirementId: string; checkIndex: number; value: number; policyChunkId: string }
+  | { type: "ADD"; pluginId: string; description: string; documentType: string; policyChunkId: string };
+
+/** GET /api/admin/knowledge/passages: the organization's READY policy passages, for citing a change. */
+export interface OrgPassage {
+  chunkId: string;
+  documentId: string;
+  fileName: string;
+  sectionLabel: string;
+  preview: string;
+}
+
+/** GET, PUT /api/admin/settings. */
+export interface OrgSettings {
+  organizationName: string;
+  emailSenderName: string;
+  escalationContact: { name: string; email: string };
+  timeZone: string;
+}
+
+export type ModelRole = "REVIEWER" | "JUDGE";
+export type ModelProvider = "ANTHROPIC" | "OPENAI_COMPATIBLE";
+
+export interface ModelCapabilities {
+  toolCalling: boolean;
+  jsonSchemaOutput: boolean;
+  samplingParams: boolean;
+}
+
+/** A saved connection. The key is never sent to the browser, only whether one is saved (LM-07). */
+export interface ModelConnection {
+  provider: ModelProvider;
+  baseUrl?: string;
+  modelId: string;
+  keySet: boolean;
+  capabilities: ModelCapabilities;
+  testedAt: string;
+}
+
+export interface ModelConnections {
+  platformDefault: { provider: ModelProvider; modelId: string };
+  roles: { role: ModelRole; connection: ModelConnection | null }[];
+}
+
+export interface ConnectionInput {
+  provider: ModelProvider;
+  baseUrl?: string;
+  modelId: string;
+  /** Omitted to keep the saved key. */
+  apiKey?: string;
+}
+
+export interface ConnectionTest {
+  ok: boolean;
+  capabilities: ModelCapabilities;
+  problems: string[];
+}

@@ -3,7 +3,17 @@ import type {
   AdminPlugin,
   AdminUser,
   AuditEvent,
+  ConnectionInput,
+  ConnectionTest,
+  DocumentPages,
   KnowledgeDoc,
+  ModelConnection,
+  ModelConnections,
+  ModelRole,
+  OrgPassage,
+  OrgSettings,
+  RequirementChange,
+  RequirementGroup,
   NewOrganization,
   Organization,
   PlatformPlugin,
@@ -91,4 +101,31 @@ export interface ApiClient {
   createOrganization(org: NewOrganization): Promise<Organization>;
   /** GET /api/platform/plugins */
   listPlatformPlugins(): Promise<PlatformPlugin[]>;
+
+  /** GET /api/packets/{id}/documents/{docId}/pages (DESIGN.md pattern m) */
+  getDocumentPages(packetId: string, documentId: string): Promise<DocumentPages>;
+  /** GET /api/packets/{id}/documents/{docId}: the original file, as a download (DR-13); logged as a reveal */
+  documentDownloadUrl(packetId: string, documentId: string): string;
+
+  // Org admin, F4 (DESIGN.md pattern l).
+  /** GET /api/admin/requirements */
+  listRequirements(): Promise<RequirementGroup[]>;
+  /** POST /api/admin/requirements */
+  changeRequirement(change: RequirementChange): Promise<{ overrideId: string }>;
+  /** DELETE /api/admin/requirements/{overrideId} */
+  removeRequirementChange(overrideId: string): Promise<void>;
+  /** GET /api/admin/knowledge/passages?pluginId= */
+  listPolicyPassages(pluginId: string): Promise<OrgPassage[]>;
+  /** GET /api/admin/settings */
+  getSettings(): Promise<OrgSettings>;
+  /** PUT /api/admin/settings */
+  saveSettings(settings: OrgSettings): Promise<OrgSettings>;
+  /** GET /api/admin/model-connections */
+  getModelConnections(): Promise<ModelConnections>;
+  /** POST /api/admin/model-connections/test (LM-06) */
+  testModelConnection(role: ModelRole, input: ConnectionInput): Promise<ConnectionTest>;
+  /** PUT /api/admin/model-connections/{role}; the server tests again before saving */
+  saveModelConnection(role: ModelRole, input: ConnectionInput): Promise<ModelConnection>;
+  /** DELETE /api/admin/model-connections/{role}: back to the platform default */
+  removeModelConnection(role: ModelRole): Promise<void>;
 }

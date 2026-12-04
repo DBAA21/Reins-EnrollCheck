@@ -7,6 +7,9 @@ const SCREENS = [
   { to: "/admin/users", label: "Users" },
   { to: "/admin/checklists", label: "Checklists" },
   { to: "/admin/knowledge", label: "Knowledge" },
+  { to: "/admin/requirements", label: "Requirements" },
+  { to: "/admin/settings", label: "Settings" },
+  { to: "/admin/model-connection", label: "Model connection" },
 ];
 
 export function AdminLayout() {

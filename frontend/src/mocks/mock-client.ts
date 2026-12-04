@@ -1,5 +1,5 @@
 import type { ApiClient } from "@/api/client";
-import type { Action, AdminUser, AuditEvent, CurrentUser, KnowledgeDoc, NewOrganization, NewUser, Organization, Packet, ReviewPhase, UserChange } from "@/api/types";
+import type { Action, AdminUser, AuditEvent, ConnectionInput, CurrentUser, DocumentPages, KnowledgeDoc, ModelConnection, ModelRole, OrgSettings, RequirementChange, NewOrganization, NewUser, Organization, Packet, ReviewPhase, UserChange } from "@/api/types";
 import { ApiError } from "@/api/http-client";
 import * as fixtures from "./fixtures/data";
 
@@ -19,6 +19,9 @@ export class MockApiClient implements ApiClient {
   private enabled = new Set(fixtures.enabledPlugins);
   private knowledge = clone(fixtures.knowledge);
   private orgs = clone(fixtures.organizations);
+  private requirements = clone(fixtures.requirementGroups);
+  private settings = clone(fixtures.settings);
+  private models = clone(fixtures.modelConnections);
   private counter = 2000;
 
   /**
@@ -295,6 +298,146 @@ export class MockApiClient implements ApiClient {
     await wait();
     this.platformOnly();
     return clone(fixtures.platformPlugins);
+  }
+
+  async getDocumentPages(packetId: string, documentId: string): Promise<DocumentPages> {
+    await wait();
+    const p = this.packets.find((x) => x.packetId === packetId);
+    const doc = p?.documents.find((d) => d.documentId === documentId);
+    if (!p || !doc) throw new ApiError(404, "This document doesn't exist.");
+    const texts = fixtures.documentText[`${packetId}/${documentId}`] ?? Array.from({ length: doc.pages }, () => "");
+    return {
+      documentId, typeId: doc.typeId, label: doc.label, fileName: doc.fileName,
+      pages: texts.map((text, i) => {
+        const ev = p.findings.flatMap((f) => f.evidence.map((e) => ({ f, e })))
+          .filter(({ e }) => e.documentId === documentId && e.page === i + 1 && e.quote && text.includes(e.quote));
+        return {
+          number: i + 1,
+          text,
+          highlights: ev.map(({ f, e }) => ({ findingId: f.findingId, start: text.indexOf(e.quote!), end: text.indexOf(e.quote!) + e.quote!.length })),
+          sensitive: ev.filter(({ e }) => e.sensitive).map(({ e }) => ({ start: text.indexOf(e.quote!), end: text.indexOf(e.quote!) + e.quote!.length, kind: e.sensitive! })),
+        };
+      }),
+    };
+  }
+
+  documentDownloadUrl(packetId: string, documentId: string) {
+    const texts = fixtures.documentText[`${packetId}/${documentId}`] ?? [];
+    return URL.createObjectURL(new Blob([texts.join("\f")], { type: "text/plain" }));
+  }
+
+  async listRequirements() {
+    await wait();
+    this.adminOnly();
+    return clone(this.requirements.filter((g) => this.enabled.has(g.pluginId)));
+  }
+
+  /** KL-05: a change may only make a requirement stricter. */
+  async changeRequirement(c: RequirementChange) {
+    await wait(300);
+    this.adminOnly();
+    const group = this.requirements.find((g) => g.pluginId === c.pluginId);
+    if (!group) throw new ApiError(404, "This checklist isn't turned on.");
+    const overrideId = `o-${++this.counter}`;
+    const passage = fixtures.policyPassages.find((x) => x.chunkId === c.policyChunkId);
+    if (!passage) throw new ApiError(400, "Choose one of your policy passages.");
+    if (c.type === "TIGHTEN") {
+      const check = group.requirements.find((r) => r.requirementId === c.requirementId)?.checks[c.checkIndex];
+      if (!check?.limit) throw new ApiError(404, "This check has no limit to change.");
+      if (!(c.value > 0 && c.value < check.limit.pluginValue))
+        throw new ApiError(400, `This would be less strict than the checklist (${check.limit.pluginValue}). Organizations can only tighten requirements.`);
+      check.summary = check.summary.replace(String(check.limit.value), String(c.value));
+      check.limit = { ...check.limit, value: c.value, overrideId, policyChunkId: c.policyChunkId };
+    } else {
+      if (!c.description.trim()) throw new ApiError(400, "Describe the requirement.");
+      const n = group.requirements.filter((r) => r.origin === "ORG").length + 1;
+      const type = fixtures.plugins.find((p) => p.id === c.pluginId)?.documentTypes.find((t) => t.id === c.documentType);
+      if (!type) throw new ApiError(400, "Choose a document type.");
+      group.requirements.push({
+        requirementId: `ORG-${n}`, description: c.description.trim(), documentType: { id: type.id, label: type.label },
+        origin: "ORG", overrideId, policyChunkId: c.policyChunkId, checks: [{ kind: "presence", summary: "Must be on file" }],
+      });
+    }
+    return { overrideId };
+  }
+
+  async removeRequirementChange(overrideId: string) {
+    await wait(300);
+    this.adminOnly();
+    for (const g of this.requirements) {
+      g.requirements = g.requirements.filter((r) => r.overrideId !== overrideId);
+      for (const r of g.requirements)
+        for (const c of r.checks)
+          if (c.limit?.overrideId === overrideId) {
+            c.summary = c.summary.replace(String(c.limit.value), String(c.limit.pluginValue));
+            c.limit = { value: c.limit.pluginValue, unit: c.limit.unit, pluginValue: c.limit.pluginValue };
+          }
+    }
+  }
+
+  async listPolicyPassages(pluginId: string) {
+    await wait();
+    this.adminOnly();
+    const ready = new Set(this.knowledge.filter((d) => d.pluginId === pluginId && d.status === "READY").map((d) => d.documentId));
+    return clone(fixtures.policyPassages.filter((p) => ready.has(p.documentId)));
+  }
+
+  async getSettings() {
+    await wait();
+    this.adminOnly();
+    return clone(this.settings);
+  }
+
+  async saveSettings(v: OrgSettings) {
+    await wait(300);
+    this.adminOnly();
+    const problems: string[] = [];
+    if (!v.organizationName.trim()) problems.push("Enter the organization's name.");
+    if (!v.emailSenderName.trim()) problems.push("Enter a sender name.");
+    if (v.escalationContact.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.escalationContact.email)) problems.push("Enter an email address like name@example.org.");
+    if (problems.length) throw new ApiError(400, problems[0]!, problems);
+    this.settings = clone(v);
+    return clone(v);
+  }
+
+  async getModelConnections() {
+    await wait();
+    this.adminOnly();
+    return clone(this.models);
+  }
+
+  /** LM-06 and LM-08 in the mock: a model ID with "notools" can't call tools; http and private hosts are refused. */
+  async testModelConnection(_role: ModelRole, c: ConnectionInput) {
+    await wait(600);
+    this.adminOnly();
+    const problems: string[] = [];
+    if (c.provider === "OPENAI_COMPATIBLE") {
+      if (!c.baseUrl?.startsWith("https://")) problems.push("Use an https:// address.");
+      else if (/\/\/(localhost|127\.|10\.|192\.168\.)/.test(c.baseUrl)) problems.push("This address is on a private network. A platform admin has to approve it.");
+    }
+    if (!c.modelId.trim()) problems.push("Enter the model ID.");
+    const toolCalling = !/notools/i.test(c.modelId);
+    if (!toolCalling) problems.push("The model didn't answer the tool call. EnrollCheck needs a model with tool calling.");
+    return { ok: problems.length === 0, capabilities: { toolCalling, jsonSchemaOutput: toolCalling, samplingParams: c.provider === "OPENAI_COMPATIBLE" }, problems };
+  }
+
+  async saveModelConnection(role: ModelRole, c: ConnectionInput) {
+    const t = await this.testModelConnection(role, c);
+    if (!t.ok) throw new ApiError(400, t.problems[0]!, t.problems);
+    const r = this.models.roles.find((x) => x.role === role)!;
+    const keySet = Boolean(c.apiKey) || Boolean(r.connection?.keySet);
+    const saved: ModelConnection = {
+      provider: c.provider, baseUrl: c.provider === "OPENAI_COMPATIBLE" ? c.baseUrl : undefined, modelId: c.modelId.trim(),
+      keySet, capabilities: t.capabilities, testedAt: new Date().toISOString(),
+    };
+    r.connection = saved;
+    return clone(saved);
+  }
+
+  async removeModelConnection(role: ModelRole) {
+    await wait(300);
+    this.adminOnly();
+    this.models.roles.find((x) => x.role === role)!.connection = null;
   }
 
   private platformOnly() {

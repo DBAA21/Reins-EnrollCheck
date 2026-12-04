@@ -1,5 +1,5 @@
 import type { ApiClient } from "./client";
-import type { Action, AdminPlugin, AdminUser, AuditEvent, CurrentUser, KnowledgeDoc, NewOrganization, NewUser, Organization, PlatformPlugin, UserChange, Decision, NewPacket, Packet, PacketSummary, Passage, Plugin, ReviewPhase, SensitiveKind } from "./types";
+import type { Action, AdminPlugin, AdminUser, AuditEvent, ConnectionInput, ConnectionTest, CurrentUser, DocumentPages, KnowledgeDoc, ModelConnection, ModelConnections, ModelRole, OrgPassage, OrgSettings, RequirementChange, RequirementGroup, NewOrganization, NewUser, Organization, PlatformPlugin, UserChange, Decision, NewPacket, Packet, PacketSummary, Passage, Plugin, ReviewPhase, SensitiveKind } from "./types";
 
 /** A failed request. `message` is the server's plain sentence (its `{message, problems}` body), safe to show. */
 export class ApiError extends Error {
@@ -190,5 +190,53 @@ export class HttpApiClient implements ApiClient {
 
   listPlatformPlugins() {
     return this.request<PlatformPlugin[]>("GET", "/api/platform/plugins");
+  }
+
+  getDocumentPages(packetId: string, documentId: string) {
+    return this.request<DocumentPages>("GET", `/api/packets/${enc(packetId)}/documents/${enc(documentId)}/pages`);
+  }
+
+  documentDownloadUrl(packetId: string, documentId: string) {
+    return `/api/packets/${enc(packetId)}/documents/${enc(documentId)}`;
+  }
+
+  listRequirements() {
+    return this.request<RequirementGroup[]>("GET", "/api/admin/requirements");
+  }
+
+  changeRequirement(change: RequirementChange) {
+    return this.request<{ overrideId: string }>("POST", "/api/admin/requirements", change);
+  }
+
+  removeRequirementChange(overrideId: string) {
+    return this.request<void>("DELETE", `/api/admin/requirements/${enc(overrideId)}`);
+  }
+
+  listPolicyPassages(pluginId: string) {
+    return this.request<OrgPassage[]>("GET", `/api/admin/knowledge/passages?pluginId=${enc(pluginId)}`);
+  }
+
+  getSettings() {
+    return this.request<OrgSettings>("GET", "/api/admin/settings");
+  }
+
+  saveSettings(settings: OrgSettings) {
+    return this.request<OrgSettings>("PUT", "/api/admin/settings", settings);
+  }
+
+  getModelConnections() {
+    return this.request<ModelConnections>("GET", "/api/admin/model-connections");
+  }
+
+  testModelConnection(role: ModelRole, input: ConnectionInput) {
+    return this.request<ConnectionTest>("POST", "/api/admin/model-connections/test", { role, ...input });
+  }
+
+  saveModelConnection(role: ModelRole, input: ConnectionInput) {
+    return this.request<ModelConnection>("PUT", `/api/admin/model-connections/${enc(role)}`, input);
+  }
+
+  removeModelConnection(role: ModelRole) {
+    return this.request<void>("DELETE", `/api/admin/model-connections/${enc(role)}`);
   }
 }

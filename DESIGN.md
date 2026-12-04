@@ -733,8 +733,6 @@ Prompts and rules for agents building EnrollCheck screens. Read this whole file 
 
 - **Dark theme** isn't defined. Don't invert the light tokens; a dark theme needs its own validated pairs.
 - **Charts, print styles, date pickers and multi-select** aren't specified. Specify them here before building.
-- **Admin screens** Requirements, Settings and Model connection aren't designed yet beyond their place in pattern k. Each gets its pattern l entry before it is built.
-- **Document viewer (Should)** is only described by pattern b's evidence link and `evidence-highlight`. Its layout isn't designed yet.
 - Lucide icon names were current when this was written. Check them against the installed version.
 
 ## EnrollCheck patterns
@@ -769,7 +767,7 @@ A row in a `list-group`, `{spacing.md}` / `{spacing.lg}` padding, with hover `{c
 1. **Status tag** + **what's wrong** in `{typography.body-medium}`: "The physician's exam form is missing", "The signature is missing on the consent form".
 2. **Which document**, in `{typography.body}` `{colors.ink-muted}`: the document's name, or "Not in packet".
 3. **Rule citation**, on one line in `{typography.body-sm}`: the rule name as a link (it opens the side panel), then the rule ID, then the regulation source. Example with illustrative values: "Physical exam on file · Rule DC-02 · [section label from the plugin]". Rule IDs and sources always come from the plugin; the UI never invents them.
-4. **Evidence**, in `{typography.body-sm}`: "Page 2: 'Date of exam: 03/03/2025'". It is a ghost button that opens the document at that page with the quote in `evidence-highlight` (document viewer, Should). Masked values stay masked (pattern g). A MISSING issue shows "Not found among: [document list]" instead.
+4. **Evidence**, in `{typography.body-sm}`: "Page 2 of [document]: 'Date of exam: 03/03/2025'". The "Page 2 of [document]" part is a `link` that opens the document viewer at that page with this issue's quote highlighted (pattern m). Masked values stay masked (pattern g). A MISSING issue shows "Looked in: [document list]" instead, with no link.
 5. **Second check**, in `{typography.body-sm}`, with an icon:
    - "Double-checked" (`shield-check`, `{colors.success-fg}`): VERIFIED.
    - "Second check still disagrees" (`shield-alert`, `{colors.attention-fg}`): UNVERIFIED after FR-14's limit of 2 revision rounds. The issue's tag becomes Needs review, and it moves to the "Needs a human look" group (FR-27, UI-06).
@@ -967,6 +965,27 @@ Every signed-in person works inside one organization (requirements section 4), a
   - A data table: Name, Users (a count), Checklists on (display names, comma-separated, or "None"), Created. Rows aren't links: a platform admin can't open an organization's packets or knowledge.
   - "Create organization" opens a `dialog` "Create an organization": Organization name, then a fieldset "First Org admin" with Name, Email and Initial password (same rules and helper as Users). Footer: ghost "Cancel", primary "Create organization". The success toast says "Created Maple Grove Services. Jordan Lee can sign in now."
   - Below the table, a section "Installed checklists" (`heading-md`): a `list-group` with each checklist's display name, its version and "120 regulation passages" in `{typography.body-sm}` `{colors.ink-muted}`, and its ingest status: "Ready" (success), "Ingesting" (neutral, `loader`), "Not ingested" or "Couldn't ingest" (attention, with the reason below). Shared regulations are ingested outside the web app (KL-06), so this list is read-only.
+- **Requirements** (KL-04, KL-05): one `list-group` per checklist that is on, with a secondary "Add a requirement" in the group's title row. Intro line: "Your organization can add requirements or make the checklist's stricter, never looser. Each change cites one of your own policy passages."
+  - Each row: the requirement ID and description in `{typography.body-medium}`; its checks as plain sentences in `{typography.body-sm}`, written by the server ("Must be on file", "Signed by the provider", "No older than 12 months"); and "From the checklist" or "Added by your organization" in `{colors.ink-muted}`.
+  - A check with a limit (a validity window or a deadline) has a ghost "Make stricter" next to it. A tightened check reads "No older than 6 months (checklist: 12 months) · Based on your policy", with a ghost "Undo" that restores the checklist's value.
+  - "Make stricter" opens a `dialog` "Make DC-02 stricter": a number field labeled by its unit ("Valid for (months)", "Within (business days)") that must be lower than the checklist's value, helper "The checklist allows 12 months. Enter a lower number.", and a required "Your policy passage" select. Footer: ghost "Cancel", primary "Make stricter". A value that isn't lower shows the inline error "Enter a number lower than 12. Organizations can only make requirements stricter." (KL-05); the server refuses it too.
+  - "Add a requirement" opens "Add a requirement to Childcare enrollment": Description, Document type (select from the checklist's document types), and the required "Your policy passage" select. It means "a document of this type must be on file". Footer: ghost "Cancel", primary "Add requirement". An added requirement has a ghost "Remove" that asks first.
+  - With no READY policy document for the checklist, the dialogs say "Add a policy document in Admin → Knowledge first, so this change can cite it." with that link, and offer no primary action.
+- **Settings** (requirements section 5, DR-17): one 680px form, not a dialog: Organization name, Email sender name (helper "Shown as the sender of document requests."), Escalation contact name and email (helper "Escalated document requests go to this person."), and Time zone (a select; helper "Times in EnrollCheck and its emails use this zone."). One primary "Save settings" at the end; success toast "Settings saved." Errors follow the form rules (Inputs and forms).
+- **Model connection** (LM-03, LM-05 to LM-08): one section per role, "Reviewer" and "Second check", each a `list-group` card.
+  - Without its own connection, the card says "Uses the platform default: [provider] [model ID]" and offers a secondary "Connect your own model".
+  - With one: provider, model ID, base URL, "API key saved" (never the key or any part of it, LM-07), the capabilities from its last test ("Tool calling · JSON output"), and "Tested Mar 3, 2026". Ghost "Edit" and ghost "Use the platform default" (asks first).
+  - The connect or edit form opens in a `dialog`: Provider (radio: Anthropic, OpenAI-compatible), Base URL (OpenAI-compatible only; helper "Must start with https://."), Model ID, API key (type password; when editing, helper "Leave empty to keep the saved key."). Footer: secondary "Test connection", ghost "Cancel", primary "Save connection".
+  - "Test connection" runs the capability check (LM-06) and shows the result above the footer: a notification-success "The model answered a tool call and returned valid JSON." or a notification-danger with the server's problems. "Save connection" stays enabled; pressed before a passing test of the current values, it shows the inline message "Test the connection first." next to it. The server tests again on save.
+
+### m. Document viewer
+
+The **Document viewer** (Should) opens one document of a packet at a page: `/packets/{id}/documents/{docId}?page=2&issue={findingId}`.
+- Page header: the document's label as `h1` (`heading-lg`), "File: intake.pdf · 4 pages" in `{typography.body-sm}` `{colors.ink-muted}`, a link "Back to [applicant name]" above it, and a ghost "Download original" (`download`), which is logged as a reveal (FR-30) and available once the review has finished.
+- Below it, a pager: secondary "Previous page", "Page 2 of 4" (`aria-live="polite"`), secondary "Next page". Arrow buttons only, no page-number input.
+- The page text in `{typography.body}` at 680px, keeping its line breaks. Quotes behind issues are `evidence-highlight` marks. When opened from an issue, that issue's first highlight scrolls into view and a notification-info above the text names it: "Highlighted: The physical exam is more than 12 months old." with a link back to the issue.
+- Sensitive ranges from the server are masked inline (pattern g), each with its own reveal button.
+- Loading uses skeleton lines; a page that has no text says "This page has no text that EnrollCheck could read."
 
 ### j. Static report (report.html)
 

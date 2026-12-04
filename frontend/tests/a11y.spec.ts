@@ -123,7 +123,7 @@ test("Sign in: signed-out page, wrong password, then the asked-for page", async 
 // Frontend slice F2 (DESIGN.md patterns b, d and l).
 test("Staff: admin screens are Not found", async ({ page }) => {
   await page.goto("/?as=staff");
-  for (const path of ["/admin", "/admin/users", "/admin/checklists", "/admin/knowledge"]) {
+  for (const path of ["/admin", "/admin/users", "/admin/checklists", "/admin/knowledge", "/admin/requirements", "/admin/settings", "/admin/model-connection"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1, name: "This page doesn't exist" }), path).toBeVisible();
   }
@@ -264,4 +264,89 @@ test("Organizations: list, installed checklists, create one", async ({ page }) =
   await dialog.getByLabel("Organization name").fill("Riverside Family Center");
   await dialog.getByRole("button", { name: "Create organization" }).click();
   await expect(page.getByRole("cell", { name: "Riverside Family Center" })).toBeVisible();
+});
+
+// Frontend slice F4 (DESIGN.md patterns l and m, KL-04, KL-05, LM-03, LM-06, LM-07).
+test("Document viewer: opened from an issue, highlight, masked value, pages", async ({ page }) => {
+  await page.goto("/packets/pk-1001?as=staff");
+  await expect(page.getByRole("link", { name: "Page 1 of Physical examination statement" }).first()).toBeVisible();
+  await page.goto("/packets/pk-1001/documents/d3?page=1&issue=f-1");
+  await expect(page.getByRole("heading", { level: 1, name: "Physical examination statement" })).toBeVisible();
+  await expect(page.getByText("Highlighted: The physical exam is more than 12 months old.")).toBeVisible();
+  await expect(page.locator("mark", { hasText: "Date of exam: 02/21/2025" })).toBeVisible();
+  await expect(page.getByText("03/41/2023")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Show date of birth" })).toBeVisible();
+  await expectNoViolations(page, "document viewer");
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(page.getByText("Page 2 of 2")).toBeVisible();
+  await expect(page.getByText("Practitioner signature: Dr. Sample")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Next page" })).toBeDisabled();
+});
+
+test("Admin → Requirements: never looser, stricter with a policy, undo, add", async ({ page }) => {
+  await page.goto("/admin/requirements?as=org-admin");
+  await expect(page.getByRole("heading", { level: 2, name: "Requirements" })).toBeVisible();
+  await expectNoViolations(page, "requirements");
+  await page.getByRole("button", { name: "Make DC-02 stricter" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Valid for (months)").fill("12");
+  await dialog.getByRole("button", { name: "Make stricter" }).click();
+  await expect(dialog.getByText("Enter a number lower than 12. Organizations can only make requirements stricter.")).toBeVisible();
+  await expect(dialog.getByText("Choose the policy passage this change is based on.")).toBeVisible();
+  await expectNoViolations(page, "make stricter errors");
+  await dialog.getByLabel("Valid for (months)").fill("6");
+  await dialog.getByLabel("Your policy passage").selectOption({ label: "Staff handbook 3.4 Annual updates (staff-handbook-2026.pdf)" });
+  await dialog.getByRole("button", { name: "Make stricter" }).click();
+  await expect(page.getByText("Exam within the last 6 months")).toBeVisible();
+  await expect(page.getByText("(checklist: 12 months) · Based on your policy")).toBeVisible();
+  await page.getByRole("button", { name: "Undo the stricter DC-02" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("Exam within the last 12 months")).toBeVisible();
+  await page.getByRole("button", { name: "Add a requirement to Childcare enrollment (Massachusetts)" }).click();
+  const add = page.getByRole("dialog");
+  await add.getByLabel("Description").fill("Second emergency contact form on file");
+  await add.getByLabel("Document type").selectOption({ index: 1 });
+  await add.getByLabel("Your policy passage").selectOption({ label: "Illness policy 2 Contacts (illness-and-exclusion-policy.md)" });
+  await add.getByRole("button", { name: "Add requirement" }).click();
+  await expect(page.getByText("ORG-1 · Second emergency contact form on file")).toBeVisible();
+  await expect(page.getByText(/Added by your organization/)).toBeVisible();
+});
+
+test("Admin → Settings: validation, then saved", async ({ page }) => {
+  await page.goto("/admin/settings?as=org-admin");
+  await expect(page.getByRole("heading", { level: 2, name: "Settings" })).toBeVisible();
+  await expectNoViolations(page, "settings");
+  await page.getByLabel("Organization name").fill("");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Enter the organization's name.")).toBeVisible();
+  await expect(page.getByLabel("Organization name")).toBeFocused();
+  await page.getByLabel("Organization name").fill("Maple Grove Family Services");
+  await page.getByLabel("Time zone").selectOption("America/Chicago");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Settings saved.").first()).toBeVisible();
+});
+
+test("Admin → Model connection: test first, a failing model, then saved; key never shown", async ({ page }) => {
+  await page.goto("/admin/model-connection?as=org-admin");
+  await expect(page.getByText(/Uses the platform default: Anthropic/)).toBeVisible();
+  await expect(page.getByText("API key saved")).toBeVisible();
+  await expectNoViolations(page, "model connection");
+  await page.getByRole("button", { name: "Connect your own model for Reviewer" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: "OpenAI-compatible" }).click();
+  await dialog.getByLabel("Base URL").fill("https://models.example.org/v1");
+  await dialog.getByLabel("Model ID").fill("small-notools-model");
+  await dialog.getByLabel("API key").fill("sk-test-placeholder-value");
+  await dialog.getByRole("button", { name: "Save connection" }).click();
+  await expect(dialog.getByText("Test the connection first.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Test connection" }).click();
+  await expect(dialog.getByText("The connection test didn't pass.")).toBeVisible();
+  await expectNoViolations(page, "failed connection test");
+  await dialog.getByLabel("Model ID").fill("in-house-reviewer-3");
+  await dialog.getByRole("button", { name: "Test connection" }).click();
+  await expect(dialog.getByText("The model answered a tool call and returned valid JSON.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Save connection" }).click();
+  await expect(page.getByRole("region", { name: "Reviewer" }).getByText("in-house-reviewer-3")).toBeVisible();
+  await expect(page.getByText("sk-test-placeholder-value")).toHaveCount(0);
+  await expect(page.getByText("API key saved")).toHaveCount(2);
 });

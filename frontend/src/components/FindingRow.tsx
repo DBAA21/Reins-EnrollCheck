@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { CircleX, FileText } from "lucide-react";
+import { Link } from "react-router";
 import type { Citation, Finding, Packet, SensitiveKind } from "@/api/types";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -127,7 +128,13 @@ function Evidence({ finding: f, packet, onReveal }: { finding: Finding; packet: 
         return (
           <li key={i} className="flex flex-wrap items-center gap-x-xs">
             <FileText className="size-4 text-ink-muted" aria-hidden="true" />
-            <span>{where}:</span>
+            {e.documentId && e.page ? (
+              <span>
+                <Link to={`/packets/${packet.packetId}/documents/${e.documentId}?page=${e.page}&issue=${f.findingId}`}>{where}</Link>:
+              </span>
+            ) : (
+              <span>{where}:</span>
+            )}
             {e.quote ? (
               e.sensitive ? (
                 <MaskedValue kind={e.sensitive} value={e.quote} onReveal={onReveal} />
