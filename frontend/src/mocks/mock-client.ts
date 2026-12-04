@@ -1,5 +1,5 @@
 import type { ApiClient } from "@/api/client";
-import type { Action, AdminUser, AuditEvent, CurrentUser, NewUser, Packet, ReviewPhase, UserChange } from "@/api/types";
+import type { Action, AdminUser, AuditEvent, CurrentUser, KnowledgeDoc, NewOrganization, NewUser, Organization, Packet, ReviewPhase, UserChange } from "@/api/types";
 import { ApiError } from "@/api/http-client";
 import * as fixtures from "./fixtures/data";
 
@@ -17,6 +17,8 @@ export class MockApiClient implements ApiClient {
   private audit = clone(fixtures.audit);
   private users = clone(fixtures.adminUsers);
   private enabled = new Set(fixtures.enabledPlugins);
+  private knowledge = clone(fixtures.knowledge);
+  private orgs = clone(fixtures.organizations);
   private counter = 2000;
 
   /**
@@ -225,6 +227,78 @@ export class MockApiClient implements ApiClient {
     if (enabled) this.enabled.add(pluginId);
     else this.enabled.delete(pluginId);
     return { pluginId, displayName: p.displayName, enabled };
+  }
+
+  async listKnowledge() {
+    await wait();
+    this.adminOnly();
+    return clone(this.knowledge);
+  }
+
+  /** Indexing runs in the background (DR-12): QUEUED, then INDEXING, then READY; a name with "scan" fails. */
+  async uploadKnowledge(pluginId: string, files: File[]) {
+    await wait(300);
+    this.adminOnly();
+    const bad = files.filter((f) => !/\.(pdf|txt|md)$/i.test(f.name));
+    if (bad.length) throw new ApiError(400, `${bad[0]!.name} can't be used. Use PDF, TXT or MD.`);
+    if (!this.enabled.has(pluginId)) throw new ApiError(409, "Turn this checklist on before adding policy documents.");
+    const added: KnowledgeDoc[] = files.map((f) => ({
+      documentId: `k-${++this.counter}`, pluginId, fileName: f.name, sizeBytes: f.size, uploadedAt: new Date().toISOString(),
+      uploadedBy: this.user.name, status: "QUEUED", passageCount: null,
+    }));
+    this.knowledge.push(...added);
+    for (const d of added) {
+      setTimeout(() => (d.status = "INDEXING"), 1500);
+      setTimeout(() => {
+        if (/scan/i.test(d.fileName)) {
+          d.status = "FAILED";
+          d.error = "This PDF has no text layer. Upload a text-based PDF, a TXT or an MD file.";
+        } else {
+          d.status = "READY";
+          d.passageCount = Math.max(1, Math.round(d.sizeBytes / 4000));
+        }
+      }, 3500);
+    }
+    return clone(added);
+  }
+
+  async removeKnowledge(documentId: string) {
+    await wait(300);
+    this.adminOnly();
+    if (!this.knowledge.some((d) => d.documentId === documentId)) throw new ApiError(404, "This document doesn't exist.");
+    this.knowledge = this.knowledge.filter((d) => d.documentId !== documentId);
+  }
+
+  async listOrganizations() {
+    await wait();
+    this.platformOnly();
+    return clone(this.orgs);
+  }
+
+  async createOrganization(o: NewOrganization) {
+    await wait(300);
+    this.platformOnly();
+    const problems: string[] = [];
+    if (!o.name.trim()) problems.push("Enter the organization's name.");
+    if (!o.admin.name.trim()) problems.push("Enter the first Org admin's name.");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(o.admin.email)) problems.push("Enter an email address like name@example.org.");
+    if (o.admin.password.length < 12) problems.push("Use at least 12 characters for the password.");
+    if (problems.length) throw new ApiError(400, problems[0]!, problems);
+    if (this.orgs.some((x) => x.name.toLowerCase() === o.name.trim().toLowerCase()))
+      throw new ApiError(409, "An organization with this name already exists.");
+    const org: Organization = { orgId: `org-${++this.counter}`, name: o.name.trim(), createdAt: new Date().toISOString(), userCount: 1, enabledPluginIds: [] };
+    this.orgs.push(org);
+    return clone(org);
+  }
+
+  async listPlatformPlugins() {
+    await wait();
+    this.platformOnly();
+    return clone(fixtures.platformPlugins);
+  }
+
+  private platformOnly() {
+    if (this.user.role !== "PLATFORM_ADMIN") throw new ApiError(403, "Only a platform admin can do this.");
   }
 
   /** AC-04: the server answers 403 to anyone but an Org admin. */

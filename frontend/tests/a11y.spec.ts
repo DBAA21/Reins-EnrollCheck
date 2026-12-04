@@ -123,7 +123,7 @@ test("Sign in: signed-out page, wrong password, then the asked-for page", async 
 // Frontend slice F2 (DESIGN.md patterns b, d and l).
 test("Staff: admin screens are Not found", async ({ page }) => {
   await page.goto("/?as=staff");
-  for (const path of ["/admin", "/admin/users", "/admin/checklists"]) {
+  for (const path of ["/admin", "/admin/users", "/admin/checklists", "/admin/knowledge"]) {
     await page.goto(path);
     await expect(page.getByRole("heading", { level: 1, name: "This page doesn't exist" }), path).toBeVisible();
   }
@@ -205,4 +205,63 @@ test("Admin → Checklists: turn one off, and New packet stops offering it", asy
   await page.getByRole("link", { name: "New packet" }).click();
   await expect(page.getByRole("radio", { name: /Childcare/ })).toHaveCount(0);
   await expect(page.getByRole("radio", { name: /onboarding/i })).toHaveCount(1);
+});
+
+// Frontend slice F3 (DESIGN.md patterns c and l, UI-14, KL-01, KL-02, AC-03).
+test("Citations say Regulation or Your policy", async ({ page }) => {
+  await page.goto("/packets/pk-1001?as=staff");
+  await expect(page.getByText("Regulation:").first()).toBeVisible();
+  await expect(page.getByText("Your policy:")).toBeVisible();
+  await page.getByRole("button", { name: "Health records in the staff handbook" }).click();
+  const panel = page.getByRole("complementary");
+  await expect(panel.getByText("Your policy", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Source: staff-handbook-2026.pdf")).toBeVisible();
+  await expect(panel.getByRole("link", { name: /Open full regulation/ })).toHaveCount(0);
+  await expectNoViolations(page, "policy citation panel");
+});
+
+test("Admin → Knowledge: add, index in the background, fail, remove", async ({ page }) => {
+  await page.goto("/admin/knowledge?as=org-admin");
+  await expect(page.getByRole("heading", { level: 2, name: "Knowledge" })).toBeVisible();
+  await expect(page.getByText("Couldn't index")).toBeVisible();
+  await expectNoViolations(page, "knowledge");
+  await page.getByRole("button", { name: "Add policy documents to Employee onboarding (Massachusetts)" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Add documents" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Add at least one document.");
+  await expectNoViolations(page, "add policy documents");
+  await dialog.locator('input[type="file"]').setInputFiles([
+    { name: "new-hire-checklist.md", mimeType: "text/markdown", buffer: Buffer.from("# Checklist\n".repeat(400)) },
+  ]);
+  await dialog.getByRole("button", { name: "Add documents" }).click();
+  const group = page.getByRole("region", { name: "Employee onboarding (Massachusetts)" });
+  await expect(group.getByText("new-hire-checklist.md")).toBeVisible();
+  await expect(group.getByText(/Waiting to index|Indexing/)).toBeVisible();
+  await expect(group.getByText(/Ready · \d+ passages?/)).toBeVisible({ timeout: 15_000 });
+  await page.getByRole("button", { name: "Remove scanned-intake-form.pdf" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove" }).click();
+  await expect(page.getByText("Removed scanned-intake-form.pdf.").first()).toBeVisible();
+  await expect(page.getByRole("region", { name: "Childcare enrollment (Massachusetts)" }).getByText("scanned-intake-form.pdf")).toHaveCount(0);
+});
+
+test("Organizations: list, installed checklists, create one", async ({ page }) => {
+  await page.goto("/?as=platform-admin");
+  await expect(page.getByRole("cell", { name: "Harbor Point Learning" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Installed checklists" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Maple Grove Services" })).toHaveCount(0);
+  await expectNoViolations(page, "organizations list");
+  await page.getByRole("button", { name: "Create organization" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("button", { name: "Create organization" }).click();
+  await expect(dialog.getByText("Enter the organization's name.")).toBeVisible();
+  await expectNoViolations(page, "create organization errors");
+  await dialog.getByLabel("Organization name").fill("Harbor Point Learning");
+  await dialog.getByLabel("Name", { exact: true }).fill("Alex Kim");
+  await dialog.getByLabel("Email").fill("alex.kim@example.org");
+  await dialog.getByLabel("Initial password").fill("a-long-enough-password");
+  await dialog.getByRole("button", { name: "Create organization" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("already exists");
+  await dialog.getByLabel("Organization name").fill("Riverside Family Center");
+  await dialog.getByRole("button", { name: "Create organization" }).click();
+  await expect(page.getByRole("cell", { name: "Riverside Family Center" })).toBeVisible();
 });

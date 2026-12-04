@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 const SCREENS = [
   { to: "/admin/users", label: "Users" },
   { to: "/admin/checklists", label: "Checklists" },
+  { to: "/admin/knowledge", label: "Knowledge" },
 ];
 
 export function AdminLayout() {

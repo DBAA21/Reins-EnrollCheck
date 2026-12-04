@@ -19,6 +19,7 @@ import { OrganizationsPage } from "@/pages/OrganizationsPage";
 import { OutboxPage } from "@/pages/OutboxPage";
 import { AdminLayout } from "@/pages/admin/AdminLayout";
 import { ChecklistsPage } from "@/pages/admin/ChecklistsPage";
+import { KnowledgePage } from "@/pages/admin/KnowledgePage";
 import { UsersPage } from "@/pages/admin/UsersPage";
 import { PacketReviewPage } from "@/pages/PacketReviewPage";
 import { PacketsPage } from "@/pages/PacketsPage";
@@ -50,6 +51,7 @@ const router = createBrowserRouter([
           { index: true, element: <Navigate to="/admin/users" replace /> },
           { path: "users", element: <UsersPage /> },
           { path: "checklists", element: <ChecklistsPage /> },
+          { path: "knowledge", element: <KnowledgePage /> },
         ],
       },
       { path: "/design", element: <DesignPage /> },

@@ -66,7 +66,11 @@ export interface Citation {
   sectionLabel: string;
   /** False when the rule isn't in the plugin or the passage isn't in the corpus (FR-28). */
   resolves: boolean;
+  /** UI-14: SHARED is the checklist's regulation, ORG the organization's own policy. Missing means SHARED. */
+  scope?: KnowledgeScope;
 }
+
+export type KnowledgeScope = "SHARED" | "ORG";
 
 export interface Evidence {
   documentId: string | null;
@@ -137,6 +141,8 @@ export interface Passage {
   highlight?: number;
   whyApplies: string;
   fullTextUrl?: string;
+  /** UI-14; missing means SHARED. */
+  scope?: KnowledgeScope;
 }
 
 export interface Action {
@@ -259,4 +265,41 @@ export interface CurrentUser {
   role: Role;
   /** Null only for a platform admin, who belongs to no organization. */
   organization: { orgId: string; name: string } | null;
+}
+
+/** GET /api/admin/knowledge: one of the organization's policy documents (KL-01, KL-02, DR-12). */
+export interface KnowledgeDoc {
+  documentId: string;
+  pluginId: string;
+  fileName: string;
+  sizeBytes: number;
+  uploadedAt: string;
+  uploadedBy: string;
+  status: "QUEUED" | "INDEXING" | "READY" | "FAILED";
+  passageCount: number | null;
+  /** One plain sentence, only when FAILED. */
+  error?: string;
+}
+
+/** GET /api/platform/organizations (platform admin; no organization data beyond counts, TI-07). */
+export interface Organization {
+  orgId: string;
+  name: string;
+  createdAt: string;
+  userCount: number;
+  enabledPluginIds: string[];
+}
+
+export interface NewOrganization {
+  name: string;
+  admin: { name: string; email: string; password: string };
+}
+
+/** GET /api/platform/plugins: installed checklists and their shared-regulation ingest (KL-06). */
+export interface PlatformPlugin {
+  pluginId: string;
+  displayName: string;
+  version: string;
+  sharedPassageCount: number;
+  ingest: { status: "READY" | "INDEXING" | "FAILED" | "NOT_INGESTED"; finishedAt: string | null; error?: string };
 }

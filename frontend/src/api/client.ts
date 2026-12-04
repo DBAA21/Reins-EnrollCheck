@@ -3,6 +3,10 @@ import type {
   AdminPlugin,
   AdminUser,
   AuditEvent,
+  KnowledgeDoc,
+  NewOrganization,
+  Organization,
+  PlatformPlugin,
   CurrentUser,
   Decision,
   NewPacket,
@@ -73,4 +77,18 @@ export interface ApiClient {
   listAdminPlugins(): Promise<AdminPlugin[]>;
   /** PUT /api/admin/plugins/{pluginId} */
   setPluginEnabled(pluginId: string, enabled: boolean): Promise<AdminPlugin>;
+  /** GET /api/admin/knowledge */
+  listKnowledge(): Promise<KnowledgeDoc[]>;
+  /** POST /api/admin/knowledge (multipart: pluginId, files); indexing runs in the background */
+  uploadKnowledge(pluginId: string, files: File[]): Promise<KnowledgeDoc[]>;
+  /** DELETE /api/admin/knowledge/{documentId} */
+  removeKnowledge(documentId: string): Promise<void>;
+
+  // Platform admin (DESIGN.md pattern l "Organizations"). No organization data (TI-07).
+  /** GET /api/platform/organizations */
+  listOrganizations(): Promise<Organization[]>;
+  /** POST /api/platform/organizations: the organization and its first Org admin */
+  createOrganization(org: NewOrganization): Promise<Organization>;
+  /** GET /api/platform/plugins */
+  listPlatformPlugins(): Promise<PlatformPlugin[]>;
 }

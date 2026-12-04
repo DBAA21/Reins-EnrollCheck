@@ -2,7 +2,7 @@
 // This file stands in for what the server and the plugins will send through the API, so it is the only place in
 // the frontend that holds domain words (UI-11). scripts/check-domain-words.mjs exempts this folder only.
 // Regulation excerpts are placeholder text written for the demo, not the regulations' wording.
-import type { Action, AdminUser, AuditEvent, CurrentUser, Packet, Passage, Plugin } from "@/api/types";
+import type { Action, AdminUser, AuditEvent, CurrentUser, KnowledgeDoc, Organization, Packet, Passage, PlatformPlugin, Plugin } from "@/api/types";
 
 export const plugins: Plugin[] = [
   {
@@ -97,6 +97,18 @@ export const passages: Record<string, Passage> = {
     highlight: 1,
     whyApplies: "No signed Form W-4 is in the packet.",
   },
+  "org-0001#staff-handbook-2026#3.2": {
+    chunkId: "org-0001#staff-handbook-2026#3.2",
+    sectionLabel: "Staff handbook 3.2 Health records",
+    source: "staff-handbook-2026.pdf",
+    scope: "ORG",
+    paragraphs: [
+      "Placeholder policy text written for the demo.",
+      "Before a child's first day, the front desk checks that the physical exam on file is dated within the last 12 months. An older exam is requested again from the family.",
+    ],
+    highlight: 1,
+    whyApplies: "Your organization's handbook asks for the same 12-month window as the regulation.",
+  },
 };
 
 // Times are relative to when the app loads, so the demo always shows fresh waiting times.
@@ -145,7 +157,10 @@ export const packets: Packet[] = [
         status: "VERIFIED",
         summary: "The physical exam is more than 12 months old.",
         documentId: "d3",
-        citations: [{ ruleId: "DC-02", ruleName: "Physical exam on file", chunkId: "eec-606-cmr-7#7.04(7)", sectionLabel: "606 CMR 7.04(7) Children's records", resolves: true }],
+        citations: [
+          { ruleId: "DC-02", ruleName: "Physical exam on file", chunkId: "eec-606-cmr-7#7.04(7)", sectionLabel: "606 CMR 7.04(7) Children's records", resolves: true, scope: "SHARED" },
+          { ruleId: "DC-02", ruleName: "Health records in the staff handbook", chunkId: "org-0001#staff-handbook-2026#3.2", sectionLabel: "Staff handbook 3.2 Health records", resolves: true, scope: "ORG" },
+        ],
         evidence: [{ documentId: "d3", page: 1, quote: "Date of exam: 02/21/2025", field: "examDate" }],
       },
       {
@@ -377,3 +392,22 @@ export const adminUsers: AdminUser[] = [
 
 /** Checklists turned on for the organization (Admin → Checklists). */
 export const enabledPlugins: string[] = plugins.map((p) => p.id);
+
+/** The organization's own policy documents (Admin → Knowledge). */
+export const knowledge: KnowledgeDoc[] = [
+  { documentId: "k-0001", pluginId: "daycare-ma", fileName: "staff-handbook-2026.pdf", sizeBytes: 245_760, uploadedAt: at(60 * 24 * 6), uploadedBy: "Jordan Lee", status: "READY", passageCount: 18 },
+  { documentId: "k-0002", pluginId: "daycare-ma", fileName: "illness-and-exclusion-policy.md", sizeBytes: 12_400, uploadedAt: at(60 * 24 * 2), uploadedBy: "Jordan Lee", status: "READY", passageCount: 6 },
+  { documentId: "k-0003", pluginId: "daycare-ma", fileName: "scanned-intake-form.pdf", sizeBytes: 1_830_000, uploadedAt: at(60 * 3), uploadedBy: "Jordan Lee", status: "FAILED", passageCount: null, error: "This PDF has no text layer. Upload a text-based PDF, a TXT or an MD file." },
+];
+
+/** What a platform admin sees (Organizations): counts only, never organization data (TI-07). */
+export const organizations: Organization[] = [
+  { orgId: "org-0001", name: "Maple Grove Services", createdAt: at(60 * 24 * 40), userCount: 4, enabledPluginIds: ["daycare-ma", "onboarding-ma"] },
+  { orgId: "org-0002", name: "Harbor Point Learning", createdAt: at(60 * 24 * 9), userCount: 2, enabledPluginIds: ["daycare-ma"] },
+  { orgId: "org-0003", name: "Northfield Staffing Co.", createdAt: at(60 * 5), userCount: 1, enabledPluginIds: [] },
+];
+
+export const platformPlugins: PlatformPlugin[] = [
+  { pluginId: "daycare-ma", displayName: "Childcare enrollment (Massachusetts)", version: "1.4.0", sharedPassageCount: 120, ingest: { status: "READY", finishedAt: at(60 * 24 * 3) } },
+  { pluginId: "onboarding-ma", displayName: "Employee onboarding (Massachusetts)", version: "1.4.0", sharedPassageCount: 26, ingest: { status: "READY", finishedAt: at(60 * 24 * 3) } },
+];

@@ -8,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { MaskedValue } from "@/components/MaskedValue";
 import { ReasonDialog } from "@/components/ReasonDialog";
 import { StatusTag, TONE_TEXT } from "@/components/StatusTag";
-import { NO_VALID_CITATION, findingStatus, secondCheck, unsupported } from "@/lib/status";
+import { NO_VALID_CITATION, citationSource, findingStatus, secondCheck, unsupported } from "@/lib/status";
 import { cn } from "@/lib/utils";
 
 // DESIGN.md pattern b: status + what's wrong, which document, citation, evidence, second check.
@@ -58,6 +58,7 @@ export function FindingRow({
             .filter((c) => c.resolves)
             .map((c) => (
               <p key={c.chunkId}>
+                <span className="text-body-sm-medium">{citationSource(c)}: </span>
                 <button
                   type="button"
                   className="cursor-pointer text-left text-ink underline decoration-1 underline-offset-3 hover:decoration-2"

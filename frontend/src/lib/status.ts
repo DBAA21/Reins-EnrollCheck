@@ -31,7 +31,21 @@ export const NOT_APPLICABLE: StatusInfo = { label: "Not applicable", tone: "neut
 export const NOT_CHECKED: StatusInfo = { label: "Not checked", tone: "neutral", icon: CircleDashed, severity: 0 };
 export const NO_VALID_CITATION: StatusInfo = { label: "No valid citation", tone: "neutral", icon: Link2Off, severity: 0 };
 /** Reserved (warning tone), unmapped in v1. Shown only on the design page. */
+/** DESIGN.md pattern c (UI-14): where a cited passage comes from. Words only, never a color. */
+export const citationSource = (c: { scope?: "SHARED" | "ORG" }) => (c.scope === "ORG" ? "Your policy" : "Regulation");
+
 // DESIGN.md pattern l: admin screens.
+export const KNOWLEDGE_STATUS = (d: { status: "QUEUED" | "INDEXING" | "READY" | "FAILED"; passageCount: number | null }): StatusInfo =>
+  d.status === "QUEUED" ? { label: "Waiting to index", tone: "neutral", icon: Clock, severity: 0 }
+  : d.status === "INDEXING" ? { label: "Indexing", tone: "neutral", icon: Loader, severity: 0 }
+  : d.status === "READY" ? { label: `Ready · ${d.passageCount ?? 0} ${d.passageCount === 1 ? "passage" : "passages"}`, tone: "success", icon: CircleCheck, severity: 0 }
+  : { label: "Couldn't index", tone: "attention", icon: CircleAlert, severity: 0 };
+export const INGEST_STATUS: Record<"READY" | "INDEXING" | "FAILED" | "NOT_INGESTED", StatusInfo> = {
+  READY: { label: "Ready", tone: "success", icon: CircleCheck, severity: 0 },
+  INDEXING: { label: "Ingesting", tone: "neutral", icon: Loader, severity: 0 },
+  NOT_INGESTED: { label: "Not ingested", tone: "attention", icon: CircleAlert, severity: 0 },
+  FAILED: { label: "Couldn't ingest", tone: "attention", icon: CircleAlert, severity: 0 },
+};
 export const USER_DISABLED: StatusInfo = { label: "Disabled", tone: "neutral", icon: CircleMinus, severity: 0 };
 export const CHECKLIST_ON: StatusInfo = { label: "On", tone: "success", icon: CircleCheck, severity: 0 };
 export const CHECKLIST_OFF: StatusInfo = { label: "Off", tone: "neutral", icon: CircleMinus, severity: 0 };

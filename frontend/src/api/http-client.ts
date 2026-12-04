@@ -1,5 +1,5 @@
 import type { ApiClient } from "./client";
-import type { Action, AdminPlugin, AdminUser, AuditEvent, CurrentUser, NewUser, UserChange, Decision, NewPacket, Packet, PacketSummary, Passage, Plugin, ReviewPhase, SensitiveKind } from "./types";
+import type { Action, AdminPlugin, AdminUser, AuditEvent, CurrentUser, KnowledgeDoc, NewOrganization, NewUser, Organization, PlatformPlugin, UserChange, Decision, NewPacket, Packet, PacketSummary, Passage, Plugin, ReviewPhase, SensitiveKind } from "./types";
 
 /** A failed request. `message` is the server's plain sentence (its `{message, problems}` body), safe to show. */
 export class ApiError extends Error {
@@ -163,5 +163,32 @@ export class HttpApiClient implements ApiClient {
 
   setPluginEnabled(pluginId: string, enabled: boolean) {
     return this.request<AdminPlugin>("PUT", `/api/admin/plugins/${enc(pluginId)}`, { enabled });
+  }
+
+  listKnowledge() {
+    return this.request<KnowledgeDoc[]>("GET", "/api/admin/knowledge");
+  }
+
+  uploadKnowledge(pluginId: string, files: File[]) {
+    const form = new FormData();
+    form.append("pluginId", pluginId);
+    for (const f of files) form.append("files", f, f.name);
+    return this.request<KnowledgeDoc[]>("POST", "/api/admin/knowledge", form);
+  }
+
+  removeKnowledge(documentId: string) {
+    return this.request<void>("DELETE", `/api/admin/knowledge/${enc(documentId)}`);
+  }
+
+  listOrganizations() {
+    return this.request<Organization[]>("GET", "/api/platform/organizations");
+  }
+
+  createOrganization(org: NewOrganization) {
+    return this.request<Organization>("POST", "/api/platform/organizations", org);
+  }
+
+  listPlatformPlugins() {
+    return this.request<PlatformPlugin[]>("GET", "/api/platform/plugins");
   }
 }

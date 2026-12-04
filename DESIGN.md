@@ -733,7 +733,7 @@ Prompts and rules for agents building EnrollCheck screens. Read this whole file 
 
 - **Dark theme** isn't defined. Don't invert the light tokens; a dark theme needs its own validated pairs.
 - **Charts, print styles, date pickers and multi-select** aren't specified. Specify them here before building.
-- **Admin screens** (Users, Checklists, Knowledge, Requirements, Settings, Model connection, Organizations) aren't designed yet beyond their place in pattern k. Each gets its Iteration Guide entry before it is built.
+- **Admin screens** Requirements, Settings and Model connection aren't designed yet beyond their place in pattern k. Each gets its pattern l entry before it is built.
 - **Document viewer (Should)** is only described by pattern b's evidence link and `evidence-highlight`. Its layout isn't designed yet.
 - Lucide icon names were current when this was written. Check them against the installed version.
 
@@ -792,6 +792,7 @@ A row in a `list-group`, `{spacing.md}` / `{spacing.lg}` padding, with hover `{c
 - Panel content: the rule name as the title; the rule ID and regulation source in `{typography.body-sm}`; the excerpt in `{typography.body}` at max 680px, with the cited passage in `evidence-highlight`; "Why this applies" in one plain sentence; and a link "Open full regulation (opens in a new tab)".
 - Opening another citation replaces the content instead of stacking a second panel. Esc or "Close panel" closes it and returns focus to the link.
 - The panel shows the excerpt's source and its version or date, as the plugin provides them.
+- **Source of a citation (UI-14).** Every citation says where its passage comes from, in `{typography.body-sm-medium}` before the rule name in the issue row and above the title in the panel: **"Regulation"** for the checklist's shared regulations, **"Your policy"** for the organization's own policy documents (requirements section 8). A "Your policy" panel shows the policy document's name as its source and has no "Open full regulation" link. The two labels differ in words only, never in color.
 
 ### d. Approvals
 
@@ -956,6 +957,16 @@ Every signed-in person works inside one organization (requirements section 4), a
 - **Checklists** (PI-01): a `list-group` of every installed checklist by display name, with "On" (success tag `circle-check`) or "Off" (neutral tag) and a secondary "Turn on" or "Turn off" at the end of the row.
   - "Turn on" applies right away. "Turn off" opens a `dialog` "Turn off Childcare enrollment?": "Staff can't start new packets with this checklist. Existing packets, approvals and audit logs stay." Footer: ghost "Cancel", primary "Turn off".
   - When every checklist is off, New packet shows an empty state: "No checklists are turned on" / "An Org admin can turn them on in Admin → Checklists."
+- **Knowledge** (KL-01, KL-02): the organization's own policy documents, per checklist. Intro line under the screen heading: "Your own policies, handbooks and templates. Reviews with that checklist cite them as "Your policy". Only your organization can use them."
+  - One `list-group` per checklist that is on, titled with its display name, with a secondary "Add policy documents" in the group's title row. It opens a `dialog` "Add policy documents to Childcare enrollment" holding a `file-dropzone` (PDF, TXT or MD, no document types), with ghost "Cancel" and primary "Add documents".
+  - Each row: file name in `{typography.body-medium}`; "Added by Jordan Lee on Mar 3, 2026 · 240 KB" in `{typography.body-sm}` `{colors.ink-muted}`; the indexing status; and a ghost "Remove".
+  - Indexing status, as status tags: "Waiting to index" (neutral, `clock`), "Indexing" (neutral, `loader`), "Ready · 18 passages" (success, `circle-check`), "Couldn't index" (attention, `circle-alert`, since an admin has to act) with the server's reason on the line below. Indexing runs in the background (DR-12). The list updates on its own while anything is waiting or indexing, and status changes are announced politely (`aria-live="polite"`).
+  - "Remove" opens "Remove staff-handbook.pdf?": "Reviews stop using its passages right away. Earlier issues keep their citations in the audit log." Ghost "Cancel", primary "Remove".
+  - Empty group: "No policy documents for this checklist yet." With every checklist off, the screen shows the empty state "No checklists are turned on" with a link to Admin → Checklists.
+- **Organizations** (platform admin home, AC-03, TI-07): page header "Organizations" with primary "Create organization".
+  - A data table: Name, Users (a count), Checklists on (display names, comma-separated, or "None"), Created. Rows aren't links: a platform admin can't open an organization's packets or knowledge.
+  - "Create organization" opens a `dialog` "Create an organization": Organization name, then a fieldset "First Org admin" with Name, Email and Initial password (same rules and helper as Users). Footer: ghost "Cancel", primary "Create organization". The success toast says "Created Maple Grove Services. Jordan Lee can sign in now."
+  - Below the table, a section "Installed checklists" (`heading-md`): a `list-group` with each checklist's display name, its version and "120 regulation passages" in `{typography.body-sm}` `{colors.ink-muted}`, and its ingest status: "Ready" (success), "Ingesting" (neutral, `loader`), "Not ingested" or "Couldn't ingest" (attention, with the reason below). Shared regulations are ingested outside the web app (KL-06), so this list is read-only.
 
 ### j. Static report (report.html)
 
