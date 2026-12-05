@@ -70,7 +70,7 @@ class PgStoresIT {
       while (rs.next()) {
         versions.add(rs.getString(1));
       }
-      assertThat(versions).containsExactly("1", "2");
+      assertThat(versions).containsExactly("1", "2", "3");
     }
     // Migrating again is a no-op.
     PgDatabase.migrate(new PgDatabase.Settings(pg.getJdbcUrl(), "enrollcheck_app", "app-test-only",
@@ -170,5 +170,82 @@ class PgStoresIT {
         .isInstanceOf(UserStore.DuplicateEmailException.class);
     users.create(user(null, "root-" + UUID.randomUUID() + "@example.org", Role.PLATFORM_ADMIN));
     assertThat(users.anyPlatformAdmin()).isTrue();
+  }
+
+  @Test
+  void packetDataIsScopedByOrganization() {
+    var orgs = new PgOrganizationStore(db.dataSource(), Clock.systemUTC());
+    var data = new PgPacketData(db.dataSource());
+    var a = orgs.create("Packets A " + UUID.randomUUID()).orgId();
+    var b = orgs.create("Packets B " + UUID.randomUUID()).orgId();
+    UUID p = UUID.randomUUID();
+    Instant t = Instant.parse("2026-12-03T12:00:00Z");
+    data.save(new org.enrollcheck.core.store.PacketRow(a, p, "library-card", "REVIEWING", t, "{\"x\":1}"));
+    data.save(new org.enrollcheck.core.store.PacketRow(a, p, "library-card", "DONE", t, "{\"x\":2}"));
+    // A row with the same id from another organization never overwrites it.
+    data.save(new org.enrollcheck.core.store.PacketRow(b, p, "library-card", "FAILED", t, "{\"x\":3}"));
+
+    assertThat(data.find(a, p)).hasValueSatisfying(r -> {
+      assertThat(r.status()).isEqualTo("DONE");
+      assertThat(r.data()).contains("2");
+    });
+    assertThat(data.find(b, p)).isEmpty();
+    assertThat(data.packets(b)).isEmpty();
+    assertThat(data.withStatus(java.util.List.of("DONE"))).anyMatch(r -> r.packetId().equals(p));
+
+    String session = UUID.randomUUID().toString();
+    var report = new org.enrollcheck.core.model.ReviewReport(session, p.toString(), "library-card",
+        org.enrollcheck.core.model.SessionStatus.COMPLETED, null, "m", t, t.plusSeconds(5), java.util.List.of(),
+        java.util.List.of(), java.util.Map.of("findings", 0), null, "audit:" + session);
+    data.saveReport(a, p, report);
+    assertThat(data.report(a, p)).hasValueSatisfying(r -> assertThat(r.sessionId()).isEqualTo(session));
+    assertThat(data.report(b, p)).isEmpty();
+
+    data.addMark(a, p, new org.enrollcheck.core.store.ReviewStore.Mark("DISMISSED", "f1", "dana", t, "wrong"));
+    assertThat(data.marks(a, p)).singleElement().satisfies(m -> assertThat(m.reason()).isEqualTo("wrong"));
+    assertThat(data.marks(b, p)).isEmpty();
+  }
+
+  @Test
+  void theAuditLogIsInsertOnlyForTheAppRole() throws Exception {
+    var orgs = new PgOrganizationStore(db.dataSource(), Clock.systemUTC());
+    var data = new PgPacketData(db.dataSource());
+    var a = orgs.create("Audit " + UUID.randomUUID()).orgId();
+    String session = UUID.randomUUID().toString();
+    Instant t = Instant.parse("2026-12-03T12:00:00Z");
+    data.append(a, new org.enrollcheck.core.model.TrajectoryEvent(session, 1, t, "session",
+        org.enrollcheck.core.model.EventType.SESSION_STARTED, java.util.Map.of("k", "v"), null, null, null));
+    data.append(a, new org.enrollcheck.core.model.TrajectoryEvent(session, 2, t, "reviewer",
+        org.enrollcheck.core.model.EventType.LLM_REQUEST, java.util.Map.of(), 12L, 100L, 50L));
+    var mark = data.appendNext(a, session, "web", org.enrollcheck.core.model.EventType.FINDING_DISMISSED,
+        java.util.Map.of("user", "dana"), t);
+    assertThat(mark.seq()).isEqualTo(3);
+    var events = data.events(a, session);
+    assertThat(events).extracting(org.enrollcheck.core.model.TrajectoryEvent::seq).containsExactly(1L, 2L, 3L);
+    assertThat(events.get(1).inputTokens()).isEqualTo(100L);
+    assertThat(events.get(0).payload()).containsEntry("k", "v");
+    assertThat(data.events(org.enrollcheck.core.store.OrgId.random(), session)).isEmpty();
+
+    // DS-02: the app's role can't change or remove an audit event.
+    try (Connection c = db.dataSource().getConnection()) {
+      assertThatThrownBy(() -> c.createStatement().executeUpdate("update audit_events set actor = 'x'"))
+          .isInstanceOf(java.sql.SQLException.class).hasMessageContaining("permission denied");
+      assertThatThrownBy(() -> c.createStatement().executeUpdate("delete from audit_events"))
+          .isInstanceOf(java.sql.SQLException.class).hasMessageContaining("permission denied");
+    }
+  }
+
+  @Test
+  void theOutboxIsPerOrganizationAndAnActionRunsOnce() {
+    var orgs = new PgOrganizationStore(db.dataSource(), Clock.systemUTC());
+    var data = new PgPacketData(db.dataSource());
+    var a = orgs.create("Outbox " + UUID.randomUUID()).orgId();
+    var executor = new org.enrollcheck.core.store.OutboxStoreExecutor(data, Clock.systemUTC());
+    var action = new org.enrollcheck.core.model.Action(UUID.randomUUID().toString(), "reminder_email", "applicant",
+        "Hello", java.util.List.of("f1"), org.enrollcheck.core.model.ActionStatus.APPROVED, "dana");
+    assertThat(executor.execute(a, UUID.randomUUID().toString(), "p", action)).startsWith("outbox:");
+    assertThat(data.messages(a)).singleElement().satisfies(m -> assertThat(m.body()).isEqualTo("Hello"));
+    assertThat(data.messages(org.enrollcheck.core.store.OrgId.random())).isEmpty();
+    assertThatThrownBy(() -> executor.execute(a, "s", "p", action)).isInstanceOf(IllegalStateException.class);
   }
 }
