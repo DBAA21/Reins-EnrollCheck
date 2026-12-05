@@ -195,16 +195,16 @@ The owner chose to take v0.3 as written and reopen the decisions it contradicts 
 | Isolation suite (TI-06, first version) | settled (M1-b) | `IsolationSuiteTest`: users of two organizations; every endpoint is tried with the other organization's ids (404, or 403 for a role), lists show none of the other's rows, and the suite fails when the API has an endpoint without a case. `NoClientOrgIdTest` (TI-02) reflects over every handler. `WebBoundaryTest` adds TI-01 (controllers use only the org-scoped layer) and DS-07 (no `java.nio.file` in web code except the settings). On PostgreSQL, `SessionPersistenceIT.aReviewIsStoredUnderItsOrganization` and `PgStoresIT` check the same scoping | TI-06 |
 | ActionView `editedBy` | settled (M1-b) | Set to the approver when the approval carried an edited draft (from APPROVAL_DECIDED `editedDraft`), so the outbox can say "Edited before approval by …" (frontend F2 request) | FR-19 |
 
-## Parallel work after M1 (proposed 2026-12-05, owner to confirm)
+## Parallel work after M1 (owner, 2026-12-05)
 
 The remaining milestones are split by code area, not by milestone number, so that two or three sessions can work at once without editing the same files. Each line runs in its own git worktree and branch and follows the slice loop in docs/WORKFLOW.md: plan, owner approval, implement, `/finish-slice`, one PR. A milestone is ticked in docs/PROGRESS.md only when every line that contributes to it is merged and its "Done when" holds.
 
-| Line | Branch / worktree | Scope (requirement ids) | Main code areas | Starts | Flyway range |
+| Line | Branch / worktree | Scope (requirement ids) | Main code areas | Starts | Flyway |
 |---|---|---|---|---|---|
 | M1-c (in progress) | `m1c-deploy-ready` | DR-01..DR-10, DR-13, CSRF; then M1 "Done when": stub packet in the browser, one real Claude call, CI green | web security, logging, `EncryptionService`, `Notifier` | running | — |
-| A: approvals and accounts (M3) | `m3-approvals` / `../ec-m3` | FR-16, FR-17 (reminder, escalation to the Org admin via `Notifier`), DR-11 (pending approvals in PostgreSQL), DR-14, DR-15, TI-05 for approvals, UI-08, UI-09; Approvals, Outbox and Users screens on the API; the M3 timer test | `ApprovalActor`, `WebApprover`, `SessionActor` (approval phase), auth, `enrollcheck-store` | now (plan); rebase on M1-c before the PR | V5–V9 |
-| B: organization knowledge and second organization (M4, rest of M2) | `m4-org-knowledge` / `../ec-m4` | KL-01, KL-02, KL-03, KL-06, DR-12, UI-14, TI-04 for org chunks, TI-06 extended, a second seeded organization; Knowledge and Organizations screens on the API; M2's browser check of a daycare packet | `KnowledgeStore` / Neo4j, `RetrieverActor`, ingest, a background job table, passages API | now (plan; M4 plan gets a second-session review per WORKFLOW) | V10–V14 |
-| C: model connections (M5) | `m5-model-connections` / `../ec-m5lm` | LM-03, LM-04, LM-06, LM-07, LM-08; Model connection screen on the API | `LlmClients` factory and adapters, connection store, `EncryptionService` | after M1-c is merged | V15–V19 |
+| A: approvals and accounts (M3) | `m3-approvals` / `../ec-m3` | FR-16, FR-17 (reminder, escalation to the Org admin via `Notifier`), DR-11 (pending approvals in PostgreSQL), DR-14, DR-15, TI-05 for approvals, UI-08, UI-09; Approvals, Outbox and Users screens on the API; the M3 timer test | `ApprovalActor`, `WebApprover`, `SessionActor` (approval phase), auth, `enrollcheck-store` | now (plan); rebase on M1-c before the PR | next free |
+| B: organization knowledge and second organization (M4, rest of M2) | `m4-org-knowledge` / `../ec-m4` | KL-01, KL-02, KL-03, KL-06, DR-12, UI-14, TI-04 for org chunks, TI-06 extended, a second seeded organization; Knowledge and Organizations screens on the API; M2's browser check of a daycare packet | `KnowledgeStore` / Neo4j, `RetrieverActor`, ingest, a background job table, passages API | now (plan; M4 plan gets a second-session review per WORKFLOW) | next free |
+| C: model connections (M5) | `m5-model-connections` / `../ec-m5lm` | LM-03, LM-04, LM-06, LM-07, LM-08; Model connection screen on the API | `LlmClients` factory and adapters, connection store, `EncryptionService` | after M1-c is merged | next free |
 | D: evaluation runs (no code) | none (results under `eval/results/`) | M2 "configs 1 and 2 on the daycare test set", M3 "all three configs", M4 three-way eval on both plugins, the v0.2 paid runs | read-only | each run needs owner approval of the spend | — |
 
 Sequential, after the lines above:
@@ -214,10 +214,10 @@ Sequential, after the lines above:
 - M5 close: Settings screen, user guide with an admin part, two-organization demo (docs/demo.md rewrite), usability check with two staff, visual polish.
 
 Shared-file rules:
-- Flyway: use only your line's range. Version numbers may skip; a gap is fine, a duplicate breaks the later merge.
+- Flyway: no reserved ranges. A line numbers its migrations from the next free version on its base, and renumbers them to the next free version on `origin/main` when it rebases before its PR. Reserved ranges don't work: Flyway refuses a lower version once a higher one is applied to a database, so a range only moves the problem to the merge order. Never enable `outOfOrder`; reset local databases after a renumber.
 - Frontend `src/api/client.ts` and `http-client.ts`: add methods, don't change existing ones. Shape changes are agreed in DECISIONS first.
 - enrollcheck-plugin-api: only line B is expected to change it. Any other line that needs a change asks first, so one PR at a time bumps the version.
-- `SessionActor`: A owns the approval phase. C switches models in the `LlmClients` factory, not in the actors.
+- `SessionActor`: A owns the approval phase. C switches models in the `LlmClients` factory, not in the actors. A and B both touch `SessionActor`, `ReviewSupervisor`/`SessionDeps`, `ReviewService`, `StoreConfig` and `IsolationSuiteTest` in different places; the line that merges second resolves the conflicts and reruns the full test suite.
 - docs/PROGRESS.md and DECISIONS.md: append your own entry or section; never rewrite another line's.
 - Before opening a PR: rebase on `origin/main`, run `mvn -q test`, and for A and B the isolation suite.
 
