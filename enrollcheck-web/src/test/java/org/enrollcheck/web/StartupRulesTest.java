@@ -60,6 +60,7 @@ class StartupRulesTest {
     assertThatThrownBy(() -> start("prod", "--POSTGRES_URL=jdbc:postgresql://db/x", "--POSTGRES_USER=app",
         "--POSTGRES_PASSWORD=p", "--POSTGRES_MIGRATION_USER=owner", "--POSTGRES_MIGRATION_PASSWORD=o",
         "--ENROLLCHECK_DATA_DIR=" + data, "--ENROLLCHECK_LLM_MODEL=m", "--enrollcheck.web.store=postgres",
+        "--ENROLLCHECK_ENCRYPTION_KEY=" + SystemServicesConfigTest.freshKey(),
         // Blank on purpose: a developer's shell may export the real key.
         "--ANTHROPIC_API_KEY="))
         .satisfies(e -> assertThat(root(e).getMessage())

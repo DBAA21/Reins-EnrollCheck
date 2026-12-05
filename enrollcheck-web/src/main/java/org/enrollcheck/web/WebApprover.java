@@ -44,7 +44,16 @@ public class WebApprover implements Approver {
   }
 
   private final Map<String, Waiting> waiting = new ConcurrentHashMap<>();
+  /** Each reviewing packet's organization, for notices about its requests (DR-10). */
+  private final Map<String, org.enrollcheck.core.store.OrgId> organizations = new ConcurrentHashMap<>();
   private final Clock clock;
+  private volatile EscalationListener onEscalation = (orgId, packetId, action) -> { };
+
+  /** Told when a request is escalated. Called on an Akka thread: it must hand any blocking work elsewhere. */
+  @FunctionalInterface
+  public interface EscalationListener {
+    void escalated(org.enrollcheck.core.store.OrgId orgId, String packetId, Action action);
+  }
 
   public WebApprover() {
     this(Clock.systemUTC());
@@ -52,6 +61,16 @@ public class WebApprover implements Approver {
 
   WebApprover(Clock clock) {
     this.clock = clock;
+  }
+
+  /** Who is told about escalations (EscalationNotices). */
+  public void onEscalation(EscalationListener listener) {
+    this.onEscalation = listener;
+  }
+
+  /** The packet's review has started, in this organization. */
+  public void track(org.enrollcheck.core.store.OrgId orgId, String packetId) {
+    organizations.put(packetId, orgId);
   }
 
   /** The web's id for an action: its own id, a UUID unique across packets and organizations (DR-02). */
@@ -81,6 +100,10 @@ public class WebApprover implements Approver {
   @Override
   public synchronized void escalated(String packetId, Action action) {
     waiting.computeIfPresent(key(packetId, action.actionId()), (k, old) -> old.asEscalated());
+    var orgId = organizations.get(packetId);
+    if (orgId != null) {
+      onEscalation.escalated(orgId, packetId, action);
+    }
   }
 
   /** Withdrawn without a decision (the session's backstop): it leaves the queue; an answer would be ignored. */
@@ -92,6 +115,7 @@ public class WebApprover implements Approver {
   /** The packet's review has ended: none of its requests waits any more (its report now holds them). */
   public void forget(String packetId) {
     waiting.values().removeIf(w -> w.packetId().equals(packetId));
+    organizations.remove(packetId);
   }
 
   /** Everything still waiting, oldest first. */

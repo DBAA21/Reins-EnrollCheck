@@ -67,6 +67,14 @@ class WebBoundaryTest {
   }
 
   /** DS-07: web code reaches files only through the FileStore; only its settings name the data folder. */
+  /** DR-09, DR-10: web code holds no cipher and sends no mail; those go through EncryptionService and Notifier. */
+  @Test
+  void webCodeHasNoCryptoAndNoMail() {
+    noClasses().should().dependOnClassesThat().resideInAnyPackage("javax.crypto..", "jakarta.mail..", "javax.mail..",
+            "org.springframework.mail..")
+        .check(WEB);
+  }
+
   @Test
   void webCodeReachesFilesOnlyThroughTheFileStore() {
     noClasses().that().doNotHaveSimpleName("WebSettings").and().doNotHaveSimpleName("StoreConfig")

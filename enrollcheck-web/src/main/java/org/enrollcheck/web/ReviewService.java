@@ -46,6 +46,7 @@ public class ReviewService implements DisposableBean {
   private final PluginRegistry registry;
   private final EnrollCheckSettings settings;
   private final ReviewSystem system;
+  private final Approver approver;
 
   /** Decisions come from signed-in people through the web approver (FR-16, UI-08). */
   @Autowired
@@ -69,6 +70,7 @@ public class ReviewService implements DisposableBean {
       org.enrollcheck.core.store.AuditStore audit, org.enrollcheck.core.store.OutboxStore outbox) {
     // Sessions write their audit log, report and outbox through the stores, never to files (DS-07).
     Config config = ConfigFactory.load();
+    this.approver = approver;
     this.registry = registry;
     this.settings = EnrollCheckSettings.from(config);
     LlmClient client = llm != null ? llm : client(web.llm(), settings);
@@ -117,6 +119,9 @@ public class ReviewService implements DisposableBean {
    */
   public CompletionStage<ReviewSupervisor.SubmitResult> submit(org.enrollcheck.core.store.OrgId orgId, Packet packet,
       Consumer<TrajectoryEvent> onEvent) {
+    if (approver instanceof WebApprover web) {
+      web.track(orgId, packet.packetId());
+    }
     var adapter = new CompletableFuture<ActorRef<TrajectoryEvent>>();
     ActorRef<Progress> listener = system.system().systemActorOf(progress(onEvent, adapter),
         "progress-" + UUID.randomUUID(), Props.empty());

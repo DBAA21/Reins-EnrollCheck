@@ -21,7 +21,7 @@ public class RequiredSettings implements BeanFactoryPostProcessor, EnvironmentAw
   /** What prod needs from the environment. The first platform admin's variables are checked by FirstPlatformAdmin. */
   static final List<String> REQUIRED = List.of(
       "POSTGRES_URL", "POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_MIGRATION_USER", "POSTGRES_MIGRATION_PASSWORD",
-      "ENROLLCHECK_DATA_DIR", "ENROLLCHECK_LLM_MODEL", "ANTHROPIC_API_KEY");
+      "ENROLLCHECK_DATA_DIR", "ENROLLCHECK_LLM_MODEL", "ANTHROPIC_API_KEY", "ENROLLCHECK_ENCRYPTION_KEY");
 
   private Environment env;
 
