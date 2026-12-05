@@ -19,6 +19,8 @@ public enum NamedQuery {
   SCHEMA_DOCUMENT_TYPE_KEY(Kind.SCHEMA, "schema-document-type-key", Set.of()),
   SCHEMA_PACKET_KEY(Kind.SCHEMA, "schema-packet-key", Set.of()),
   SCHEMA_VECTOR_INDEX(Kind.SCHEMA, "schema-vector-index", Set.of()),
+  /** Organization policy chunks are their own label, keyed {@code orgId|chunkId} (KR-05, KL-06). */
+  SCHEMA_POLICY_CHUNK_KEY(Kind.SCHEMA, "schema-policy-chunk-key", Set.of()),
 
   UPSERT_PLUGIN(Kind.INGEST, "upsert-plugin", Set.of("pluginId")),
   UPSERT_DOCUMENT_TYPES(Kind.INGEST, "upsert-document-types", Set.of("pluginId", "types")),
@@ -33,6 +35,15 @@ public enum NamedQuery {
   LOAD_PACKET(Kind.PACKET, "load-packet",
       Set.of("orgId", "pluginId", "packetId", "asOfDate", "attributesJson", "documents", "applicable")),
 
+  /**
+   * KL-01, KL-02: one organization's policy chunks. Every POLICY query takes the orgId and touches only
+   * {@code :PolicyChunk} nodes of that organization, never the shared {@code :RegulationChunk}s.
+   */
+  UPSERT_POLICY_CHUNKS(Kind.POLICY, "upsert-policy-chunks",
+      Set.of("orgId", "pluginId", "documentId", "chunks", "embeddingModel")),
+  DELETE_STALE_POLICY_CHUNKS(Kind.POLICY, "delete-stale-policy-chunks", Set.of("orgId", "documentId", "chunkIds")),
+  DELETE_POLICY_DOCUMENT(Kind.POLICY, "delete-policy-document", Set.of("orgId", "documentId")),
+
   /** TI-04: packet queries take the organization from the session's retriever, never from the model (KR-07). */
   MISSING_DOCUMENTS(Kind.READ, "missing-documents", Set.of("orgId", "pluginId", "packetId"), true),
   REQUIREMENTS_FOR(Kind.READ, "requirements-for", Set.of("orgId", "pluginId", "packetId"), true),
@@ -41,10 +52,19 @@ public enum NamedQuery {
   SEARCH_REGULATIONS(Kind.READ, "search-regulations", Set.of("pluginId", "embedding", "candidates", "k")),
   PASSAGE_NEIGHBORS(Kind.READ, "passage-neighbors", Set.of("pluginId", "chunkId")),
   COUNT_REGULATION_CHUNKS(Kind.READ, "count-regulation-chunks", Set.of("pluginId")),
-  LIST_CHUNK_IDS(Kind.READ, "list-chunk-ids", Set.of("pluginId"));
+  LIST_CHUNK_IDS(Kind.READ, "list-chunk-ids", Set.of("pluginId")),
+  /**
+   * KL-03: exact cosine over one organization's chunks of one plugin, limited to the session's snapshot ids; all three
+   * filters apply before ORDER BY and LIMIT, so another organization's chunks can't crowd out valid hits.
+   */
+  SEARCH_POLICIES(Kind.READ, "search-policies", Set.of("orgId", "pluginId", "allowed", "embedding", "k")),
+  COUNT_POLICY_CHUNKS(Kind.READ, "count-policy-chunks", Set.of("orgId", "documentId"));
 
-  /** SCHEMA and INGEST run only from the ingest command; PACKET at packet load; READ anywhere. */
-  public enum Kind { SCHEMA, INGEST, PACKET, READ }
+  /**
+   * SCHEMA and INGEST run only from the ingest command; PACKET at packet load; POLICY from organization knowledge
+   * indexing (one organization's policy chunks); READ anywhere.
+   */
+  public enum Kind { SCHEMA, INGEST, PACKET, POLICY, READ }
 
   private final Kind kind;
   private final String resource;

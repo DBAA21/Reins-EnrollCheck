@@ -46,15 +46,58 @@ public final class Neo4jKnowledgeStore implements KnowledgeStore {
     if (!plugin.id().equals(pluginId) || k <= 0 || text == null || text.isBlank()) {
       return List.of();
     }
+    return searchRegulations(pluginId, embed(text), k);
+  }
+
+  private List<ScoredPassage> searchRegulations(String pluginId, List<Double> embedding, int k) {
+    var rows = graph.read(NamedQuery.SEARCH_REGULATIONS, Map.of(
+        "pluginId", pluginId, "embedding", embedding,
+        "candidates", (long) Math.max(MIN_CANDIDATES, k * CANDIDATES_PER_HIT), "k", (long) k));
+    return passages(rows, Double.NaN);
+  }
+
+  /** Shared + own: the text is embedded once for both searches. */
+  @Override
+  public List<ScoredPassage> search(KnowledgeScope scope, String pluginId, String text, int k) {
+    if (!scope.hasPolicies()) {
+      return search(pluginId, text, k);
+    }
+    if (!plugin.id().equals(pluginId) || k <= 0 || text == null || text.isBlank()) {
+      return List.of();
+    }
+    List<Double> embedding = embed(text);
+    return KnowledgeStore.merge(searchRegulations(pluginId, embedding, k),
+        searchPolicies(scope, pluginId, embedding, k), k);
+  }
+
+  @Override
+  public List<ScoredPassage> searchPolicies(KnowledgeScope scope, String pluginId, String text, int k) {
+    if (!scope.hasPolicies() || !plugin.id().equals(pluginId) || k <= 0 || text == null || text.isBlank()) {
+      return List.of();
+    }
+    return searchPolicies(scope, pluginId, embed(text), k);
+  }
+
+  @Override
+  public List<ScoredPassage> policiesFor(KnowledgeScope scope, String pluginId, Set<String> requirementIds, int k) {
+    return searchPolicies(scope, pluginId, KnowledgeStore.requirementsText(plugin, requirementIds), k);
+  }
+
+  /** KL-03: orgId, pluginId and the snapshot ids filter in the query, before ranking. */
+  private List<ScoredPassage> searchPolicies(KnowledgeScope scope, String pluginId, List<Double> embedding, int k) {
+    var rows = graph.read(NamedQuery.SEARCH_POLICIES, Map.of(
+        "orgId", scope.orgId().toString(), "pluginId", pluginId,
+        "allowed", List.copyOf(scope.allowedPolicyIds()), "embedding", embedding, "k", (long) k));
+    return passages(rows, Double.NaN);
+  }
+
+  private List<Double> embed(String text) {
     float[] vector = embedder.embed(text);
     List<Double> embedding = new ArrayList<>(vector.length);
     for (float f : vector) {
       embedding.add((double) f);
     }
-    var rows = graph.read(NamedQuery.SEARCH_REGULATIONS, Map.of(
-        "pluginId", pluginId, "embedding", embedding,
-        "candidates", (long) Math.max(MIN_CANDIDATES, k * CANDIDATES_PER_HIT), "k", (long) k));
-    return passages(rows, Double.NaN);
+    return embedding;
   }
 
   @Override
@@ -99,7 +142,8 @@ public final class Neo4jKnowledgeStore implements KnowledgeStore {
     return rows.stream().map(r -> {
       var v = r.values();
       double score = Double.isNaN(fixedScore) ? ((Number) v.get("score")).doubleValue() : fixedScore;
-      return new ScoredPassage(new Passage((String) v.get("chunkId"), (String) v.get("section"), (String) v.get("text")),
+      return new ScoredPassage(new Passage((String) v.get("chunkId"), (String) v.get("section"), (String) v.get("text"),
+          (String) v.get("source")),
           score);
     }).toList();
   }

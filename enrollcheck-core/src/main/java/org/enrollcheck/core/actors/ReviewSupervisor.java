@@ -10,7 +10,9 @@ import java.util.UUID;
 import org.enrollcheck.core.approval.Approver;
 import org.enrollcheck.api.model.Packet;
 import org.enrollcheck.core.model.ReviewReport;
+import org.enrollcheck.core.knowledge.OrgKnowledge;
 import org.enrollcheck.core.plugin.PluginRegistry;
+import org.enrollcheck.core.plugin.ScopedPlugin;
 
 /**
  * Long-lived entry point: picks the plugin by the packet's pluginId (FR-02), rejects documents whose
@@ -30,11 +32,24 @@ public final class ReviewSupervisor {
    * progress view needs (UI-04). It is fire-and-forget; a slow listener never holds the session up.
    */
   /** {@code orgId}: the organization the packet belongs to (TI-01); the web app takes it from the session (TI-02). */
+  /**
+   * {@code knowledge}: the organization's policy passages for this packet's plugin, taken at submit (KL-03); the
+   * session sees this snapshot only. {@link OrgKnowledge#NONE} for tools without organizations and for reviews without
+   * policies. A snapshot of another organization or plugin is rejected before the session starts.
+   */
   public record SubmitPacket(org.enrollcheck.core.store.OrgId orgId, Packet packet,
       org.enrollcheck.core.model.ReviewConfig config, ActorRef<SubmitResult> replyTo,
-      ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress) implements Command {
+      ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress, OrgKnowledge knowledge) implements Command {
     public SubmitPacket {
       java.util.Objects.requireNonNull(orgId, "orgId");
+      java.util.Objects.requireNonNull(knowledge, "knowledge");
+    }
+
+    /** Without organization knowledge. */
+    public SubmitPacket(org.enrollcheck.core.store.OrgId orgId, Packet packet,
+        org.enrollcheck.core.model.ReviewConfig config, ActorRef<SubmitResult> replyTo,
+        ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress) {
+      this(orgId, packet, config, replyTo, progress, OrgKnowledge.NONE);
     }
 
     /** For tools without organizations: the CLI, the evaluation harness, tests. */
@@ -97,7 +112,8 @@ public final class ReviewSupervisor {
     Runnable drain = () -> {
       while (active[0] < limit && !queue.isEmpty()) {
         SubmitPacket next = queue.poll();
-        var plugin = registry.find(next.packet().pluginId()).orElseThrow();
+        var plugin = ScopedPlugin.of(registry.find(next.packet().pluginId()).orElseThrow(), next.orgId(),
+            next.knowledge());
         String sessionId = UUID.randomUUID().toString();
         var session = ctx.spawn(
             SessionActor.create(next.orgId(), sessionId, next.packet(), next.config(), plugin, deps, approvals,
@@ -118,6 +134,11 @@ public final class ReviewSupervisor {
           if (plugin.isEmpty()) {
             m.replyTo().tell(new Rejected("unknown pluginId '" + m.packet().pluginId()
                 + "'; installed plugins: " + registry.ids()));
+            return Behaviors.same();
+          }
+          if (!m.knowledge().fits(m.orgId(), plugin.get().id())) {
+            // KL-03: never review with another organization's (or another checklist's) policies.
+            m.replyTo().tell(new Rejected("the organization knowledge given is for another organization or checklist"));
             return Behaviors.same();
           }
           var known = plugin.get().requirements().documentTypes().stream()

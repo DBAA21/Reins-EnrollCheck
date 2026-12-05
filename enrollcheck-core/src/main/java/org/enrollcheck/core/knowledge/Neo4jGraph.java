@@ -22,9 +22,10 @@ public final class Neo4jGraph {
     }
   }
 
-  /** INGEST and PACKET queries; SCHEMA statements go through {@link #schema}. */
+  /** INGEST, PACKET and POLICY queries; SCHEMA statements go through {@link #schema}. */
   public void write(NamedQuery query, Map<String, Object> params) {
-    if (query.kind() != NamedQuery.Kind.INGEST && query.kind() != NamedQuery.Kind.PACKET) {
+    if (query.kind() != NamedQuery.Kind.INGEST && query.kind() != NamedQuery.Kind.PACKET
+        && query.kind() != NamedQuery.Kind.POLICY) {
       throw new IllegalArgumentException(query + " is not a write query");
     }
     query.check(params);

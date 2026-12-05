@@ -15,6 +15,7 @@ import java.util.concurrent.Executor;
 import java.util.function.Supplier;
 import org.enrollcheck.core.config.EnrollCheckSettings;
 import org.enrollcheck.core.knowledge.GraphRow;
+import org.enrollcheck.core.knowledge.KnowledgeScope;
 import org.enrollcheck.core.knowledge.KnowledgeStore;
 import org.enrollcheck.core.knowledge.NamedQuery;
 import org.enrollcheck.api.model.Packet;
@@ -92,14 +93,27 @@ public final class RetrieverActor {
    */
   public static Behavior<Command> create(org.enrollcheck.core.store.OrgId orgId, String pluginId, KnowledgeStore store,
       Trajectory trajectory) {
+    return create(KnowledgeScope.none(orgId), pluginId, store, trajectory);
+  }
+
+  /**
+   * One session's retriever with its knowledge scope (KL-03): the organization and the policy passage ids of the
+   * session's snapshot, both fixed here. With policies in scope, Retrieve adds the top {@link #POLICY_PASSAGES} policy
+   * passages for the requirements, and Search covers the shared regulations and the organization's own policies.
+   * Any organization hit outside the snapshot is dropped, whatever the store returns.
+   */
+  public static Behavior<Command> create(KnowledgeScope scope, String pluginId, KnowledgeStore store,
+      Trajectory trajectory) {
+    org.enrollcheck.core.store.OrgId orgId = scope.orgId();
     return Behaviors.setup(ctx -> {
       Executor blocking = ctx.getSystem().dispatchers()
           .lookup(DispatcherSelector.fromConfig(EnrollCheckSettings.BLOCKING_DISPATCHER));
       return Behaviors.receive(Command.class)
           .onMessage(Retrieve.class, m -> run(ctx, blocking, "requirements:" + String.join(",", m.requirementIds()),
-              () -> store.passagesFor(pluginId, m.requirementIds()), m.replyTo()))
+              () -> retrieve(scope, pluginId, store, m.requirementIds()), m.replyTo()))
           .onMessage(Search.class, m -> run(ctx, blocking, m.query(),
-              () -> store.search(pluginId, m.query(), m.k()), m.replyTo()))
+              () -> inScope(scope, scope.hasPolicies() ? store.search(scope, pluginId, m.query(), m.k())
+                  : store.search(pluginId, m.query(), m.k())), m.replyTo()))
           .onMessage(Answered.class, m -> answered(m, trajectory))
           .onMessage(LoadPacket.class, m -> {
             ctx.pipeToSelf(CompletableFuture.runAsync(() -> store.loadPacket(orgId, m.packet(), m.applicable()),
@@ -143,6 +157,29 @@ public final class RetrieverActor {
           })
           .build();
     });
+  }
+
+  /** Organization policy passages a review's retrieval step adds (KL-03; plan: top 4 + the search tool). */
+  public static final int POLICY_PASSAGES = 4;
+
+  /** The requirements' cited regulation passages, then, with policies in scope, the top policy passages for them. */
+  private static List<ScoredPassage> retrieve(KnowledgeScope scope, String pluginId, KnowledgeStore store,
+      Set<String> requirementIds) {
+    List<ScoredPassage> cited = store.passagesFor(pluginId, requirementIds);
+    if (!scope.hasPolicies()) {
+      return inScope(scope, cited);
+    }
+    List<ScoredPassage> out = new java.util.ArrayList<>(cited);
+    out.addAll(store.policiesFor(scope, pluginId, requirementIds, POLICY_PASSAGES).stream()
+        .filter(h -> org.enrollcheck.core.knowledge.PassageScope.of(h.passage().chunkId())
+            == org.enrollcheck.core.knowledge.PassageScope.ORG)
+        .limit(POLICY_PASSAGES).toList());
+    return inScope(scope, out);
+  }
+
+  /** The snapshot filter: drops any organization hit that is not in the session's snapshot. */
+  private static List<ScoredPassage> inScope(KnowledgeScope scope, List<ScoredPassage> hits) {
+    return hits.stream().filter(h -> scope.allows(h.passage().chunkId())).toList();
   }
 
   private static Behavior<Command> run(

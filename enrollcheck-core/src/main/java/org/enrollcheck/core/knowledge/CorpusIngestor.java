@@ -32,7 +32,20 @@ public final class CorpusIngestor {
   public record Report(String pluginId, int documentTypes, int requirements, int rules, int passages, int chunks,
       String embeddingModel) {}
 
+  /**
+   * Refuses a session's {@link org.enrollcheck.core.plugin.ScopedPlugin} and any chunkId with the reserved
+   * {@code policy:} prefix before writing anything: the shared corpus never carries an organization's policies.
+   */
   public Report ingest(EnrollCheckPlugin plugin) {
+    if (plugin instanceof org.enrollcheck.core.plugin.ScopedPlugin) {
+      throw new IllegalArgumentException("a session's scoped plugin is never ingested into the shared corpus");
+    }
+    for (Passage p : plugin.corpus().passages()) {
+      if (PassageScope.isPolicy(p.chunkId())) {
+        throw new IllegalArgumentException("chunk " + p.chunkId() + " uses the reserved prefix "
+            + PassageScope.POLICY_PREFIX + "; organization policies are never ingested into the shared corpus");
+      }
+    }
     String id = plugin.id();
     for (NamedQuery q : NamedQuery.values()) {
       if (q.kind() == NamedQuery.Kind.SCHEMA) {
