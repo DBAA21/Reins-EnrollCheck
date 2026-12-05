@@ -268,6 +268,24 @@ class PgStoresIT {
     }
   }
 
+  /** Review finding 3: an action's outbox entry is found by its organization only, so a re-run can reuse it. */
+  @Test
+  void anOutboxEntryIsFoundByItsOrganizationAndActionId() {
+    var orgs = new PgOrganizationStore(db.dataSource(), Clock.systemUTC());
+    var data = new PgPacketData(db.dataSource());
+    var a = orgs.create("Outbox find " + UUID.randomUUID()).orgId();
+    var executor = new org.enrollcheck.core.store.OutboxStoreExecutor(data, Clock.systemUTC());
+    var action = new org.enrollcheck.core.model.Action(UUID.randomUUID().toString(), "reminder_email", "applicant",
+        "Hello", java.util.List.of("f1"), org.enrollcheck.core.model.ActionStatus.APPROVED, "dana");
+    assertThat(executor.existing(a, action.actionId())).isEmpty();
+    String ref = executor.execute(a, UUID.randomUUID().toString(), "p", action);
+
+    assertThat(data.find(a, action.actionId())).hasValueSatisfying(m -> assertThat(m.reference()).isEqualTo(ref));
+    assertThat(executor.existing(a, action.actionId())).contains(ref);
+    assertThat(data.find(org.enrollcheck.core.store.OrgId.random(), action.actionId())).isEmpty();
+    assertThat(data.find(a, UUID.randomUUID().toString())).isEmpty();
+  }
+
   @Test
   void theOutboxIsPerOrganizationAndAnActionRunsOnce() {
     var orgs = new PgOrganizationStore(db.dataSource(), Clock.systemUTC());

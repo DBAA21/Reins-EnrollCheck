@@ -26,7 +26,10 @@ public record EnrollCheckSettings(
     int maxReviseRounds,
     org.enrollcheck.core.approval.ApprovalTiming approvalTiming,
     Duration executionTimeout,
-    org.enrollcheck.core.llm.ModelConnection defaultConnection) {
+    org.enrollcheck.core.llm.ModelConnection defaultConnection,
+    Duration approvalRetryDelay,
+    Duration decisionTimeout,
+    int executorMaxAttempts) {
 
   public static final String BLOCKING_DISPATCHER = "enrollcheck.blocking-io-dispatcher";
 
@@ -54,7 +57,10 @@ public record EnrollCheckSettings(
         new org.enrollcheck.core.approval.ApprovalTiming(c.getDuration("approval.remind-every"),
             c.getInt("approval.max-reminders"), c.getDuration("approval.escalate-after")),
         c.getDuration("timeouts.execution"),
-        connection(llm));
+        connection(llm),
+        c.getDuration("approval.retry-delay"),
+        c.getDuration("timeouts.decision"),
+        c.getInt("approval.executor-max-attempts"));
   }
 
   /** LM-02, LM-05: the platform default model connection, from the llm block (filled from environment variables). */

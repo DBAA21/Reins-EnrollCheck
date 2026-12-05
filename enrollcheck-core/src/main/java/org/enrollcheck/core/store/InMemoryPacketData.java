@@ -133,6 +133,11 @@ public final class InMemoryPacketData implements PacketStore, ReviewStore, Audit
   }
 
   @Override
+  public synchronized Optional<OutboxMessage> find(OrgId orgId, String actionId) {
+    return outbox.stream().filter(m -> m.orgId().equals(orgId) && m.actionId().equals(actionId)).findFirst();
+  }
+
+  @Override
   public synchronized List<OutboxMessage> messages(OrgId orgId) {
     return outbox.stream().filter(m -> m.orgId().equals(orgId))
         .sorted(Comparator.comparing(OutboxMessage::createdAt).reversed()).toList();
