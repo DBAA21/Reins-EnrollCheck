@@ -15,7 +15,9 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * DR-07: every log line written while a request is handled carries {@code requestId} and, for a signed-in user of an
- * organization, {@code orgId} (in the MDC; the structured JSON log includes both). The request id comes from the
+ * organization, {@code orgId} (in the MDC; the structured JSON log includes both). This filter runs first in the
+ * security chain, so even a request refused as cross-site gets an id and an access line; {@link Organization} adds
+ * the orgId once the signed-in user is known. The request id comes from the
  * proxy's {@code X-Request-Id} when it looks like one, otherwise a new UUID, and is echoed back. Each API request
  * ends with one access line: method, path, status and time. Never a query string, a body or a header value.
  */
@@ -34,8 +36,6 @@ public class RequestLogContext extends OncePerRequestFilter {
     String requestId = incoming != null && SAFE_ID.matcher(incoming).matches() ? incoming : UUID.randomUUID().toString();
     long start = System.nanoTime();
     MDC.put(REQUEST_ID, requestId);
-    var auth = SecurityContextHolder.getContext().getAuthentication();
-    SignedInUser.of(auth).flatMap(SignedInUser::orgId).ifPresent(o -> MDC.put(ORG_ID, o.toString()));
     res.setHeader("X-Request-Id", requestId);
     try {
       chain.doFilter(req, res);
@@ -46,6 +46,17 @@ public class RequestLogContext extends OncePerRequestFilter {
       }
       MDC.remove(REQUEST_ID);
       MDC.remove(ORG_ID);
+    }
+  }
+
+  /** Puts the signed-in user's organization in the MDC; runs after the account is loaded. The outer filter clears it. */
+  public static class Organization extends OncePerRequestFilter {
+    @Override
+    protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
+        throws ServletException, IOException {
+      var auth = SecurityContextHolder.getContext().getAuthentication();
+      SignedInUser.of(auth).flatMap(SignedInUser::orgId).ifPresent(o -> MDC.put(ORG_ID, o.toString()));
+      chain.doFilter(req, res);
     }
   }
 }

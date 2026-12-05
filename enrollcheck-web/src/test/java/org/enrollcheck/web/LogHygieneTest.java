@@ -102,6 +102,11 @@ class LogHygieneTest {
     String spaced = mvc.perform(get("/api/me").header("X-Request-Id", "bad id with spaces")).andReturn().getResponse()
         .getHeader("X-Request-Id");
     assertThat(UUID.fromString(spaced)).isNotNull();
+    // A request refused as cross-site still gets its id.
+    var refused = mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+        .post("/api/auth/logout").header("Origin", "https://elsewhere.example")).andReturn().getResponse();
+    assertThat(refused.getStatus()).isEqualTo(403);
+    assertThat(refused.getHeader("X-Request-Id")).isNotBlank();
     // A line break (log injection) is refused before the app sees it, and never echoed.
     var forged = mvc.perform(get("/api/me").header("X-Request-Id", "bad-id\nforged")).andReturn().getResponse();
     assertThat(String.valueOf(forged.getHeader("X-Request-Id"))).doesNotContain("forged");

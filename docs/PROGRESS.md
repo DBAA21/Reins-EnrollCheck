@@ -20,6 +20,41 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
 - Next:
 -->
 
+### 2026-12-05 — M1-c: deployment readiness (branch `m1c-deploy-ready`)
+- Done, in six commits plus review fixes:
+  - **C1 (DR-09, DR-10):** `EncryptionService` / `AesGcmEncryptionService` (key from `ENROLLCHECK_ENCRYPTION_KEY`, required in prod); `Notifier` / `OutboxNotifier`. Escalations notify the organization's active Org admins.
+  - **C2 (DR-13):** uploads checked by content, including zip entries; an `UploadScanner` hook on every file; originals served as attachments.
+  - **C3 (DR-08, NFR-13):** CSRF via Spring's SPA cookie-to-header token (sign-in and sign-out exempt); HSTS; a CSP in prod; Secure cookies; forwarded headers trusted only from proxies.
+  - **C4 (DR-07):** JSON logs in prod; `requestId` and `orgId` in the MDC; one access line per API request.
+  - **C5 (DR-04, DR-06):** Actuator health only (liveness; readiness via `DependencyHealth`); graceful shutdown with `ReviewSupervisor.StopAccepting`; Spring drives the order (Akka's JVM hook is off in the web app).
+  - **C6 (DR-05):** a multi-stage Dockerfile (non-root, liveness HEALTHCHECK); the compose `app` service behind `--profile app`; a CI `docker` job that builds `enrollcheck-web:<sha>` and waits for healthy plus ready.
+- Review fixes (spec-reviewer, and a staff review of line A relayed by the coordinator session):
+  - X-Forwarded-For could be forged under `framework`; now `native`, with tests for both a trusted and an untrusted peer.
+  - Akka's JVM hook raced Spring's on SIGTERM; it is now off in the web app.
+  - Neo4j readiness got a test; text files may start with "MZ"; an unknown `accept` type fails at start.
+  - Cross-site refusals get a request id; escalation lines carry orgId; queued notices are written before shutdown.
+- Tests:
+  - New: `AesGcmEncryptionServiceTest` (5), `OutboxNotifierTest`, `EscalationNoticesTest` (2), `SystemServicesConfigTest` (2), `CsrfTest` (4), `LogHygieneTest` (2), `HealthTest` (4), `GracefulShutdownTest`, `HealthIT`; `PacketUploadRulesTest` +7; `SupervisorConcurrencyTest` +1; `CoreBoundaryTest` +2; `WebBoundaryTest` +1; prod header and proxy-trust checks in `SessionPersistenceIT`.
+  - Changed with the requirements:
+    - `DocumentApiTest` expects `attachment` instead of `inline` (DR-13).
+    - `PacketApiTest`'s broken-PDF fixture now starts with `%PDF-`, so it still reaches the core's reader with the same assertion.
+    - Three endpoint-listing tests inject `requestMappingHandlerMapping` by name, because Actuator adds a second mapping.
+    - Prod start-up tests also pass a per-run encryption key.
+    - The autoconfigured test MockMvc adds a CSRF token (`CsrfForMockMvc`); `CsrfTest` checks enforcement without it.
+- Evidence:
+  - `mvn -q test -Dskip.npm`, exit 0: 527 tests, 0 failures.
+  - `mvn -q verify -Pintegration`, exit 0: `PgStoresIT` 8/8, `SessionPersistenceIT` 3/3, `HealthIT` 1/1, `Neo4jKnowledgeStoreIT` 10/10, `DaycareRetrievalIT` 4/4, `OnboardingRetrievalIT` 4/4; `AnthropicLlmClientIT` skipped (no key).
+  - Local Docker check:
+    - `docker build` succeeds; image size 1.05 GB.
+    - With compose on spare ports, the container is healthy after about 15 s; readiness is UP, the page answers 200, and it runs as user `enrollcheck`.
+    - `docker stop` takes 1 s (exit 143 after the shutdown hooks).
+- Open:
+  - DR-04 checks Neo4j only when `NEO4J_URI` is set; the owner needs to confirm this.
+  - Encryption values aren't bound to their organization yet (before M5).
+  - Any client can supply `X-Request-Id`; it is validated, but not limited to the proxy.
+  - The escalation notice copy changes with line A (M3), which lets Org admins decide escalated requests.
+  - Pending approvals are still in memory (DR-11, M3).
+
 ### 2026-12-04 — M1-b: tenant data path, isolation suite (branch `m1b-tenant-data`, stacked on M1-a)
 - Done, in three commits:
   - **B1 (core):**

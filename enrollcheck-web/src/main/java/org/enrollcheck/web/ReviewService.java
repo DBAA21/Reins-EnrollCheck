@@ -69,7 +69,10 @@ public class ReviewService implements DisposableBean {
   ReviewService(WebSettings web, PluginRegistry registry, LlmClient llm, Approver approver,
       org.enrollcheck.core.store.AuditStore audit, org.enrollcheck.core.store.OutboxStore outbox) {
     // Sessions write their audit log, report and outbox through the stores, never to files (DS-07).
-    Config config = ConfigFactory.load();
+    // DR-06: Spring drives the shutdown order (PacketService refuses new reviews and marks running ones Failed, then
+    // destroy() below stops the actor system). Akka's own JVM hook would race with Spring's on SIGTERM.
+    Config config = ConfigFactory.parseString("akka.coordinated-shutdown.run-by-jvm-shutdown-hook = off")
+        .withFallback(ConfigFactory.load());
     this.approver = approver;
     this.registry = registry;
     this.settings = EnrollCheckSettings.from(config);
@@ -168,6 +171,11 @@ public class ReviewService implements DisposableBean {
         .plus(settings.judgeTimeout().multipliedBy(rounds + 1))
         .plus(settings.approvalTimeout().plus(settings.executionTimeout()).multipliedBy(Math.max(1, approvals)))
         .plusSeconds(30);
+  }
+
+  /** DR-06: whether Akka runs its own JVM shutdown hook (it must not; Spring's hook drives the order). */
+  boolean akkaShutdownHookEnabled() {
+    return system.system().settings().config().getBoolean("akka.coordinated-shutdown.run-by-jvm-shutdown-hook");
   }
 
   /** DR-06: from now on new reviews are refused; running ones go on until the system stops. */

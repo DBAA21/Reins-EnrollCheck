@@ -13,10 +13,14 @@ import java.util.Optional;
  */
 final class UploadInspector {
 
+  /** The extensions this check understands; an upload setting may list only these (WebSettings). */
+  static final java.util.Set<String> SUPPORTED = java.util.Set.of(".pdf", ".zip", ".txt", ".md");
+
   private UploadInspector() {}
 
   static Optional<String> problem(String name, String extension, byte[] b) {
-    if (executable(b)) {
+    boolean text = extension.equals(".txt") || extension.equals(".md");
+    if (executable(b, text)) {
       return Optional.of(name + " can't be used: it is a program, not a document.");
     }
     return switch (extension) {
@@ -29,9 +33,13 @@ final class UploadInspector {
     };
   }
 
-  /** Windows (MZ), Linux (ELF), macOS (Mach-O, both byte orders, and universal binaries) and Java class files. */
-  static boolean executable(byte[] b) {
-    return starts(b, 0x4D, 0x5A) || starts(b, 0x7F, 'E', 'L', 'F')
+  /**
+   * Windows (MZ), Linux (ELF), macOS (Mach-O, both byte orders, and universal binaries) and Java class files. For a
+   * text file the two-letter MZ prefix is not used: "MZ" can start a word, and a real Windows program fails the text
+   * check anyway (it has NUL bytes).
+   */
+  static boolean executable(byte[] b, boolean text) {
+    return !text && starts(b, 0x4D, 0x5A) || starts(b, 0x7F, 'E', 'L', 'F')
         || starts(b, 0xFE, 0xED, 0xFA, 0xCE) || starts(b, 0xFE, 0xED, 0xFA, 0xCF)
         || starts(b, 0xCE, 0xFA, 0xED, 0xFE) || starts(b, 0xCF, 0xFA, 0xED, 0xFE)
         || starts(b, 0xCA, 0xFE, 0xBA, 0xBE);

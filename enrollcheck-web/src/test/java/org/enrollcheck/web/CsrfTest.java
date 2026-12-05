@@ -64,6 +64,15 @@ class CsrfTest {
         .header("X-XSRF-TOKEN", token.getValue())).andExpect(status().isNotFound());
   }
 
+  /** What the browser app relies on: the sign-in answer already hands it a token for its first write. */
+  @Test
+  void theSignInAnswerCarriesTheTokenCookie() throws Exception {
+    var r = mvc.perform(post("/api/auth/login").session(new MockHttpSession()).contentType("application/json")
+        .content("{\"email\":\"dana@example.org\",\"password\":\"test-only-seed-password\"}"))
+        .andExpect(status().isOk()).andReturn().getResponse();
+    assertThat(r.getCookie("XSRF-TOKEN")).as("XSRF-TOKEN set by the sign-in answer").isNotNull();
+  }
+
   @Test
   void signingInAndOutNeedNoToken() throws Exception {
     var s = signIn();

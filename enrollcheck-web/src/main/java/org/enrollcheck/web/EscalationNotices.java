@@ -42,6 +42,7 @@ public class EscalationNotices implements DisposableBean {
   }
 
   void notify(OrgId orgId, String packetId, Action action) {
+    org.slf4j.MDC.put(RequestLogContext.ORG_ID, orgId.toString());  // DR-07
     try {
       List<String> admins = users.list(orgId).stream()
           .filter(u -> u.role() == Role.ORG_ADMIN && u.active()).map(UserAccount::email).toList();
@@ -55,11 +56,17 @@ public class EscalationNotices implements DisposableBean {
               + "Packet: " + packetId, packetId));
     } catch (RuntimeException e) {
       log.error("Could not record the escalation notice for packet {}: {}", packetId, e.getClass().getSimpleName());
+    } finally {
+      org.slf4j.MDC.remove(RequestLogContext.ORG_ID);
     }
   }
 
   @Override
-  public void destroy() {
+  public void destroy() throws InterruptedException {
     worker.shutdown();
+    // A notice already queued is written before the database pool closes.
+    if (!worker.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS)) {
+      log.warn("Escalation notices still queued at shutdown were not recorded");
+    }
   }
 }

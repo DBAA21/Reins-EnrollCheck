@@ -207,6 +207,19 @@ class PacketUploadRulesTest {
   }
 
   @Test
+  void textThatStartsWithMzIsStillText() throws Exception {
+    var created = packets.create(TestRepos.ORG, "library-card", APPLICANT, Map.of("form.md", "application_form"),
+        List.of(new PacketService.Upload("form.md", "MZURI Holdings application\n".getBytes(StandardCharsets.UTF_8))));
+    assertThat(created.documents()).hasSize(1);
+  }
+
+  @Test
+  void anAcceptedTypeTheContentCheckDoesNotKnowIsRefusedAtStart() {
+    assertThatThrownBy(() -> new WebSettings(data, "fake", List.of(".pdf", ".png"), 1000, 2500))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(".png");
+  }
+
+  @Test
   void aPdfIsCheckedByItsContent() {
     assertThat(refused(Map.of(), new PacketService.Upload("scan.pdf", bytes(50))))
         .containsExactly("scan.pdf can't be used: it is named .pdf but is not a PDF file.");

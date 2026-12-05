@@ -25,5 +25,11 @@ public record WebSettings(
 
   public WebSettings {
     accept = List.copyOf(accept);
+    // DR-13: every accepted type must be one the content check knows, or its uploads would all be refused.
+    var unknown = accept.stream().filter(e -> !UploadInspector.SUPPORTED.contains(e)).toList();
+    if (!unknown.isEmpty()) {
+      throw new IllegalArgumentException("enrollcheck.web.accept lists " + unknown + ", but uploads can only be "
+          + "checked by content for " + new java.util.TreeSet<>(UploadInspector.SUPPORTED) + ".");
+    }
   }
 }

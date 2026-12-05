@@ -46,6 +46,8 @@ class GracefulShutdownTest {
     var stores = new InMemoryPacketData();
     var store = TestRepos.repository(web, stores);
     var reviews = new ReviewService(web, PluginRegistry.fromClasspath(), SILENT, new AutoRejectApprover(), stores);
+    // Spring's shutdown hook drives the order, never a parallel Akka hook (that would stop the system first).
+    assertThat(reviews.akkaShutdownHookEnabled()).isFalse();
     var packets = new PacketService(reviews, store, web);
     byte[] form = Files.readAllBytes(Path.of("..", "plugin-stub", "samples", "missing-address",
         "application_form.md"));

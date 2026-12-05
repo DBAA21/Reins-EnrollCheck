@@ -4,8 +4,9 @@
 server:
   address: 127.0.0.1
   port: 8080
-  # DR-06: on SIGTERM the server stops taking requests and lets running ones finish (up to the phase timeout);
-  # then PacketService refuses new reviews and marks the ones still running Failed, with Try again.
+  # DR-06: on SIGTERM Spring's shutdown hook (the only one: ReviewService turns Akka's off) stops taking requests and
+  # lets running ones finish (up to the phase timeout); then PacketService refuses new reviews and marks the ones still
+  # running Failed, with Try again; then the actor system stops.
   shutdown: graceful
   servlet:
     session:

@@ -53,4 +53,18 @@ class HealthTest {
     assertThat(new DependencyHealth(dead, null).health().getStatus()).isEqualTo(Status.DOWN);
     assertThat(new DependencyHealth((javax.sql.DataSource) null, null).health().getStatus()).isEqualTo(Status.UP);
   }
+
+  /** DR-04: when Neo4j is configured, readiness follows it too. */
+  @Test
+  void anUnreachableNeo4jMakesTheDependenciesDown() {
+    org.neo4j.driver.Driver unreachable = (org.neo4j.driver.Driver) java.lang.reflect.Proxy.newProxyInstance(
+        getClass().getClassLoader(), new Class<?>[] {org.neo4j.driver.Driver.class}, (proxy, method, args) -> {
+          if (method.getName().equals("verifyConnectivity")) {
+            throw new org.neo4j.driver.exceptions.ServiceUnavailableException("connection refused");
+          }
+          return null;
+        });
+    assertThat(new DependencyHealth((javax.sql.DataSource) null, unreachable).health().getStatus())
+        .isEqualTo(Status.DOWN);
+  }
 }
