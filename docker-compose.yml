@@ -1,7 +1,27 @@
-# Local Neo4j for EnrollCheck (SPEC section 10). Start with: set -a; source .env; set +a; docker compose up -d
-# The image matches the Testcontainers integration tests (enrollcheck-bom property neo4j.image).
-# NEO4J_PASSWORD comes from the git-ignored .env; it is never written here.
+# Local PostgreSQL and Neo4j for EnrollCheck (requirements section 10). Start with:
+#   set -a; source .env; set +a; docker compose up -d
+# The images match the Testcontainers integration tests (enrollcheck-bom properties postgres.image, neo4j.image).
+# Passwords come from the git-ignored .env; none is written here.
 services:
+  postgres:
+    image: postgres:17.7
+    ports:
+      - "127.0.0.1:5432:5432"
+    environment:
+      POSTGRES_DB: enrollcheck
+      # The schema owner runs the Flyway migrations (POSTGRES_MIGRATION_*); the app connects as POSTGRES_USER (DS-02).
+      POSTGRES_USER: "${POSTGRES_MIGRATION_USER:?set POSTGRES_MIGRATION_USER in .env}"
+      POSTGRES_PASSWORD: "${POSTGRES_MIGRATION_PASSWORD:?set POSTGRES_MIGRATION_PASSWORD in .env}"
+      ENROLLCHECK_APP_USER: "${POSTGRES_USER:?set POSTGRES_USER in .env}"
+      ENROLLCHECK_APP_PASSWORD: "${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./tools/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d enrollcheck"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
   neo4j:
     image: neo4j:5.26.32-community
     ports:
@@ -17,4 +37,5 @@ services:
       timeout: 5s
       retries: 30
 volumes:
+  postgres-data:
   neo4j-data:

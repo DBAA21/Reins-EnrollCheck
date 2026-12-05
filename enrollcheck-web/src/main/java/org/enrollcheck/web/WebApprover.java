@@ -54,9 +54,9 @@ public class WebApprover implements Approver {
     this.clock = clock;
   }
 
-  /** The web's id for an action: action ids repeat across packets (every first action is a1). */
+  /** The web's id for an action: its own id, a UUID unique across packets and organizations (DR-02). */
   public static String key(String packetId, String actionId) {
-    return packetId + "~" + actionId;
+    return actionId;
   }
 
   @Override

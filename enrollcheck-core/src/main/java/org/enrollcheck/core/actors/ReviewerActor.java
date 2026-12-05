@@ -289,7 +289,7 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
     }
     var request = new LlmRequest(loop.purpose, loop.system, loop.messages, loop.tools, settings.maxTokens());
     trajectory.log(EventType.LLM_REQUEST, Map.of(
-        "purpose", loop.purpose.name(), "model", llm.model(), "messages", loop.messages.size(),
+        "purpose", loop.purpose.name(), "provider", llm.provider(), "model", llm.model(), "messages", loop.messages.size(),
         "tools", loop.tools.stream().map(ToolDef::name).toList()));
     long start = System.nanoTime();
     getContext().pipeToSelf(llm.complete(request),
@@ -347,7 +347,7 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
   private void logRetries(List<String> failures) {
     for (int i = 0; i < failures.size(); i++) {
       trajectory.log(EventType.LLM_REQUEST, Map.of(
-          "purpose", loop.purpose.name(), "model", llm.model(), "attempt", i + 2,
+          "purpose", loop.purpose.name(), "provider", llm.provider(), "model", llm.model(), "attempt", i + 2,
           "retryAfter", failures.get(i)));
     }
   }

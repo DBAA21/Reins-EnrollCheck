@@ -51,7 +51,7 @@ class LiveProgressTest {
   static class GatedLlm {
     @Bean
     @Primary
-    ReviewService gatedReviewService(WebSettings web) {
+    ReviewService gatedReviewService(WebSettings web, org.enrollcheck.core.store.InMemoryPacketData data) {
       LlmClient offline = new OfflineLlmClient();
       LlmClient gated = new LlmClient() {
         @Override
@@ -65,26 +65,27 @@ class LiveProgressTest {
           return offline.model();
         }
       };
-      return new ReviewService(web, PluginRegistry.fromClasspath(), gated, new AutoRejectApprover());
+      return new ReviewService(web, PluginRegistry.fromClasspath(), gated, new AutoRejectApprover(), data);
     }
   }
 
   @LocalServerPort int port;
 
   @Autowired PacketService packets;
+  @Autowired org.enrollcheck.core.store.UserStore users;
 
   @Test
   void thePhaseOnTheStreamFollowsTheReview() throws Exception {
     var form = Path.of("..", "plugin-stub", "samples", "missing-address", "application_form.md");
-    var created = packets.create("library-card",
+    var created = packets.create(users.findByEmail("dana@example.org").orElseThrow().orgId(), "library-card",
         Map.of("applicantName", "Riley Sample", "residency", "local", "email", "riley@example.org"),
         Map.of("application_form.md", "application_form"),
         List.of(new PacketService.Upload("application_form.md", Files.readAllBytes(form))));
 
     var client = HttpClient.newBuilder().cookieHandler(new java.net.CookieManager()).build();
-    var login = client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/login"))
+    var login = client.send(HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/auth/login"))
         .header("Content-Type", "application/json")
-        .POST(HttpRequest.BodyPublishers.ofString("{\"name\":\"dana\",\"password\":\"dana-demo\"}")).build(),
+        .POST(HttpRequest.BodyPublishers.ofString("{\"email\":\"dana@example.org\",\"password\":\"test-only-seed-password\"}")).build(),
         HttpResponse.BodyHandlers.ofString());
     assertThat(login.statusCode()).isEqualTo(200);
     var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/packets/"

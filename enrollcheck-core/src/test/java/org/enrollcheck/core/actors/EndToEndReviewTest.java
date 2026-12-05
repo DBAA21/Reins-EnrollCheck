@@ -52,6 +52,14 @@ class EndToEndReviewTest {
     assertThat(report.status()).isEqualTo(SessionStatus.COMPLETED);
     assertThat(report.error()).isNull();
 
+    // LM-09, NFR-07: every LLM call records its provider and model.
+    var llmRequests = ReviewHarness.trajectory(report).stream()
+        .filter(e -> e.eventType() == org.enrollcheck.core.model.EventType.LLM_REQUEST).toList();
+    assertThat(llmRequests).isNotEmpty().allSatisfy(e -> {
+      assertThat(e.payload()).containsKey("provider").containsEntry("model", llm.model());
+      assertThat(e.payload().get("provider")).isEqualTo(llm.provider());
+    });
+
     // A cited, verified rule finding for the missing document...
     assertThat(report.findings()).filteredOn(f -> f.origin() == Origin.RULE).singleElement().satisfies(f -> {
       assertThat(f.type()).isEqualTo(FindingType.MISSING);

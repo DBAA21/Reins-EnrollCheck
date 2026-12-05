@@ -42,9 +42,9 @@ class TrajectoryLoggerTest {
       logger.tell(new TrajectoryLogger.Log("reviewer", EventType.LLM_REQUEST, Map.of("i", i), 12L, 100L, 50L));
     }
     logger.tell(TrajectoryLogger.Log.of("session", EventType.SESSION_COMPLETED, Map.of()));
-    var probe = testKit.<Done>createTestProbe();
+    var probe = testKit.<akka.pattern.StatusReply<Done>>createTestProbe();
     logger.tell(new TrajectoryLogger.Flush(probe.getRef()));
-    probe.expectMessage(Done.getInstance());
+    assertThat(probe.receiveMessage().isSuccess()).isTrue();
 
     List<String> lines = Files.readAllLines(file);
     assertThat(lines).hasSize(22);

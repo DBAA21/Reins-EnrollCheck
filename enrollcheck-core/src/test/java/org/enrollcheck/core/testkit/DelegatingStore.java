@@ -49,11 +49,11 @@ public final class DelegatingStore implements KnowledgeStore {
   }
 
   @Override
-  public void loadPacket(Packet packet, Set<String> applicable) {
+  public void loadPacket(org.enrollcheck.core.store.OrgId orgId, Packet packet, Set<String> applicable) {
     if (failLoad) {
       throw new IllegalStateException("scripted graph failure");
     }
-    inner.loadPacket(packet, applicable);
+    inner.loadPacket(orgId, packet, applicable);
   }
 
   @Override

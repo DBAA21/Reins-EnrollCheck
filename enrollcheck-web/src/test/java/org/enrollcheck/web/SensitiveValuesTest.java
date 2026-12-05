@@ -13,7 +13,8 @@ class SensitiveValuesTest {
 
   private static StoredPacket packet(Map<String, String> applicant) {
     return new StoredPacket("p-1", "daycare-ma", applicant, java.time.LocalDate.of(2026, 9, 1), List.of(),
-        Instant.now(), PacketStatus.DONE, null, null, null, null, Map.of(), null);
+        Instant.now(), PacketStatus.DONE, null, null, null, null, Map.of(), null,
+        org.enrollcheck.core.store.OrgId.random().toString());
   }
 
   @Test

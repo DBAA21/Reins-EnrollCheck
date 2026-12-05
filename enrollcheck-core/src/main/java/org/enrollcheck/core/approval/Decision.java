@@ -4,12 +4,22 @@ import java.util.Objects;
 
 /**
  * A human's answer to one approval request. {@code editedDraft}, when not null, replaces the action's draft before it
- * runs (FR-19); it is logged with the decision.
+ * runs (FR-19); it is logged with the decision. {@code decidedById}, when the approver knows it, is the deciding
+ * user's account id: names are not unique, so the audit log records the id too (FR-16).
  */
-public record Decision(Outcome outcome, String decidedBy, String reason, String editedDraft) {
+public record Decision(Outcome outcome, String decidedBy, String reason, String editedDraft, String decidedById) {
+
+  public Decision(Outcome outcome, String decidedBy, String reason, String editedDraft) {
+    this(outcome, decidedBy, reason, editedDraft, null);
+  }
 
   public Decision(Outcome outcome, String decidedBy, String reason) {
-    this(outcome, decidedBy, reason, null);
+    this(outcome, decidedBy, reason, null, null);
+  }
+
+  /** The same decision, made by the user with this account id. */
+  public Decision byUser(String userId) {
+    return new Decision(outcome, decidedBy, reason, editedDraft, userId);
   }
 
   public enum Outcome {

@@ -34,7 +34,7 @@ class PacketUploadRulesTest {
   @TempDir Path data;
 
   private ReviewService reviews;
-  private PacketStore store;
+  private PacketRepository store;
   private PacketService packets;
 
   private static final Map<String, String> APPLICANT =
@@ -55,7 +55,7 @@ class PacketUploadRulesTest {
       }
     };
     reviews = new ReviewService(web, PluginRegistry.fromClasspath(), silent, new AutoRejectApprover());
-    store = new PacketStore(web);
+    store = TestRepos.repository(web, new org.enrollcheck.core.store.InMemoryPacketData());
     packets = new PacketService(reviews, store, web);
   }
 
@@ -86,11 +86,11 @@ class PacketUploadRulesTest {
   }
 
   private List<String> refused(Map<String, String> types, PacketService.Upload... files) {
-    var before = store.all().size();
+    var before = store.packets(TestRepos.ORG).size();
     var e = org.assertj.core.api.Assertions.catchThrowableOfType(UploadException.class,
-        () -> packets.create("library-card", APPLICANT, types, List.of(files)));
+        () -> packets.create(TestRepos.ORG, "library-card", APPLICANT, types, List.of(files)));
     assertThat(e).as("the upload should be refused").isNotNull();
-    assertThat(store.all()).hasSize(before);
+    assertThat(store.packets(TestRepos.ORG)).hasSize(before);
     return e.problems();
   }
 
@@ -102,14 +102,18 @@ class PacketUploadRulesTest {
     entries.put("__MACOSX/._form.md", bytes(10));
     entries.put(".DS_Store", bytes(10));
     entries.put("../../escape.txt", bytes(50));
-    var created = packets.create("library-card", APPLICANT,
+    var created = packets.create(TestRepos.ORG, "library-card", APPLICANT,
         Map.of("form.md", "application_form", "proof.txt", "proof_of_address", "escape.txt", "proof_of_address"),
         List.of(zip("packet.zip", entries)));
     assertThat(created.documents()).extracting(StoredPacket.StoredDocument::fileName)
         .containsExactly("form.md", "proof.txt", "escape.txt");
-    try (var files = Files.list(store.uploadFolder(created.packetId()))) {
+    // DS-07, TI-03: the files are in the FileStore, under the organization, with safe stored names.
+    assertThat(created.documents()).extracting(StoredPacket.StoredDocument::fileKey).containsExactly(
+        "packets/" + created.packetId() + "/01-form.md", "packets/" + created.packetId() + "/02-proof.txt",
+        "packets/" + created.packetId() + "/03-escape.txt");
+    try (var files = Files.list(data.resolve(TestRepos.ORG.toString()).resolve("packets").resolve(created.packetId()))) {
       assertThat(files.map(f -> f.getFileName().toString()).sorted())
-          .containsExactly("01-form.md", "02-proof.txt", "03-escape.txt", "manifest.json");
+          .containsExactly("01-form.md", "02-proof.txt", "03-escape.txt");
     }
   }
 
@@ -152,43 +156,42 @@ class PacketUploadRulesTest {
 
   @Test
   void theEndOfAReviewIsRecordedInPlainWords() {
-    var created = packets.create("library-card", APPLICANT, Map.of("x.txt", "proof_of_address"), List.of(text("x.txt", 10)));
+    var created = packets.create(TestRepos.ORG, "library-card", APPLICANT, Map.of("x.txt", "proof_of_address"), List.of(text("x.txt", 10)));
 
     packets.finish(created, null, new java.util.concurrent.TimeoutException("Ask timed out on [Actor[akka://x]]"));
-    assertThat(store.find(created.packetId()).orElseThrow().error()).isEqualTo(PacketService.STOPPED);
+    assertThat(store.find(TestRepos.ORG, created.packetId()).orElseThrow().error()).isEqualTo(PacketService.STOPPED);
 
     packets.finish(created, new ReviewSupervisor.Rejected("session abc: see the logs and its trajectory"), null);
-    var p = store.find(created.packetId()).orElseThrow();
+    var p = store.find(TestRepos.ORG, created.packetId()).orElseThrow();
     assertThat(p.status()).isEqualTo(PacketStatus.FAILED);
     assertThat(p.error()).isEqualTo(PacketService.NOT_STARTED);
   }
 
   @Test
   void aReviewStillRunningAtShutdownEndsFailedNotReviewing() throws Exception {
-    var created = packets.create("library-card", APPLICANT, Map.of("x.txt", "proof_of_address"), List.of(text("x.txt", 10)));
-    assertThat(store.find(created.packetId()).orElseThrow().status()).isEqualTo(PacketStatus.REVIEWING);
+    var created = packets.create(TestRepos.ORG, "library-card", APPLICANT, Map.of("x.txt", "proof_of_address"), List.of(text("x.txt", 10)));
+    assertThat(store.find(TestRepos.ORG, created.packetId()).orElseThrow().status()).isEqualTo(PacketStatus.REVIEWING);
 
     packets.destroy();
 
-    var p = store.find(created.packetId()).orElseThrow();
+    var p = store.find(TestRepos.ORG, created.packetId()).orElseThrow();
     assertThat(p.status()).isEqualTo(PacketStatus.FAILED);
     assertThat(p.error()).isEqualTo(PacketService.SERVER_STOPPED);
-    assertThat(Files.readString(store.folder(created.packetId()).resolve("packet.json"))).contains("\"FAILED\"");
   }
 
   @Test
   void aZipWithTooManyFilesIsRefused() throws Exception {
     var roomy = new WebSettings(data.resolve("roomy"), "fake", List.of(".pdf", ".txt", ".md", ".zip"), 1_000_000, 2_500_000);
-    var roomyStore = new PacketStore(roomy);
+    var roomyStore = TestRepos.repository(roomy, new org.enrollcheck.core.store.InMemoryPacketData());
     var service = new PacketService(reviews, roomyStore, roomy);
     var many = new LinkedHashMap<String, byte[]>();
     for (int i = 0; i < PacketService.MAX_ZIP_ENTRIES + 1; i++) {
       many.put("f" + i + ".txt", bytes(1));
     }
     var e = org.assertj.core.api.Assertions.catchThrowableOfType(UploadException.class,
-        () -> service.create("library-card", APPLICANT, Map.of(), List.of(zip("many.zip", many))));
+        () -> service.create(TestRepos.ORG, "library-card", APPLICANT, Map.of(), List.of(zip("many.zip", many))));
     assertThat(e.problems()).contains("many.zip holds too many files: the limit is 200.");
-    assertThat(roomyStore.all()).isEmpty();
+    assertThat(roomyStore.packets(TestRepos.ORG)).isEmpty();
     service.destroy();
   }
 }

@@ -2,6 +2,7 @@ package org.enrollcheck.web;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import java.io.IOException;
+import java.security.Principal;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -23,12 +24,12 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 public class PacketController {
 
   private final PacketService packets;
-  private final PacketStore store;
+  private final PacketRepository store;
   private final ReviewService reviews;
   private final PacketProgress progress;
   private final ApprovalController approvals;
 
-  public PacketController(PacketService packets, PacketStore store, ReviewService reviews, PacketProgress progress,
+  public PacketController(PacketService packets, PacketRepository store, ReviewService reviews, PacketProgress progress,
       ApprovalController approvals) {
     this.packets = packets;
     this.store = store;
@@ -48,12 +49,14 @@ public class PacketController {
   public Created create(@RequestParam(name = "pluginId", required = false) String pluginId,
       @RequestParam(name = "applicant", required = false) String applicant,
       @RequestParam(name = "documentTypes", required = false) String documentTypes,
-      @RequestParam(name = "files", required = false) List<MultipartFile> files) throws IOException {
+      @RequestParam(name = "files", required = false) List<MultipartFile> files, Principal principal)
+      throws IOException {
+    var orgId = CurrentOrg.of(principal);
     List<PacketService.Upload> uploads = new ArrayList<>();
     for (MultipartFile f : files == null ? List.<MultipartFile>of() : files) {
       uploads.add(new PacketService.Upload(f.getOriginalFilename(), f.getBytes()));
     }
-    var created = packets.create(pluginId, jsonMap(applicant, "applicant"), jsonMap(documentTypes, "documentTypes"),
+    var created = packets.create(orgId, pluginId, jsonMap(applicant, "applicant"), jsonMap(documentTypes, "documentTypes"),
         uploads);
     return new Created(created.packetId());
   }
@@ -61,26 +64,29 @@ public class PacketController {
   /** FR-26: a new review of the same packet; answers the new packet's id. */
   @PostMapping("/{packetId}/rerun")
   @ResponseStatus(HttpStatus.ACCEPTED)
-  public Created rerun(@PathVariable("packetId") String packetId) {
-    return new Created(packets.rerun(packetId).packetId());
+  public Created rerun(@PathVariable("packetId") String packetId, Principal principal) {
+    return new Created(packets.rerun(CurrentOrg.of(principal), packetId).packetId());
   }
 
   @GetMapping
-  public List<ApiViews.PacketSummary> list() {
-    return store.all().stream()
-        .map(s -> ApiViews.summary(s, ApiViews.notDismissed(store.report(s.packetId()).map(r -> r.findings())
-            .orElse(store.interim(s.packetId())), store.annotations(s.packetId())), reviews.registry().find(s.pluginId())))
+  public List<ApiViews.PacketSummary> list(Principal principal) {
+    var orgId = CurrentOrg.of(principal);
+    return store.packets(orgId).stream()
+        .map(s -> ApiViews.summary(s, ApiViews.notDismissed(store.report(orgId, s.packetId()).map(r -> r.findings())
+            .orElse(store.interim(orgId, s.packetId())), store.annotations(orgId, s.packetId())),
+            reviews.registry().find(s.pluginId())))
         .toList();
   }
 
   @GetMapping("/{packetId}")
-  public ApiViews.PacketView get(@PathVariable("packetId") String packetId) {
-    var s = store.find(packetId).orElseThrow(() -> new NotFoundException("There is no packet " + packetId + "."));
+  public ApiViews.PacketView get(@PathVariable("packetId") String packetId, Principal principal) {
+    var orgId = CurrentOrg.of(principal);
+    var s = store.find(orgId, packetId).orElseThrow(() -> new NotFoundException("There is no packet " + packetId + "."));
     var plugin = reviews.registry().find(s.pluginId())
-        .orElseThrow(() -> new NotFoundException("The domain of packet " + packetId + " is no longer installed."));
-    return ApiViews.packet(s, store.report(packetId), plugin, reviews.settings().approvalTiming().maxReminders(),
-        progress.phase(packetId), approvals.waitingFor(packetId), store.interim(packetId), store.annotations(packetId),
-        store.decisions(packetId), store.sensitive(packetId, plugin));
+        .orElseThrow(() -> new NotFoundException("The checklist of packet " + packetId + " is no longer installed."));
+    return ApiViews.packet(s, store.report(orgId, packetId), plugin, reviews.settings().approvalTiming().maxReminders(),
+        progress.phase(packetId), approvals.waitingFor(orgId, packetId), store.interim(orgId, packetId),
+        store.annotations(orgId, packetId), store.decisions(orgId, packetId), store.sensitive(orgId, packetId, plugin));
   }
 
   /**
@@ -88,8 +94,9 @@ public class PacketController {
    * (READING, LOOKING_UP, CHECKING, DOUBLE_CHECKING, PREPARING, DONE, FAILED); the stream ends after DONE or FAILED.
    */
   @GetMapping(path = "/{packetId}/events", produces = "text/event-stream")
-  public SseEmitter events(@PathVariable("packetId") String packetId) {
-    var s = store.find(packetId).orElseThrow(() -> new NotFoundException("There is no packet " + packetId + "."));
+  public SseEmitter events(@PathVariable("packetId") String packetId, Principal principal) {
+    // TI-05: only a packet of the signed-in user's organization can be followed.
+    var s = store.find(CurrentOrg.of(principal), packetId).orElseThrow(() -> new NotFoundException("There is no packet " + packetId + "."));
     return progress.follow(packetId, ApiViews.phase(s.status()));
   }
 

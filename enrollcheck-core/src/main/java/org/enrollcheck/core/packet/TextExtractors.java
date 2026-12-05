@@ -14,7 +14,11 @@ public final class TextExtractors {
   private TextExtractors() {}
 
   public static Optional<DocumentTextExtractor> forFile(Path file) {
-    String name = file.getFileName().toString();
+    return forName(file.getFileName().toString());
+  }
+
+  /** By a file name's extension. */
+  public static Optional<DocumentTextExtractor> forName(String name) {
     int dot = name.lastIndexOf('.');
     if (dot < 0) {
       return Optional.empty();

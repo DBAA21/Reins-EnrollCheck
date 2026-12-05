@@ -1,24 +1,35 @@
 package org.enrollcheck.web;
 
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.util.List;
+import org.enrollcheck.core.store.Role;
+import org.enrollcheck.core.store.UserStore;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
-import org.springframework.security.core.userdetails.User;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
 
 /**
- * UI-13: every API call needs a signed-in user, except signing in; signed-out callers get 401 with a plain message
- * (the page itself, its assets and the sign-in screen load without one). Sign-in is a JSON call that starts a
- * session (cookie {@code SameSite=Strict}); state-changing requests from another origin are refused (OriginCheck).
+ * Sign-in and roles (AC-01, AC-04, AC-05, UI-13, TI-07):
+ *
+ * <ul>
+ *   <li>Signing in and out need no session; everything else under {@code /api} does, and signed-out callers get 401
+ *       with a plain message. The page, its assets and the sign-in screen load without one.
+ *   <li>{@code /api/platform/**} is for platform admins only, {@code /api/admin/**} for Org admins only, and the rest
+ *       of the API (packets, approvals, audit) for Org admins and Staff: a platform admin sees no packet data.
+ *   <li>Users come from the {@link UserStore}; people sign in with their email. A disabled account can't sign in.
+ * </ul>
+ *
+ * <p>The session cookie is {@code SameSite=Strict} and HttpOnly; state-changing requests from another origin are
+ * refused (OriginCheck).
  */
 @Configuration
 public class SecurityConfig {
@@ -29,11 +40,9 @@ public class SecurityConfig {
   }
 
   @Bean
-  UserDetailsService users(Accounts accounts) {
-    List<org.springframework.security.core.userdetails.UserDetails> users = accounts.accounts().stream()
-        .map(a -> User.withUsername(a.name()).password(a.passwordHash()).roles(a.role().name()).build())
-        .toList();
-    return new InMemoryUserDetailsManager(users);
+  UserDetailsService users(UserStore users) {
+    return email -> users.findByEmail(email).map(SignedInUser::new)
+        .orElseThrow(() -> new UsernameNotFoundException("no account"));
   }
 
   @Bean
@@ -42,25 +51,40 @@ public class SecurityConfig {
   }
 
   @Bean
-  SecurityFilterChain api(HttpSecurity http, SecurityContextRepository contexts,
+  SecurityFilterChain api(HttpSecurity http, SecurityContextRepository contexts, UserStore users,
       @Value("${enrollcheck.web.allowed-origins:}") List<String> allowedOrigins) throws Exception {
+    String platformAdmin = Role.PLATFORM_ADMIN.name();
+    String orgAdmin = Role.ORG_ADMIN.name();
+    String staff = Role.STAFF.name();
     http
         .addFilterBefore(new OriginCheck(allowedOrigins.stream().filter(o -> !o.isBlank()).toList()),
+            org.springframework.security.web.context.SecurityContextHolderFilter.class)
+        // AC-04, AC-06: the account is read again on every request, before any role check.
+        .addFilterAfter(new CurrentAccountFilter(users),
             org.springframework.security.web.context.SecurityContextHolderFilter.class)
         .csrf(c -> c.disable())
         .securityContext(c -> c.securityContextRepository(contexts))
         .authorizeHttpRequests(a -> a
-            .requestMatchers("/api/login").permitAll()
-            .requestMatchers("/api/**").authenticated()
+            .requestMatchers("/api/auth/login", "/api/auth/logout").permitAll()
+            .requestMatchers("/api/me").authenticated()
+            .requestMatchers("/api/platform/**").hasRole(platformAdmin)
+            .requestMatchers("/api/admin/**").hasRole(orgAdmin)
+            .requestMatchers("/api/**").hasAnyRole(orgAdmin, staff)
             .anyRequest().permitAll())
-        .exceptionHandling(e -> e.authenticationEntryPoint((req, res, ex) -> {
-          res.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-          res.setContentType("application/json");
-          res.getWriter().write("{\"message\":\"Sign in to continue.\",\"problems\":[\"Sign in to continue.\"]}");
-        }))
+        .exceptionHandling(e -> e
+            .authenticationEntryPoint((req, res, ex) -> write(res, HttpServletResponse.SC_UNAUTHORIZED,
+                "Sign in to continue."))
+            .accessDeniedHandler((req, res, ex) -> write(res, HttpServletResponse.SC_FORBIDDEN,
+                "Your account can't do this.")))
         .formLogin(f -> f.disable())
         .httpBasic(b -> b.disable())
         .logout(l -> l.disable());
     return http.build();
+  }
+
+  private static void write(HttpServletResponse res, int status, String message) throws IOException {
+    res.setStatus(status);
+    res.setContentType("application/json");
+    res.getWriter().write("{\"message\":\"" + message + "\",\"problems\":[\"" + message + "\"]}");
   }
 }

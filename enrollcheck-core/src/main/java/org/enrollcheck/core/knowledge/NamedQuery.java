@@ -31,10 +31,11 @@ public enum NamedQuery {
 
   /** KR-06: the only write a review makes. It never touches regulation nodes (KR-05). */
   LOAD_PACKET(Kind.PACKET, "load-packet",
-      Set.of("pluginId", "packetId", "asOfDate", "attributesJson", "documents", "applicable")),
+      Set.of("orgId", "pluginId", "packetId", "asOfDate", "attributesJson", "documents", "applicable")),
 
-  MISSING_DOCUMENTS(Kind.READ, "missing-documents", Set.of("pluginId", "packetId"), true),
-  REQUIREMENTS_FOR(Kind.READ, "requirements-for", Set.of("pluginId", "packetId"), true),
+  /** TI-04: packet queries take the organization from the session's retriever, never from the model (KR-07). */
+  MISSING_DOCUMENTS(Kind.READ, "missing-documents", Set.of("orgId", "pluginId", "packetId"), true),
+  REQUIREMENTS_FOR(Kind.READ, "requirements-for", Set.of("orgId", "pluginId", "packetId"), true),
   CITATIONS_FOR(Kind.READ, "citations-for", Set.of("pluginId", "requirementId"), true),
   PASSAGES_FOR_REQUIREMENTS(Kind.READ, "passages-for-requirements", Set.of("pluginId", "requirementIds")),
   SEARCH_REGULATIONS(Kind.READ, "search-regulations", Set.of("pluginId", "embedding", "candidates", "k")),

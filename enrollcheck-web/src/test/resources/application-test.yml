@@ -1,0 +1,14 @@
+# Test profile (DR-01, DR-18): in-memory stores, the offline LLM, and a seeded organization. The passwords below are
+# test-only fixtures for unit tests; nothing outside src/test uses them (AC-02).
+ENROLLCHECK_ADMIN_EMAIL: platform-admin@example.org
+ENROLLCHECK_ADMIN_PASSWORD: test-only-platform-admin
+ENROLLCHECK_SEED_PASSWORD: test-only-seed-password
+enrollcheck:
+  web:
+    store: memory
+    llm: fake
+  seed:
+    organization: Test organization
+    users:
+      - { name: alex, email: alex@example.org, role: ORG_ADMIN }
+      - { name: dana, email: dana@example.org, role: STAFF }

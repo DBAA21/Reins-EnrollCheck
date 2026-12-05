@@ -26,7 +26,7 @@ import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequ
 /** M1 through the REST API: GET /api/plugins, POST/GET /api/packets, with the offline LLM (no key, no cost). */
 @SpringBootTest
 @AutoConfigureMockMvc
-@org.springframework.security.test.context.support.WithMockUser(username = "dana", roles = "STAFF")
+@WithOrgUser
 class PacketApiTest {
 
   @TempDir static Path data;
@@ -40,6 +40,8 @@ class PacketApiTest {
   }
 
   @Autowired MockMvc mvc;
+  @Autowired org.enrollcheck.core.store.UserStore users;
+  @Autowired org.enrollcheck.core.store.AuditStore auditStore;
 
   @Value("${server.address}") String address;
 
@@ -143,12 +145,13 @@ class PacketApiTest {
     assertThat(finding.get("evidence").get(0).get("packetDocuments").get(0).asText()).isEqualTo("d1");
     JsonNode waiting = p.get("actions").get(0);
     assertThat(waiting.get("status").asText()).isEqualTo("PENDING_APPROVAL");
-    assertThat(waiting.get("actionId").asText()).isEqualTo(id + "~a1");
+    String actionId = waiting.get("actionId").asText();
+    assertThat(java.util.UUID.fromString(actionId)).as("DR-02: a UUID, no per-packet counter").isNotNull();
     assertThat(waiting.get("recipientEmail").asText()).isEqualTo("riley@example.org");
     assertThat(Instant.parse(waiting.get("escalatesAt").asText())).isAfter(Instant.parse(waiting.get("createdAt").asText()));
 
     JsonNode decided = json(mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
-            .post("/api/approvals/" + id + "~a1").contentType("application/json").content("{\"decision\":\"APPROVE\"}"))
+            .post("/api/approvals/" + actionId).contentType("application/json").content("{\"decision\":\"APPROVE\"}"))
         .andExpect(status().isOk()));
     assertThat(decided.get("decidedBy").asText()).isEqualTo("dana");
 
@@ -158,11 +161,16 @@ class PacketApiTest {
     JsonNode executed = p.get("actions").get(0);
     assertThat(executed.get("status").asText()).isEqualTo("EXECUTED");
     assertThat(executed.get("decidedBy").asText()).isEqualTo("dana");
-    assertThat(Path.of(executed.get("outboxFile").asText())).exists();
+    // FR-18: the approved email is in the organization's outbox (a store record, not a file).
+    assertThat(executed.get("outboxFile").asText()).startsWith("outbox:");
+    assertThat(json(mvc.perform(get("/api/outbox")).andExpect(status().isOk())).findValuesAsText("packetId"))
+        .contains(id);
 
     JsonNode list = json(mvc.perform(get("/api/packets")).andExpect(status().isOk()));
     assertThat(list.findValuesAsText("packetId")).contains(id);
-    assertThat(Files.exists(data.resolve("packets").resolve(id).resolve("upload").resolve("manifest.json"))).isTrue();
+    // DS-07, TI-03: the upload is in the FileStore under the packet's organization.
+    String orgId = users.findByEmail("dana@example.org").orElseThrow().orgId().toString();
+    assertThat(data.resolve(orgId).resolve("packets").resolve(id)).isDirectory();
   }
 
   @Test
@@ -253,7 +261,7 @@ class PacketApiTest {
 
     e = json(mvc.perform(upload("no-such-domain", APPLICANT).file(file(form)).param("documentTypes", typed))
         .andExpect(status().isBadRequest()));
-    assertThat(e.get("message").asText()).isEqualTo("Choose one of the installed domains.");
+    assertThat(e.get("message").asText()).isEqualTo("Choose one of the installed checklists.");
 
     e = json(mvc.perform(upload("library-card", APPLICANT)).andExpect(status().isBadRequest()));
     assertThat(e.get("message").asText()).isEqualTo("Add at least one document.");
@@ -261,7 +269,7 @@ class PacketApiTest {
     e = json(mvc.perform(upload("library-card", APPLICANT).file(file(form))
             .param("documentTypes", "{\"application_form.md\":\"made-up\"}"))
         .andExpect(status().isBadRequest()));
-    assertThat(e.get("message").asText()).contains("not one this domain uses");
+    assertThat(e.get("message").asText()).contains("not one this checklist uses");
 
     e = json(mvc.perform(upload("library-card", "not json").file(file(form)).param("documentTypes", typed))
         .andExpect(status().isBadRequest()));
@@ -338,9 +346,9 @@ class PacketApiTest {
         .getContentAsString();
     assertThat(audit).contains("••••").doesNotContain("2023-05-17");
     assertThat(raw).doesNotContain("2023-05-17");
-    // The unmasked audit log stays on disk for the operator.
+    // The unmasked audit log stays in the audit store for the operator.
     String sessionId = Json.mapper().readTree(raw.lines().findFirst().orElseThrow()).get("sessionId").asText();
-    assertThat(Files.readString(data.resolve("sessions").resolve("trajectories").resolve(sessionId + ".jsonl")))
-        .contains("2023-05-17");
+    var orgId = users.findByEmail("dana@example.org").orElseThrow().orgId();
+    assertThat(Json.mapper().writeValueAsString(auditStore.events(orgId, sessionId))).contains("2023-05-17");
   }
 }

@@ -18,7 +18,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.security.test.context.support.WithAnonymousUser;
-import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -30,7 +29,7 @@ import org.springframework.test.web.servlet.ResultActions;
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@WithMockUser(username = "dana", roles = "STAFF")
+@WithOrgUser
 class FrontendApiExtrasTest {
 
   @TempDir static Path data;
@@ -96,16 +95,16 @@ class FrontendApiExtrasTest {
     var plugin = PluginRegistry.fromClasspath().find("daycare-ma").orElseThrow();
     var s = new StoredPacket("p-1", "daycare-ma", Map.of("childName", "Jordan Sample", "parentName", "Casey Sample"),
         LocalDate.of(2026, 9, 1), List.of(), Instant.now(), PacketStatus.NEEDS_APPROVAL, null, null, null, null,
-        Map.of(), null);
-    var view = new ApiViews.ActionView("p-1~a1", "p-1", "daycare-ma", "Jordan Sample", "reminder_email", "parent",
+        Map.of(), null, org.enrollcheck.core.store.OrgId.random().toString());
+    var view = new ApiViews.ActionView("6f1c1d1e-0000-4000-8000-0000000000a1", "p-1", "daycare-ma", "Jordan Sample", "reminder_email", "parent",
         "", "casey@example.org", "", "Hello", List.of(), "PENDING_APPROVAL", Instant.now(), 0, 3, null, null, null,
-        null, null, null).addressed(plugin, s);
+        null, null, null, null).addressed(plugin, s);
     assertThat(view.subject()).isEqualTo("Enrollment records for Jordan Sample: items still needed");
     assertThat(view.recipientName()).isEqualTo("Casey Sample");
 
-    var unknownType = new ApiViews.ActionView("p-1~a2", "p-1", "daycare-ma", "Jordan Sample", "other", "parent",
-        "", "", "", "Hello", List.of(), "PENDING_APPROVAL", Instant.now(), 0, 3, null, null, null, null, null, null)
-        .addressed(plugin, s);
+    var unknownType = new ApiViews.ActionView("6f1c1d1e-0000-4000-8000-0000000000a2", "p-1", "daycare-ma", "Jordan Sample", "other", "parent",
+        "", "", "", "Hello", List.of(), "PENDING_APPROVAL", Instant.now(), 0, 3, null, null, null, null, null, null,
+        null).addressed(plugin, s);
     assertThat(unknownType.subject()).isEmpty();
     assertThat(unknownType.recipientName()).isEmpty();
   }

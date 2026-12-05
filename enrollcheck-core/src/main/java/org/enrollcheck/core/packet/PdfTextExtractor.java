@@ -15,15 +15,26 @@ public final class PdfTextExtractor implements DocumentTextExtractor {
   @Override
   public List<Page> extract(Path file) throws IOException {
     try (PDDocument pdf = Loader.loadPDF(file.toFile())) {
-      PDFTextStripper stripper = new PDFTextStripper();
-      int count = pdf.getNumberOfPages();
-      List<Page> pages = new ArrayList<>(count);
-      for (int i = 1; i <= count; i++) {
-        stripper.setStartPage(i);
-        stripper.setEndPage(i);
-        pages.add(new Page(i, stripper.getText(pdf)));
-      }
-      return pages;
+      return pages(pdf);
     }
+  }
+
+  @Override
+  public List<Page> extract(byte[] content) throws IOException {
+    try (PDDocument pdf = Loader.loadPDF(content)) {
+      return pages(pdf);
+    }
+  }
+
+  private static List<Page> pages(PDDocument pdf) throws IOException {
+    PDFTextStripper stripper = new PDFTextStripper();
+    int count = pdf.getNumberOfPages();
+    List<Page> pages = new ArrayList<>(count);
+    for (int i = 1; i <= count; i++) {
+      stripper.setStartPage(i);
+      stripper.setEndPage(i);
+      pages.add(new Page(i, stripper.getText(pdf)));
+    }
+    return pages;
   }
 }

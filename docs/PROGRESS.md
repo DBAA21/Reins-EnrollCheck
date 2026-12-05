@@ -20,6 +20,93 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
 - Next:
 -->
 
+### 2026-12-04 — M1-b: tenant data path, isolation suite (branch `m1b-tenant-data`, stacked on M1-a)
+- Done, in three commits:
+  - **B1 (core):**
+    - OrgId runs through `SubmitPacket` and `SessionActor`; the retriever fixes it for the graph, and packet nodes and queries carry it (TI-04, KR-07).
+    - `AuditSink` and `ReportSink` in SessionDeps. The logger's Flush reports write failures, and the session then FAILS.
+    - Action ids are UUIDs; provider is recorded on LLM events (LM-09).
+  - **B2 (store):** core `PacketStore`, `ReviewStore`, `AuditStore` and `OutboxStore` with in-memory versions; Flyway V3 and `PgPacketData`. The audit log is insert-only for the app role (DS-02).
+  - **B3 (web):**
+    - `PacketRepository` replaces the file-and-map PacketStore; every controller takes its OrgId from the session.
+    - Uploads go through FileStore (`PacketAssembler` reads text from bytes), and the restart sweep runs in every organization.
+    - `/api/plugins` lists only enabled domains, plus `GET/PUT /api/admin/plugins` (PI-01); `editedBy` on actions.
+- Tests:
+  - New: `IsolationSuiteTest` (3: endpoint coverage, two-organization isolation, LM-02 with a fresh organization); `NoClientOrgIdTest` (TI-02); `WebBoundaryTest` +2 (TI-01, DS-07); `InMemoryPacketDataTest` (3); `CoreBoundaryTest` +1 (LM-01); TI-04 in Neo4j and in memory; LM-09 on the end-to-end review.
+  - New integration tests: `PgStoresIT` +3 (packet data scoping, DS-02 update/delete denied, outbox once); `SessionPersistenceIT` +1 (a review stored under its organization on PostgreSQL).
+  - Changed with the requirements:
+    - UUID action ids instead of `a1`, and the web key is the action id;
+    - the outbox is a store record (`outbox:<id>`), not a file;
+    - packets live in the store, not in packet.json, and uploads are in the organization's FileStore folder;
+    - the unmasked audit log is in the audit store;
+    - `WebApproverTest`'s "same action id in two packets" became "two packets' requests are separate", because ids no longer repeat;
+    - `@WithMockUser` became `@WithOrgUser`, a seeded user with an organization.
+- Evidence:
+  - `mvn -q test`, exit 0: 490 tests (cli 81, core 223, plugin-api 20, testkit 11, store 6, web 91, daycare 30, onboarding 23, stub 5), 0 failures.
+  - Integration tests: `PgStoresIT` 8/8; `SessionPersistenceIT` 3/3; `Neo4jKnowledgeStoreIT` 10/10.
+- Left for M1-c: deployment readiness (health, Docker, JSON logs, graceful shutdown, headers, CSRF, EncryptionService, Notifier, upload checks by content). Pending approvals still live in memory (DR-11, M3).
+- Spec review fixes (commit after 4a63c63):
+  - An approved action runs only after the logger confirms its APPROVED decision is written (`SessionActor.confirming`, NFR-01, FR-16). If the audit log fails, the session ends FAILED and the written report says FAILED as well (FR-22).
+  - Inserts that are retried after a commit whose reply was lost no longer fail: an audit event, an outbox message or a mark keeps one id across attempts, with `on conflict (id) do nothing` (NFR-04).
+  - Flyway V4 (additive):
+    - review runs and finding marks reference `(org_id, packet_id)`, so a row can't point at another organization's packet;
+    - each finding has at most one mark of each kind;
+    - saving a packet id owned by another organization throws, in both stores.
+  - APPROVAL_DECIDED records `decidedById`, the deciding user's account id (FR-16).
+  - DS-07 ArchUnit rule for core (`CoreBoundaryTest`): file access only through FileStore or the listed CLI/test file adapters.
+  - `IsolationSuiteTest` rewritten (TI-06):
+    - coverage counts the endpoints the test actually called; a mapping without an HTTP method fails the check;
+    - both organizations own a packet and try each other's ids, as Staff and as Org admin;
+    - LM-09 requires at least one LLM call.
+  - Smaller fixes:
+    - files of an upload that fails before its packet is saved are deleted;
+    - interim findings are dropped once the report is saved;
+    - the page-text cache is bounded.
+  - Tests:
+    - new `SessionAuditFailureTest` (4), `CoreBoundaryTest` +1;
+    - `PgStoresIT`: V4 constraints, idempotent outbox insert, and a cross-organization save now asserted to throw (it used to pass silently).
+  - Evidence:
+    - `mvn -q test`, exit 0: 495 tests, 0 failures;
+    - `PgStoresIT` 8/8, `SessionPersistenceIT` 3/3.
+  - Known issues:
+    - A mark is two writes (the audit event, then the mark). If two server instances race, the loser gets 409 but its audit event stays. Fixing that needs one transaction across both stores.
+    - The live-progress listener still receives an event whose write failed. Execution is guarded by the flush, so nothing runs because of it.
+
+### 2026-12-03 — M1-a: store, organizations, sign-in (branch `m1a-store-auth`)
+- Plan: the M1 plan (three sub-slices), approved by the owner with its recommendations; see DECISIONS "M1 under v0.3".
+- Done:
+  - New module `enrollcheck-store`: Flyway V1 (`organizations`, `organization_plugins`, `users`; uuid PKs, timestamptz) and V2 (Spring Session tables). `PgDatabase` (owner migrates, app role connects), `PgOrganizationStore`, `PgUserStore`.
+  - Core `core.store`: `OrgId`, `Role`, `Organization`, `UserAccount`, `OrganizationStore`, `UserStore`, in-memory versions, `StoreUnavailableException`.
+  - Web:
+    - Sign-in: email login at `/api/auth/login`, `/api/auth/logout`, `/api/me` (the frontend's CurrentUser), with `SignedInUser` as a serializable principal. Roles by path: platform, admin, packets.
+    - Admin APIs: `/api/platform/organizations`, `/api/admin/users`.
+    - Startup and config: `FirstPlatformAdmin`, `SeedData`, `RequiredSettings`, profiles local, test and prod, Spring Session JDBC.
+    - Removed: `Accounts` and `SessionController`, along with the demo password hashes in application.yml.
+  - docker compose: a `postgres:17.7` service with an app-role init script (checked in a throwaway container).
+  - README: local setup with `.env`.
+- Tests:
+  - Existing web tests moved to `/api/auth/login` and the seeded test users. Assertions changed only where the requirement did: the email field, "That email and password…", role ORG_ADMIN instead of ADMIN.
+  - New: `InMemoryStoresTest` (4), `PgDatabaseSettingsTest` (3), `AuthApiTest` (6), `AdminApiTest` (5), `StartupRulesTest` (6).
+  - New integration tests: `PgStoresIT` (4) and `SessionPersistenceIT` (1, DR-03: signed in across a restart on PostgreSQL).
+- Evidence:
+  - `mvn -q test`, exit 0: 469 tests (cli 81, core 217, plugin-api 20, testkit 11, store 3, web 79, daycare 30, onboarding 23, stub 5), 0 failures.
+  - `mvn -q verify -Pintegration -pl enrollcheck-store`: `PgStoresIT` 4/4 on postgres:17.7.
+  - `-pl enrollcheck-web -Dit.test=SessionPersistenceIT`: 1/1.
+- Known gap: packets, approvals and audit logs are not yet org-scoped (M1-b). CSRF tokens come in M1-c.
+- Spec review (spec-reviewer subagent), fixed in a second commit:
+  - 1, high: account changes didn't reach existing sessions, and a demoted admin could re-promote themselves. Fixed by `CurrentAccountFilter`.
+  - 2–3: the last-admin rule wrongly counted a disabled admin; its test never reached it. Fixed, and tested properly.
+  - 4: organization creation is atomic, with a unique name index.
+  - 5: a startup test depended on the shell environment.
+  - 6: a disabled account no longer answers faster.
+  - 7: emails are capped at 100 characters.
+  - 8: retry tests added; a retried insert is no longer mislabeled as a duplicate.
+  - 9: tests added for the session id change and the dropped hash.
+  - 11: prod refuses in-memory stores, and `RequiredSettings` now runs before any bean. Prod on PostgreSQL is tested in `SessionPersistenceIT`.
+  - 10, 12: recorded in DECISIONS.
+  - New tests: `JdbcRetryTest` (3); `InMemoryStoresTest` +1; `PgStoresIT` +1; `SessionPersistenceIT` +1; `AdminApiTest` +4; `AuthApiTest` +1; `StartupRulesTest` (reworked, 7).
+  - After the fixes: `mvn -q test`, exit 0: 479 tests, 0 failures. `PgStoresIT` 5/5 and `SessionPersistenceIT` 2/2 on postgres:17.7.
+
 ### 2026-12-03 — Deployment readiness rules (D19) (branch `deployment-readiness`)
 - Done:
   - CLAUDE.md "Deployment readiness (decision)".

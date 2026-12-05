@@ -23,7 +23,7 @@ class OutboxExecutorTest {
   void writesOneFileWithTheDraft() throws Exception {
     var outbox = out.resolve("outbox");
 
-    Path file = new OutboxExecutor(outbox).execute("s-1", "p-1", APPROVED);
+    Path file = Path.of(new OutboxExecutor(outbox).execute(org.enrollcheck.core.store.OrgId.DEVELOPER, "s-1", "p-1", APPROVED));
 
     assertThat(file).isEqualTo(outbox.resolve("s-1-a1.txt"));
     assertThat(Files.list(outbox)).hasSize(1);
@@ -36,9 +36,9 @@ class OutboxExecutorTest {
   @Test
   void neverOverwritesAnEarlierFile() throws Exception {
     var executor = new OutboxExecutor(out);
-    executor.execute("s-1", "p-1", APPROVED);
+    executor.execute(org.enrollcheck.core.store.OrgId.DEVELOPER, "s-1", "p-1", APPROVED);
 
-    assertThatThrownBy(() -> executor.execute("s-1", "p-1", APPROVED))
+    assertThatThrownBy(() -> executor.execute(org.enrollcheck.core.store.OrgId.DEVELOPER, "s-1", "p-1", APPROVED))
         .isInstanceOf(java.nio.file.FileAlreadyExistsException.class);
   }
 }

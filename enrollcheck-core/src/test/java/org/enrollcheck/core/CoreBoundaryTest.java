@@ -32,6 +32,44 @@ class CoreBoundaryTest {
       .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
       .importPackages("org.enrollcheck.core");
 
+  /**
+   * DS-07: core code reaches files only through FileStore. The exceptions are the FileStore's local adapter and the
+   * folder-and-file adapters the CLI and the tests use (packet folders, JSONL audit logs, report.json, the outbox
+   * folder, the output-dir setting). The web app uses none of them for organization data: it passes store-backed
+   * sinks and reads uploads through FileStore (WebBoundaryTest checks web code).
+   */
+  static final java.util.Set<String> FILE_ADAPTERS = java.util.Set.of(
+      "org.enrollcheck.core.files.LocalFileStore",
+      "org.enrollcheck.core.config.EnrollCheckSettings",
+      "org.enrollcheck.core.packet.ManifestLoader",
+      "org.enrollcheck.core.packet.TextExtractors",
+      "org.enrollcheck.core.packet.DocumentTextExtractor",
+      "org.enrollcheck.core.packet.PlainTextExtractor",
+      "org.enrollcheck.core.packet.PdfTextExtractor",
+      "org.enrollcheck.core.report.JsonlAuditSink",
+      "org.enrollcheck.core.report.ReportWriter",
+      "org.enrollcheck.core.report.ApprovalAudit",
+      "org.enrollcheck.core.report.TrajectoryAppender",
+      "org.enrollcheck.core.action.OutboxExecutor",
+      "org.enrollcheck.core.actors.TrajectoryLogger",
+      "org.enrollcheck.core.actors.TrajectoryLogger$SingleFileSink",
+      "org.enrollcheck.core.actors.SessionDeps");
+
+  @Test
+  void coreReachesFilesOnlyThroughTheFileStoreOrTheListedFileAdapters() {
+    noClasses().that(new com.tngtech.archunit.base.DescribedPredicate<com.tngtech.archunit.core.domain.JavaClass>(
+            "are not listed file adapters") {
+          @Override
+          public boolean test(com.tngtech.archunit.core.domain.JavaClass c) {
+            return !FILE_ADAPTERS.contains(c.getName());
+          }
+        })
+        .should().dependOnClassesThat().resideInAPackage("java.nio.file..")
+        .orShould().dependOnClassesThat().belongToAnyOf(java.io.File.class, java.io.FileInputStream.class,
+            java.io.FileOutputStream.class)
+        .check(CORE);
+  }
+
   @Test
   void coreDoesNotDependOnPlugins() {
     noClasses().that().resideInAPackage("org.enrollcheck.core..")
@@ -99,5 +137,14 @@ class CoreBoundaryTest {
       }
     }
     throw new IllegalStateException("cannot find enrollcheck-core/src/main from " + Path.of("").toAbsolutePath());
+  }
+
+  /** LM-01: no provider SDK outside its adapter class; everything else goes through LlmClient. */
+  @Test
+  void theProviderSdkIsUsedOnlyInItsAdapter() {
+    // The adapter and its own nested classes (lambdas, records) may use the SDK; nothing else.
+    noClasses().that().haveNameNotMatching("org\\.enrollcheck\\.core\\.llm\\.AnthropicLlmClient(\\$.*)?")
+        .should().dependOnClassesThat().resideInAPackage("com.anthropic..")
+        .check(CORE);
   }
 }

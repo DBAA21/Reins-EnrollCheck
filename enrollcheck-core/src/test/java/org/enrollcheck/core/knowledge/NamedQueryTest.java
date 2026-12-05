@@ -52,7 +52,7 @@ class NamedQueryTest {
   @Test
   void missingOrExtraParametersAreRejected() {
     assertThatThrownBy(() -> NamedQuery.MISSING_DOCUMENTS.check(Map.of("pluginId", "p")))
-        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("[packetId, pluginId]");
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("[orgId, packetId, pluginId]");
     assertThatThrownBy(() -> NamedQuery.MISSING_DOCUMENTS.check(
         Map.of("pluginId", "p", "packetId", "x", "cypher", "MATCH (n) DETACH DELETE n")))
         .isInstanceOf(IllegalArgumentException.class);

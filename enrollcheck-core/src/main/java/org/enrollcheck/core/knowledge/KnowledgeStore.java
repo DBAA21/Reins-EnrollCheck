@@ -7,7 +7,8 @@ import org.enrollcheck.api.model.Packet;
 
 /**
  * Regulation passages and graph facts for retrieval (FR-08, SPEC section 6). Every call is filtered
- * by plugin, so one domain never sees another's regulations (KR-03). Implementations may block;
+ * by plugin, so one domain never sees another's regulations (KR-03), and every packet node and packet query by
+ * organization, so one organization never sees another's packets (TI-04). Implementations may block;
  * callers run them on the blocking dispatcher.
  */
 public interface KnowledgeStore {
@@ -25,7 +26,7 @@ public interface KnowledgeStore {
    * Writes the packet, its documents and SUBJECT_TO edges to the applicable requirements (KR-06).
    * The only write a review makes; it never changes regulation nodes (KR-05).
    */
-  void loadPacket(Packet packet, Set<String> applicableRequirementIds);
+  void loadPacket(org.enrollcheck.core.store.OrgId orgId, Packet packet, Set<String> applicableRequirementIds);
 
   /**
    * Runs one tool-visible named query (KR-07). Every parameter comes from code, never from the LLM.

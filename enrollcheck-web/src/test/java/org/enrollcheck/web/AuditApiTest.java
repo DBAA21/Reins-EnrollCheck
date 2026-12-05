@@ -40,7 +40,8 @@ class AuditApiTest {
   }
 
   @Autowired MockMvc mvc;
-  @Autowired PacketStore store;
+  @Autowired PacketRepository store;
+  @Autowired org.enrollcheck.core.store.UserStore users;
 
   private static JsonNode json(ResultActions r) throws Exception {
     return Json.mapper().readTree(r.andReturn().getResponse().getContentAsString());
@@ -48,8 +49,9 @@ class AuditApiTest {
 
   private MockHttpSession dana() throws Exception {
     var session = new MockHttpSession();
-    mvc.perform(post("/api/login").session(session).contentType("application/json")
-        .content("{\"name\":\"dana\",\"password\":\"dana-demo\"}")).andExpect(status().isOk());
+    mvc.perform(post("/api/auth/login").session(session).contentType("application/json")
+        .content("{\"email\":\"dana@example.org\",\"password\":\"test-only-seed-password\"}"))
+        .andExpect(status().isOk());
     return session;
   }
 
@@ -75,7 +77,9 @@ class AuditApiTest {
             .param("documentTypes", "{\"application_form.md\":\"application_form\"}"))
         .andExpect(status().isAccepted())).get("packetId").asText();
     await(s, id, Set.of("NEEDS_APPROVAL"));
-    mvc.perform(post("/api/approvals/" + id + "~a1").session(s).contentType("application/json")
+    String actionId = json(mvc.perform(get("/api/packets/" + id).session(s))).get("actions").get(0).get("actionId")
+        .asText();
+    mvc.perform(post("/api/approvals/" + actionId).session(s).contentType("application/json")
         .content("{\"decision\":\"APPROVE\"}")).andExpect(status().isOk());
     await(s, id, Set.of("DONE"));
     return id;
@@ -113,7 +117,9 @@ class AuditApiTest {
 
     // The outbox lists the saved document request.
     JsonNode outbox = json(mvc.perform(get("/api/outbox").session(s)).andExpect(status().isOk()));
-    assertThat(outbox.findValuesAsText("actionId")).contains(id + "~a1");
+    String actionId = json(mvc.perform(get("/api/packets/" + id).session(s))).get("actions").get(0).get("actionId")
+        .asText();
+    assertThat(outbox.findValuesAsText("actionId")).contains(actionId);
   }
 
   @Test
@@ -158,12 +164,13 @@ class AuditApiTest {
   void anUnsupportedFindingCanBeMarkedReviewed() throws Exception {
     var s = dana();
     String id = reviewedAndApproved(s);
-    var report = store.report(id).orElseThrow();
+    var orgId = users.findByEmail("dana@example.org").orElseThrow().orgId();
+    var report = store.report(orgId, id).orElseThrow();
     var f = report.findings().get(0);
     var broken = new org.enrollcheck.core.model.Finding(f.findingId(), f.requirementId(), f.ruleId(), f.type(),
         f.origin(), f.summary(), f.description(), f.evidence(), List.of(new Citation("made-up", "nowhere#1", "?")),
         f.status(), f.verdictReason());
-    store.saveReport(id, new org.enrollcheck.core.model.ReviewReport(report.sessionId(), report.packetId(),
+    store.saveReport(orgId, id, new org.enrollcheck.core.model.ReviewReport(report.sessionId(), report.packetId(),
         report.pluginId(), report.status(), report.error(), report.model(), report.startedAt(), report.finishedAt(),
         List.of(broken), report.actions(), report.counts(), report.usage(), report.trajectoryPath()));
 

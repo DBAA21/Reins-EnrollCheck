@@ -131,7 +131,7 @@ public final class ApiViews {
       String actionType, String recipientRole, String recipientName, String recipientEmail, String subject,
       String body, List<String> findingIds, String status, Instant createdAt, int approvalReminders,
       int maxApprovalReminders, Instant escalatesAt, String decidedBy, Instant decidedAt, String reason,
-      String outboxFile, Boolean hidesSensitive) {
+      String outboxFile, Boolean hidesSensitive, String editedBy) {
 
     /**
      * The subject line and the recipient's name, from the plugin's action type (api 1.4): {@code {{packetId}}} and
@@ -144,7 +144,7 @@ public final class ApiViews {
           .orElse("");
       return new ActionView(actionId, packetId, pluginId, applicantName, actionType, recipientRole, newName,
           recipientEmail, newSubject, body, findingIds, status, createdAt, approvalReminders, maxApprovalReminders,
-          escalatesAt, decidedBy, decidedAt, reason, outboxFile, hidesSensitive);
+          escalatesAt, decidedBy, decidedAt, reason, outboxFile, hidesSensitive, editedBy);
     }
 
     private static String fill(String template, StoredPacket s) {
@@ -160,7 +160,7 @@ public final class ApiViews {
       return new ActionView(actionId, packetId, pluginId, applicantName, actionType, recipientRole, recipientName,
           recipientEmail, subject, body, findingIds, status, createdAt, approvalReminders, maxApprovalReminders,
           escalatesAt, decidedBy, decidedAt, reason, outboxFile,
-          sv.in(body).isPresent() || sv.in(subject).isPresent() ? Boolean.TRUE : null);
+          sv.in(body).isPresent() || sv.in(subject).isPresent() ? Boolean.TRUE : null, editedBy);
     }
   }
 
@@ -189,14 +189,14 @@ public final class ApiViews {
 
   public static PacketView packet(StoredPacket s, Optional<ReviewReport> report, EnrollCheckPlugin p,
       int maxReminders, Optional<String> livePhase, List<ActionView> waiting, List<Finding> interim,
-      List<Annotation> marks, Map<String, PacketStore.Decided> decisions) {
+      List<Annotation> marks, Map<String, PacketRepository.Decided> decisions) {
     return packet(s, report, p, maxReminders, livePhase, waiting, interim, marks, decisions, SensitiveValues.NONE);
   }
 
   /** {@code sv}: the packet's sensitive values (FR-29), masked or flagged in what this view shows. */
   public static PacketView packet(StoredPacket s, Optional<ReviewReport> report, EnrollCheckPlugin p,
       int maxReminders, Optional<String> livePhase, List<ActionView> waiting, List<Finding> interim,
-      List<Annotation> marks, Map<String, PacketStore.Decided> decisions, SensitiveValues sv) {
+      List<Annotation> marks, Map<String, PacketRepository.Decided> decisions, SensitiveValues sv) {
     List<Finding> findings = report.map(ReviewReport::findings).orElse(interim);
     List<Finding> counted = notDismissed(findings, marks);
     PacketSummary sum = summary(s, counted, Optional.of(p));
@@ -333,13 +333,17 @@ public final class ApiViews {
     return action(a, s, applicantName, email, created, reminders, maxReminders, escalatesAt, null);
   }
 
-  /** {@code decided}: when and why the action was decided (UI-08), from the audit log; null while it waits. */
+  /**
+   * {@code decided}: when and why the action was decided (UI-08), from the audit log; null while it waits. {@code
+   * editedBy} names who edited the draft before approving it (FR-19), so the outbox can say so.
+   */
   static ActionView action(Action a, StoredPacket s, String applicantName, String email, Instant created,
-      int reminders, int maxReminders, Instant escalatesAt, PacketStore.Decided decided) {
+      int reminders, int maxReminders, Instant escalatesAt, PacketRepository.Decided decided) {
     return new ActionView(WebApprover.key(s.packetId(), a.actionId()), s.packetId(), s.pluginId(), applicantName,
         a.actionType(), a.recipientRole(), "", email, "", a.draft(), a.findingIds(), a.status().name(), created,
         reminders, maxReminders, escalatesAt, a.decidedBy(), decided == null ? null : decided.at(),
-        decided == null ? null : decided.reason(), a.outboxFile(), null);
+        decided == null ? null : decided.reason(), a.outboxFile(), null,
+        decided != null && decided.edited() ? a.decidedBy() : null);
   }
 
   /** The applicant form's first email field: where a document request would go. */

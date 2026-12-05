@@ -1,0 +1,56 @@
+package org.enrollcheck.web;
+
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import org.enrollcheck.core.store.UserStore;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.filter.OncePerRequestFilter;
+
+/**
+ * AC-04, AC-06: role checks use the account as it is now, not as it was at sign-in. On every request the signed-in
+ * user is read again from the {@link UserStore}: a disabled or deleted account loses its session at once, and a
+ * changed role or name applies to the very next request (so a demoted Org admin can't promote themselves back).
+ * One indexed lookup per request.
+ */
+final class CurrentAccountFilter extends OncePerRequestFilter {
+
+  private final UserStore users;
+
+  CurrentAccountFilter(UserStore users) {
+    this.users = users;
+  }
+
+  @Override
+  protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
+      throws ServletException, IOException {
+    var auth = SecurityContextHolder.getContext().getAuthentication();
+    if (auth != null && auth.getPrincipal() instanceof SignedInUser before) {
+      var now = users.findById(before.userId()).filter(u -> u.active());
+      if (now.isEmpty()) {
+        SecurityContextHolder.clearContext();
+        var session = req.getSession(false);
+        if (session != null) {
+          session.invalidate();
+        }
+      } else if (now.get().role() != before.role() || !now.get().name().equals(before.name())) {
+        var fresh = new SignedInUser(now.get());
+        fresh.eraseCredentials();
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(UsernamePasswordAuthenticationToken.authenticated(fresh, null,
+            fresh.getAuthorities()));
+        SecurityContextHolder.setContext(context);
+        var session = req.getSession(false);
+        if (session != null) {
+          session.setAttribute(
+              org.springframework.security.web.context.HttpSessionSecurityContextRepository
+                  .SPRING_SECURITY_CONTEXT_KEY, context);
+        }
+      }
+    }
+    chain.doFilter(req, res);
+  }
+}

@@ -34,6 +34,12 @@
     <neo4j-driver.version>6.3.0</neo4j-driver.version>
     <langchain4j-embeddings.version>1.22.0-beta32</langchain4j-embeddings.version>
     <testcontainers.version>2.0.5</testcontainers.version>
+    <!-- enrollcheck-store (D17): the versions Spring Boot 4.1.3 manages, so web and store agree. -->
+    <postgresql.version>42.7.14</postgresql.version>
+    <flyway.version>12.4.0</flyway.version>
+    <hikaricp.version>7.0.2</hikaricp.version>
+    <!-- PostgreSQL for docker-compose.yml and the Testcontainers integration tests. -->
+    <postgres.image>postgres:17.7</postgres.image>
     <!-- Neo4j 5 LTS, used by docker-compose.yml and the Testcontainers integration tests. -->
     <neo4j.image>neo4j:5.26.32-community</neo4j.image>
   </properties>
@@ -61,6 +67,31 @@
         <artifactId>enrollcheck-core</artifactId>
         <version>${enrollcheck.version}</version>
         <type>test-jar</type>
+      </dependency>
+      <dependency>
+        <groupId>org.enrollcheck</groupId>
+        <artifactId>enrollcheck-store</artifactId>
+        <version>${enrollcheck.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.postgresql</groupId>
+        <artifactId>postgresql</artifactId>
+        <version>${postgresql.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.flywaydb</groupId>
+        <artifactId>flyway-core</artifactId>
+        <version>${flyway.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.flywaydb</groupId>
+        <artifactId>flyway-database-postgresql</artifactId>
+        <version>${flyway.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>com.zaxxer</groupId>
+        <artifactId>HikariCP</artifactId>
+        <version>${hikaricp.version}</version>
       </dependency>
       <dependency>
         <groupId>org.enrollcheck</groupId>
