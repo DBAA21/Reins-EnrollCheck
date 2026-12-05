@@ -61,6 +61,19 @@ class PgStoresIT {
         Instant.parse("2026-12-03T12:00:00Z"), null);
   }
 
+  /** Versions of the module's {@code V<n>__*.sql} migration sources, numerically sorted (run from the module dir). */
+  private static List<String> migrationFileVersions() throws Exception {
+    var folder = java.nio.file.Path.of("src/main/resources/db/migration");
+    assertThat(folder).as("migration sources, relative to the module directory").isDirectory();
+    try (var files = java.nio.file.Files.list(folder)) {
+      return files.map(f -> f.getFileName().toString())
+          .filter(n -> n.matches("V\\d+__.+\\.sql"))
+          .map(n -> n.substring(1, n.indexOf("__")))
+          .sorted(java.util.Comparator.comparingInt(Integer::parseInt))
+          .toList();
+    }
+  }
+
   @Test
   void freshDatabaseReachesCurrentSchema() throws Exception {
     try (Connection c = DriverManager.getConnection(pg.getJdbcUrl(), pg.getUsername(), pg.getPassword())) {
@@ -70,7 +83,9 @@ class PgStoresIT {
       while (rs.next()) {
         versions.add(rs.getString(1));
       }
-      assertThat(versions).containsExactly("1", "2", "3", "4");
+      // Exactly the migrations the module ships, in version order: a missing, extra or failed one fails the test,
+      // and a new migration needs no edit here (DECISIONS "Parallel work after M1": numbers come at rebase).
+      assertThat(versions).isNotEmpty().containsExactlyElementsOf(migrationFileVersions());
     }
     // Migrating again is a no-op.
     PgDatabase.migrate(new PgDatabase.Settings(pg.getJdbcUrl(), "enrollcheck_app", "app-test-only",
