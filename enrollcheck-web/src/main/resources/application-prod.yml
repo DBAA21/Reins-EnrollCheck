@@ -1,6 +1,21 @@
 # Production profile (DR-01): every setting from the environment; RequiredSettings refuses to start when one is
-# missing. No seed data (DR-18). Proxy headers, cookie flags, HSTS and CSP arrive with DR-08 (M1-c).
+# missing. No seed data (DR-18).
+server:
+  # DR-08: behind a reverse proxy (TLS ends there). X-Forwarded-For/-Proto/-Host decide the client address, the
+  # scheme (so HTTPS-only behavior applies) and redirects. Only the proxy may reach the app.
+  forward-headers-strategy: framework
+  servlet:
+    session:
+      cookie:
+        # DR-08: the session cookie only travels over HTTPS.
+        secure: true
 enrollcheck:
   web:
     store: postgres
     llm: claude
+    # DR-08: the served frontend loads only its own scripts, fonts and data; nothing may frame it. Inline style
+    # attributes stay allowed for the UI components; inline and remote scripts do not.
+    content-security-policy: >-
+      default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;
+      font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';
+      frame-ancestors 'none'

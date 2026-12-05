@@ -79,6 +79,30 @@ class SessionPersistenceIT {
       assertThat(orgs.all()).as("no demo organization in prod").isEmpty();
       assertThat(prod.getBeansOfType(SeedData.class)).isEmpty();
       assertThat(prod.getBean(org.enrollcheck.core.store.UserStore.class).anyPlatformAdmin()).isTrue();
+
+      // DR-08: behind a TLS proxy (X-Forwarded-Proto: https) the session cookie is Secure, HttpOnly and
+      // SameSite=Strict, and responses carry HSTS and the Content Security Policy.
+      String base = "http://127.0.0.1:" + port(prod);
+      var http = HttpClient.newHttpClient();
+      var login = http.send(HttpRequest.newBuilder(URI.create(base + "/api/auth/login"))
+          .header("Content-Type", "application/json").header("X-Forwarded-Proto", "https")
+          .header("X-Forwarded-Host", "enrollcheck.example.org")
+          .POST(HttpRequest.BodyPublishers.ofString(
+              "{\"email\":\"root@example.org\",\"password\":\"root-password-123\"}")).build(),
+          HttpResponse.BodyHandlers.ofString());
+      assertThat(login.statusCode()).isEqualTo(200);
+      String sessionCookie = login.headers().allValues("Set-Cookie").stream().filter(c -> c.startsWith("SESSION="))
+          .findFirst().orElseThrow();
+      assertThat(sessionCookie).contains("Secure").contains("HttpOnly").contains("SameSite=Strict");
+      assertThat(login.headers().firstValue("Strict-Transport-Security")).hasValueSatisfying(
+          v -> assertThat(v).contains("max-age=31536000"));
+      assertThat(login.headers().firstValue("Content-Security-Policy")).hasValueSatisfying(
+          v -> assertThat(v).contains("default-src 'self'").contains("script-src 'self'")
+              .contains("frame-ancestors 'none'"));
+      // Without the proxy's header the request isn't HTTPS, so no HSTS is promised.
+      var plain = http.send(HttpRequest.newBuilder(URI.create(base + "/api/me")).build(),
+          HttpResponse.BodyHandlers.ofString());
+      assertThat(plain.headers().firstValue("Strict-Transport-Security")).isEmpty();
     }
   }
 
