@@ -1,0 +1,2 @@
+CREATE CONSTRAINT policy_chunk_key IF NOT EXISTS
+FOR (c:PolicyChunk) REQUIRE c.key IS UNIQUE
