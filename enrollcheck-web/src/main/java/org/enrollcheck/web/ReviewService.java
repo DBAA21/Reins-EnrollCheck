@@ -170,6 +170,15 @@ public class ReviewService implements DisposableBean {
         .plusSeconds(30);
   }
 
+  /** DR-06: from now on new reviews are refused; running ones go on until the system stops. */
+  public void stopAccepting() {
+    try {
+      system.stopAccepting(Duration.ofSeconds(5));
+    } catch (Exception e) {
+      // The system is already stopping; it takes no new reviews either way.
+    }
+  }
+
   @Override
   public void destroy() throws Exception {
     system.shutdown(Duration.ofSeconds(30));

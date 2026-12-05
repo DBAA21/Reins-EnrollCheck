@@ -4,6 +4,9 @@
 server:
   address: 127.0.0.1
   port: 8080
+  # DR-06: on SIGTERM the server stops taking requests and lets running ones finish (up to the phase timeout);
+  # then PacketService refuses new reviews and marks the ones still running Failed, with Try again.
+  shutdown: graceful
   servlet:
     session:
       # AC-05: a session ends after this much inactivity.
@@ -15,6 +18,8 @@ server:
 spring:
   application:
     name: enrollcheck-web
+  lifecycle:
+    timeout-per-shutdown-phase: ${ENROLLCHECK_SHUTDOWN_TIMEOUT:20s}
   profiles:
     # Without SPRING_PROFILES_ACTIVE the app runs as a local developer install.
     default: local
@@ -32,6 +37,25 @@ spring:
       # Above the app's own limits (enrollcheck.web.max-file-bytes, max-packet-bytes), so its plain messages win.
       max-file-size: 60MB
       max-request-size: 60MB
+management:
+  endpoints:
+    web:
+      exposure:
+        # DR-04: only health; no other actuator endpoint is reachable.
+        include: health
+  endpoint:
+    health:
+      # /actuator/health/liveness (the process runs) and /actuator/health/readiness (it can serve: PostgreSQL, and
+      # Neo4j when NEO4J_URI is set, through DependencyHealth). Callers see UP or DOWN, never details.
+      probes:
+        enabled: true
+      show-details: never
+      group:
+        readiness:
+          include: readinessState,dependencies
+  health:
+    defaults:
+      enabled: false
 enrollcheck:
   web:
     data-dir: ${ENROLLCHECK_DATA_DIR:data}       # DS-07: the same root as LocalFileStore

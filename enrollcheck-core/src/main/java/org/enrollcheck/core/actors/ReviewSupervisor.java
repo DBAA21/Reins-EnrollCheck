@@ -52,6 +52,16 @@ public final class ReviewSupervisor {
     }
   }
 
+  /**
+   * DR-06: the server is shutting down. From now on every new packet is answered {@link Rejected} with
+   * {@link #SHUTTING_DOWN}, and so are packets still queued that never started; running sessions go on until the
+   * system stops. Answered once the supervisor has switched.
+   */
+  public record StopAccepting(ActorRef<akka.Done> replyTo) implements Command {}
+
+  /** What a packet submitted during shutdown is told. */
+  public static final String SHUTTING_DOWN = "The server is shutting down. Try again in a minute.";
+
   /** How many sessions are running. For tests and monitoring. */
   public record ActiveSessions(ActorRef<Integer> replyTo) implements Command {}
 
@@ -83,6 +93,7 @@ public final class ReviewSupervisor {
     int limit = Math.max(1, deps.settings().maxConcurrentSessions());
     java.util.ArrayDeque<SubmitPacket> queue = new java.util.ArrayDeque<>();
     int[] active = {0};
+    boolean[] accepting = {true};
     Runnable drain = () -> {
       while (active[0] < limit && !queue.isEmpty()) {
         SubmitPacket next = queue.poll();
@@ -99,6 +110,10 @@ public final class ReviewSupervisor {
     };
     return Behaviors.receive(Command.class)
         .onMessage(SubmitPacket.class, m -> {
+          if (!accepting[0]) {
+            m.replyTo().tell(new Rejected(SHUTTING_DOWN));
+            return Behaviors.same();
+          }
           var plugin = registry.find(m.packet().pluginId());
           if (plugin.isEmpty()) {
             m.replyTo().tell(new Rejected("unknown pluginId '" + m.packet().pluginId()
@@ -135,6 +150,15 @@ public final class ReviewSupervisor {
             ctx.getLog().error("session {} stopped without a report", m.sessionId());
             caller.tell(new Rejected("session " + m.sessionId() + " stopped unexpectedly; see the logs and its trajectory"));
           }
+          return Behaviors.same();
+        })
+        .onMessage(StopAccepting.class, m -> {
+          accepting[0] = false;
+          for (SubmitPacket queued : queue) {
+            queued.replyTo().tell(new Rejected(SHUTTING_DOWN));
+          }
+          queue.clear();
+          m.replyTo().tell(akka.Done.getInstance());
           return Behaviors.same();
         })
         .onMessage(ActiveSessions.class, m -> {

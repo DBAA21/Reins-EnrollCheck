@@ -303,7 +303,8 @@ public class PacketService implements DisposableBean {
         store.save(now.finished(PacketStatus.FAILED, now.sessionId(), now.trajectoryPath(), STOPPED, Map.of()));
       } else if (result instanceof ReviewSupervisor.Rejected rejected) {
         log.warn("Review of {} was rejected: {}", stored.packetId(), rejected.reason());
-        store.save(stored.finished(PacketStatus.FAILED, null, null, NOT_STARTED, Map.of()));
+        store.save(stored.finished(PacketStatus.FAILED, null, null,
+            ReviewSupervisor.SHUTTING_DOWN.equals(rejected.reason()) ? SERVER_STOPPED : NOT_STARTED, Map.of()));
       } else if (result instanceof ReviewSupervisor.ReviewDone done) {
         ReviewReport report = done.report();
         store.saveReport(orgId, stored.packetId(), report);
@@ -523,6 +524,8 @@ public class PacketService implements DisposableBean {
    */
   @Override
   public void destroy() throws InterruptedException {
+    // DR-06: no new review starts while the server goes down.
+    reviews.stopAccepting();
     io.shutdown();
     // Completions already queued are recorded first, so a finished review is never overwritten below.
     io.awaitTermination(10, java.util.concurrent.TimeUnit.SECONDS);

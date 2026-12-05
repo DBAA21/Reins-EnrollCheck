@@ -84,4 +84,31 @@ class SupervisorConcurrencyTest {
       return null;
     });
   }
+  /** DR-06: after StopAccepting, new packets and packets still queued are refused; running ones go on. */
+  @Test
+  void afterStopAcceptingNewAndQueuedPacketsAreRefused() {
+    var llm = new SlowLlm();
+    var harness = new ReviewHarness(testKit, new FakePlugin(), llm, ScriptedApprover.approving(),
+        TestSettings.create(out, "sessions.max-concurrent = 1"));
+    var probe = testKit.<ReviewSupervisor.SubmitResult>createTestProbe();
+    for (int i = 0; i < 3; i++) {
+      var packet = TestPackets.packet("s" + i).document("d1", "request_form", "Holder: A").build();
+      harness.supervisor().tell(new ReviewSupervisor.SubmitPacket(packet, ReviewConfig.LLM_ONLY, probe.getRef()));
+    }
+    var done = testKit.<akka.Done>createTestProbe();
+    harness.supervisor().tell(new ReviewSupervisor.StopAccepting(done.getRef()));
+    done.expectMessage(Duration.ofSeconds(5), akka.Done.getInstance());
+    var late = TestPackets.packet("late").document("d1", "request_form", "Holder: A").build();
+    harness.supervisor().tell(new ReviewSupervisor.SubmitPacket(late, ReviewConfig.LLM_ONLY, probe.getRef()));
+
+    List<ReviewSupervisor.SubmitResult> results = new ArrayList<>();
+    for (int i = 0; i < 4; i++) {
+      results.add(probe.expectMessageClass(ReviewSupervisor.SubmitResult.class, Duration.ofSeconds(10)));
+    }
+    assertThat(results).filteredOn(r -> r instanceof ReviewSupervisor.Rejected).hasSize(3)
+        .allSatisfy(r -> assertThat(((ReviewSupervisor.Rejected) r).reason())
+            .isEqualTo(ReviewSupervisor.SHUTTING_DOWN));
+    assertThat(results).filteredOn(r -> r instanceof ReviewSupervisor.ReviewDone).as("the running one finished")
+        .hasSize(1);
+  }
 }
