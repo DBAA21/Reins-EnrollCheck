@@ -18,7 +18,9 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 @SpringBootTest
 class NoClientOrgIdTest {
 
-  @Autowired RequestMappingHandlerMapping mappings;
+  // The app's own controllers (Actuator adds a second mapping for its endpoints).
+  @Autowired @org.springframework.beans.factory.annotation.Qualifier("requestMappingHandlerMapping")
+  RequestMappingHandlerMapping mappings;
 
   @Test
   void noHandlerTakesAnOrgId() {
