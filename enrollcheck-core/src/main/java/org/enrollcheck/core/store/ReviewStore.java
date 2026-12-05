@@ -18,6 +18,7 @@ public interface ReviewStore {
   /** The packet's latest report. */
   Optional<ReviewReport> report(OrgId orgId, UUID packetId);
 
+  /** Adds a person's mark; a finding has at most one mark of each kind, and a second throws IllegalStateException. */
   void addMark(OrgId orgId, UUID packetId, Mark mark);
 
   List<Mark> marks(OrgId orgId, UUID packetId);

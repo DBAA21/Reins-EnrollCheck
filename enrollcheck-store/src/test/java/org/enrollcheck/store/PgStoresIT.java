@@ -70,7 +70,7 @@ class PgStoresIT {
       while (rs.next()) {
         versions.add(rs.getString(1));
       }
-      assertThat(versions).containsExactly("1", "2", "3");
+      assertThat(versions).containsExactly("1", "2", "3", "4");
     }
     // Migrating again is a no-op.
     PgDatabase.migrate(new PgDatabase.Settings(pg.getJdbcUrl(), "enrollcheck_app", "app-test-only",
@@ -182,8 +182,9 @@ class PgStoresIT {
     Instant t = Instant.parse("2026-12-03T12:00:00Z");
     data.save(new org.enrollcheck.core.store.PacketRow(a, p, "library-card", "REVIEWING", t, "{\"x\":1}"));
     data.save(new org.enrollcheck.core.store.PacketRow(a, p, "library-card", "DONE", t, "{\"x\":2}"));
-    // A row with the same id from another organization never overwrites it.
-    data.save(new org.enrollcheck.core.store.PacketRow(b, p, "library-card", "FAILED", t, "{\"x\":3}"));
+    // A row with the same id from another organization never overwrites it, and says so.
+    assertThatThrownBy(() -> data.save(new org.enrollcheck.core.store.PacketRow(b, p, "library-card", "FAILED", t,
+        "{\"x\":3}"))).isInstanceOf(IllegalStateException.class);
 
     assertThat(data.find(a, p)).hasValueSatisfying(r -> {
       assertThat(r.status()).isEqualTo("DONE");
@@ -204,6 +205,23 @@ class PgStoresIT {
     data.addMark(a, p, new org.enrollcheck.core.store.ReviewStore.Mark("DISMISSED", "f1", "dana", t, "wrong"));
     assertThat(data.marks(a, p)).singleElement().satisfies(m -> assertThat(m.reason()).isEqualTo("wrong"));
     assertThat(data.marks(b, p)).isEmpty();
+    // V4: one mark per finding and kind, even across server instances.
+    assertThatThrownBy(() -> data.addMark(a, p,
+        new org.enrollcheck.core.store.ReviewStore.Mark("DISMISSED", "f1", "alex", t, "again")))
+        .isInstanceOf(IllegalStateException.class);
+    data.addMark(a, p, new org.enrollcheck.core.store.ReviewStore.Mark("REVIEWED", "f1", "alex", t, null));
+
+    // V4: a row of organization B can't point at A's packet (TI-01, in the schema too).
+    String other = UUID.randomUUID().toString();
+    var foreign = new org.enrollcheck.core.model.ReviewReport(other, p.toString(), "library-card",
+        org.enrollcheck.core.model.SessionStatus.COMPLETED, null, "m", t, t.plusSeconds(5), java.util.List.of(),
+        java.util.List.of(), java.util.Map.of("findings", 0), null, "audit:" + other);
+    assertThatThrownBy(() -> data.saveReport(b, p, foreign))
+        .isInstanceOf(org.enrollcheck.core.store.StoreUnavailableException.class);
+    assertThatThrownBy(() -> data.addMark(b, p,
+        new org.enrollcheck.core.store.ReviewStore.Mark("DISMISSED", "f2", "ben", t, "x")))
+        .isInstanceOf(org.enrollcheck.core.store.StoreUnavailableException.class);
+    assertThat(data.report(b, p)).isEmpty();
   }
 
   @Test
@@ -247,5 +265,12 @@ class PgStoresIT {
     assertThat(data.messages(a)).singleElement().satisfies(m -> assertThat(m.body()).isEqualTo("Hello"));
     assertThat(data.messages(org.enrollcheck.core.store.OrgId.random())).isEmpty();
     assertThatThrownBy(() -> executor.execute(a, "s", "p", action)).isInstanceOf(IllegalStateException.class);
+
+    // NFR-04: the same message stored twice (a retry after a commit whose answer was lost) is not an error.
+    var message = new org.enrollcheck.core.store.OutboxMessage(UUID.randomUUID(), a, "s", "p",
+        UUID.randomUUID().toString(), "reminder_email", "applicant", "Hi", "dana", Instant.now());
+    data.add(message);
+    data.add(message);
+    assertThat(data.messages(a)).filteredOn(m -> m.id().equals(message.id())).hasSize(1);
   }
 }

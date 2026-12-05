@@ -108,6 +108,11 @@ public class ApprovalController {
     }
     // FR-16, TI-05: only a user of the packet's organization can decide; for anyone else the request doesn't exist.
     var orgId = CurrentOrg.of(principal);
+    // FR-16: names are not unique, so the audit log also records the deciding user's account id.
+    var signedIn = SignedInUser.of(principal);
+    if (signedIn.isPresent()) {
+      decision = decision.byUser(signedIn.get().userId().toString());
+    }
     var waiting = approver.find(actionId).filter(w -> store.find(orgId, w.packetId()).isPresent());
     if (waiting.isEmpty()) {
       return error(HttpStatus.NOT_FOUND, "This document request is not waiting for a decision.");

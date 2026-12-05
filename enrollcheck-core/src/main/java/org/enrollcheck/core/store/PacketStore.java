@@ -7,7 +7,10 @@ import java.util.UUID;
 /** Packets (FR-25, TI-01): every read and write is scoped to one organization, except the restart sweep. */
 public interface PacketStore {
 
-  /** Inserts or replaces the packet, within its own organization. */
+  /**
+   * Inserts or replaces the packet, within its own organization. An id that belongs to another organization's packet
+   * throws {@link IllegalStateException}; it is never overwritten.
+   */
   void save(PacketRow row);
 
   Optional<PacketRow> find(OrgId orgId, UUID packetId);

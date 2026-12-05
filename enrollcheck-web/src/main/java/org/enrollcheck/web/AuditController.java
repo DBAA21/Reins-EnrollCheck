@@ -165,7 +165,10 @@ public class AuditController {
     return out;
   }
 
-  /** Synchronized: two people marking the same issue at once must not both get through (one mark, one event). */
+  /**
+   * Synchronized: two people marking the same issue at once must not both get through (one mark, one event). Across
+   * server instances the database's unique constraint keeps the one mark.
+   */
   private synchronized void mark(org.enrollcheck.core.store.OrgId orgId, String packetId, Finding f,
       Annotation.Kind kind, String reason, Principal principal, EventType type) {
     StoredPacket s = finished(orgId, packetId);
@@ -182,7 +185,13 @@ public class AuditController {
       payload.put("reason", reason);
     }
     var event = store.appendToAudit(orgId, s, type, payload);
-    store.annotate(orgId, packetId, new Annotation(kind, f.findingId(), user, event.timestamp(), reason));
+    try {
+      store.annotate(orgId, packetId, new Annotation(kind, f.findingId(), user, event.timestamp(), reason));
+    } catch (IllegalStateException alreadyMarked) {
+      // Another server instance got there first; the database keeps one mark per finding and kind (V4).
+      throw new ConflictException(kind == Annotation.Kind.DISMISSED
+          ? "This issue was already dismissed." : "This issue was already marked as reviewed.");
+    }
   }
 
   private StoredPacket packet(org.enrollcheck.core.store.OrgId orgId, String packetId) {

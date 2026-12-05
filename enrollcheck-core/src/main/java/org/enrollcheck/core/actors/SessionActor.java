@@ -87,6 +87,13 @@ public final class SessionActor {
 
   private record Flushed(ReviewReport report, Throwable auditError) implements Command {}
 
+  private record AuditConfirmed(String actionId, Throwable error) implements Command {}
+
+  private record FinalReport(ReviewReport report) implements Command {}
+
+  /** How long the session waits for the audit log to confirm what it has written so far. */
+  private static final java.time.Duration FLUSH_TIMEOUT = java.time.Duration.ofSeconds(5);
+
   /** Sent to the supervisor when the session is done, just before it stops. */
   public record Finished(String sessionId, ReviewReport report) {}
 
@@ -547,7 +554,7 @@ public final class SessionActor {
           State next = replaceAction(withPending, index, decided);
           // NFR-01: the only way to the executor is an APPROVED decision for this action, of a listed type.
           if (d.outcome() == ApprovalActor.ApprovalDecision.Outcome.APPROVED && listed.contains(decided.actionType())) {
-            return executing(next, index, decided);
+            return confirming(next, index, decided);
           }
           return approving(next, index + 1);
         })
@@ -558,6 +565,26 @@ public final class SessionActor {
               "step", "approval", "actionId", pending.actionId(),
               "cause", "no decision within " + settings.approvalTimeout() + "; the action is not approved"));
           return approving(withPending, index + 1);
+        })
+        .build();
+  }
+
+  /**
+   * NFR-01, FR-16, FR-21: an approved action runs only once its APPROVED decision is in the audit log. The approval
+   * actor logs the decision before it answers, so this flush is queued behind that event.
+   */
+  private Behavior<Command> confirming(State s, int index, Action approved) {
+    ctx.askWithStatus(Done.class, logger, FLUSH_TIMEOUT, TrajectoryLogger.Flush::new,
+        (done, err) -> new AuditConfirmed(approved.actionId(), err));
+    return Behaviors.receive(Command.class)
+        .onMessage(AuditConfirmed.class, m -> m.actionId().equals(approved.actionId()), m -> {
+          if (m.error() != null) {
+            // The action stays APPROVED and never runs; the session ends FAILED (its audit log is incomplete).
+            trajectory.log(EventType.ERROR, Map.of("step", "execution", "actionId", approved.actionId(),
+                "cause", "the approval could not be confirmed in the audit log, so the action did not run"));
+            return approving(s, index + 1);
+          }
+          return executing(s, index, approved);
         })
         .build();
   }
@@ -669,19 +696,34 @@ public final class SessionActor {
             payload.put("reportFile", m.location());
           }
           trajectory.log(EventType.SESSION_COMPLETED, payload);
-          ctx.askWithStatus(Done.class, logger, java.time.Duration.ofSeconds(5), TrajectoryLogger.Flush::new,
+          ctx.askWithStatus(Done.class, logger, FLUSH_TIMEOUT, TrajectoryLogger.Flush::new,
               (done, err) -> new Flushed(m.report(), err));
           return Behaviors.receive(Command.class)
               .onMessage(Flushed.class, f -> {
                 // FR-21: a session whose audit log couldn't be fully written never reports success.
                 ReviewReport r = f.report();
-                if (f.auditError() != null && r.status() != SessionStatus.FAILED) {
-                  r = new ReviewReport(r.sessionId(), r.packetId(), r.pluginId(), SessionStatus.FAILED,
-                      "audit: " + f.auditError().getMessage(), r.model(), r.startedAt(), r.finishedAt(), r.findings(),
-                      r.actions(), r.counts(), r.usage(), r.trajectoryPath());
+                if (f.auditError() == null || r.status() == SessionStatus.FAILED) {
+                  replyTo.tell(new Finished(sessionId, r));
+                  return Behaviors.stopped();
                 }
-                replyTo.tell(new Finished(sessionId, r));
-                return Behaviors.stopped();
+                ReviewReport failed = new ReviewReport(r.sessionId(), r.packetId(), r.pluginId(),
+                    SessionStatus.FAILED, "audit: " + f.auditError().getMessage(), r.model(), r.startedAt(),
+                    r.finishedAt(), r.findings(), r.actions(), r.counts(), r.usage(), r.trajectoryPath());
+                // FR-22: the written report says FAILED too, not the status it was first written with.
+                ctx.pipeToSelf(CompletableFuture.supplyAsync(() -> {
+                  try {
+                    return deps.reports().write(orgId, failed);
+                  } catch (java.io.IOException e) {
+                    throw new java.io.UncheckedIOException(e);
+                  }
+                }, blocking), (location, err) -> new FinalReport(failed));
+                return Behaviors.receive(Command.class)
+                    .onMessage(FinalReport.class, fr -> {
+                      replyTo.tell(new Finished(sessionId, fr.report()));
+                      return Behaviors.stopped();
+                    })
+                    .onAnyMessage(other -> Behaviors.same())
+                    .build();
               })
               .onAnyMessage(other -> Behaviors.same())
               .build();

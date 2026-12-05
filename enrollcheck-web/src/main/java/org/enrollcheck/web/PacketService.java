@@ -197,6 +197,9 @@ public class PacketService implements DisposableBean {
     } catch (PacketValidationException e) {
       store.deleteFiles(orgId, keys);
       throw new UploadException(List.of("The documents could not be read: " + String.join("; ", e.problems())));
+    } catch (RuntimeException e) {
+      store.deleteFiles(orgId, keys);
+      throw e;
     }
     for (int i = 0; i < files.size(); i++) {
       var d = packet.documents().get(i);
@@ -207,7 +210,13 @@ public class PacketService implements DisposableBean {
     Instant now = clock.instant();
     StoredPacket created = new StoredPacket(packetId, pluginId, answers, asOf, stored, now, PacketStatus.UPLOADED,
         null, null, null, null, Map.of(), rerunOf, orgId.toString()).reviewing(now);
-    store.save(created);
+    try {
+      store.save(created);
+    } catch (RuntimeException e) {
+      // No packet points at these files.
+      store.deleteFiles(orgId, keys);
+      throw e;
+    }
     progress.start(packetId);
     reviews.submit(orgId, packet, e -> {
           progress.onEvent(packetId, e);
@@ -288,6 +297,7 @@ public class PacketService implements DisposableBean {
       } else if (result instanceof ReviewSupervisor.ReviewDone done) {
         ReviewReport report = done.report();
         store.saveReport(orgId, stored.packetId(), report);
+        store.clearInterim(orgId, stored.packetId());  // the report holds the findings now
         String error = null;
         if (report.status() != SessionStatus.COMPLETED) {
           log.warn("Review of {} ended {}: {}", stored.packetId(), report.status(), report.error());

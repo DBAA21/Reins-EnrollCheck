@@ -46,8 +46,9 @@ public class PacketRepository {
   private final Clock clock;
   /** While a document request waits: the findings so far, rebuilt from the audit log (see PacketService). */
   private final Map<String, List<Finding>> interim = new ConcurrentHashMap<>();
-  /** Page text per packet, read back once from its files (they never change). */
+  /** Page text per packet, read back once from its files (they never change); at most LOADED_MAX packets. */
   private final Map<String, Packet> loaded = new ConcurrentHashMap<>();
+  private static final int LOADED_MAX = 64;
 
   public PacketRepository(PacketStore packets, ReviewStore reviews, AuditStore audit, FileStore files, Clock clock) {
     this.packets = packets;
@@ -94,6 +95,11 @@ public class PacketRepository {
 
   public void saveInterim(OrgId orgId, String packetId, List<Finding> findings) {
     interim.put(orgId + "|" + packetId, List.copyOf(findings));
+  }
+
+  /** Once the review has finished, its report holds the findings. */
+  public void clearInterim(OrgId orgId, String packetId) {
+    interim.remove(orgId + "|" + packetId);
   }
 
   public List<Annotation> annotations(OrgId orgId, String packetId) {
@@ -167,6 +173,9 @@ public class PacketRepository {
       return Optional.empty();
     }
     StoredPacket s = found.get();
+    if (loaded.size() >= LOADED_MAX) {
+      loaded.clear();  // a cache only: the files are read again when needed
+    }
     return Optional.of(loaded.computeIfAbsent(orgId + "|" + packetId, k -> {
       List<PacketAssembler.DocumentContent> docs = new ArrayList<>();
       for (var d : s.documents()) {

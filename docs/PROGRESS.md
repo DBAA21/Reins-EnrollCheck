@@ -45,6 +45,32 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
   - `mvn -q test`, exit 0: 490 tests (cli 81, core 223, plugin-api 20, testkit 11, store 6, web 91, daycare 30, onboarding 23, stub 5), 0 failures.
   - Integration tests: `PgStoresIT` 8/8; `SessionPersistenceIT` 3/3; `Neo4jKnowledgeStoreIT` 10/10.
 - Left for M1-c: deployment readiness (health, Docker, JSON logs, graceful shutdown, headers, CSRF, EncryptionService, Notifier, upload checks by content). Pending approvals still live in memory (DR-11, M3).
+- Spec review fixes (commit after 4a63c63):
+  - An approved action runs only after the logger confirms its APPROVED decision is written (`SessionActor.confirming`, NFR-01, FR-16). If the audit log fails, the session ends FAILED and the written report says FAILED as well (FR-22).
+  - Inserts that are retried after a commit whose reply was lost no longer fail: an audit event, an outbox message or a mark keeps one id across attempts, with `on conflict (id) do nothing` (NFR-04).
+  - Flyway V4 (additive):
+    - review runs and finding marks reference `(org_id, packet_id)`, so a row can't point at another organization's packet;
+    - each finding has at most one mark of each kind;
+    - saving a packet id owned by another organization throws, in both stores.
+  - APPROVAL_DECIDED records `decidedById`, the deciding user's account id (FR-16).
+  - DS-07 ArchUnit rule for core (`CoreBoundaryTest`): file access only through FileStore or the listed CLI/test file adapters.
+  - `IsolationSuiteTest` rewritten (TI-06):
+    - coverage counts the endpoints the test actually called; a mapping without an HTTP method fails the check;
+    - both organizations own a packet and try each other's ids, as Staff and as Org admin;
+    - LM-09 requires at least one LLM call.
+  - Smaller fixes:
+    - files of an upload that fails before its packet is saved are deleted;
+    - interim findings are dropped once the report is saved;
+    - the page-text cache is bounded.
+  - Tests:
+    - new `SessionAuditFailureTest` (4), `CoreBoundaryTest` +1;
+    - `PgStoresIT`: V4 constraints, idempotent outbox insert, and a cross-organization save now asserted to throw (it used to pass silently).
+  - Evidence:
+    - `mvn -q test`, exit 0: 495 tests, 0 failures;
+    - `PgStoresIT` 8/8, `SessionPersistenceIT` 3/3.
+  - Known issues:
+    - A mark is two writes (the audit event, then the mark). If two server instances race, the loser gets 409 but its audit event stays. Fixing that needs one transaction across both stores.
+    - The live-progress listener still receives an event whose write failed. Execution is guarded by the flush, so nothing runs because of it.
 
 ### 2026-12-03 — M1-a: store, organizations, sign-in (branch `m1a-store-auth`)
 - Plan: the M1 plan (three sub-slices), approved by the owner with its recommendations; see DECISIONS "M1 under v0.3".

@@ -12,6 +12,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import org.enrollcheck.core.util.Json;
@@ -24,12 +26,14 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
 /**
- * TI-06 (first version, M1): users of two organizations, each trying every endpoint with the other's ids. Every
- * cross-organization attempt fails (404, or 403 for a role it doesn't have), lists show none of the other's rows, and
- * the suite fails when an endpoint is added without a case here (requirements TI-01..TI-05, PI-01, FR-16, LM-02).
+ * TI-06 (first version, M1): users of two organizations, each trying every endpoint with the other's ids, in both
+ * directions and as both Staff and Org admin. Every cross-organization attempt fails (404, or 403 for a role it doesn't
+ * have), lists show none of the other's rows, and the suite fails when an endpoint is added without a case that
+ * actually ran (requirements TI-01..TI-05, PI-01, FR-16, LM-02, LM-09).
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -39,8 +43,8 @@ class IsolationSuiteTest {
   static final String SEED = "test-only-seed-password";
 
   /**
-   * Every API endpoint and how this suite covers it. A new endpoint must be added here with a case below, or the
-   * suite fails.
+   * Every API endpoint, as "METHOD pattern". A new endpoint must be added here, and the main test must call it through
+   * {@link #attempt}: the suite checks both that every mapped endpoint is listed and that every listed one ran.
    */
   static final Set<String> COVERED = Set.of(
       // Not organization data: sign-in, and the installed plugins' shared regulations.
@@ -48,7 +52,7 @@ class IsolationSuiteTest {
       // Lists: never show the other organization's rows.
       "GET /api/plugins", "GET /api/packets", "GET /api/approvals", "GET /api/outbox", "GET /api/admin/users",
       "GET /api/admin/plugins", "GET /api/platform/organizations",
-      // One organization's own writes; tried below with the other's ids or checked for side effects.
+      // One organization's own writes; checked for where they land and what they leave alone.
       "POST /api/packets", "POST /api/admin/users", "PUT /api/admin/plugins/{pluginId}",
       "POST /api/platform/organizations",
       // By id: 404 for the other organization.
@@ -62,24 +66,36 @@ class IsolationSuiteTest {
   @Autowired MockMvc mvc;
   @Autowired RequestMappingHandlerMapping mappings;
 
+  /** The endpoints the main test called through {@link #attempt}. */
+  private final Set<String> tried = new TreeSet<>();
+
   private static JsonNode json(ResultActions r) throws Exception {
     return Json.mapper().readTree(r.andReturn().getResponse().getContentAsString());
   }
 
-  private MockHttpSession signIn(String email, String password) throws Exception {
-    var s = new MockHttpSession();
-    mvc.perform(post("/api/auth/login").session(s).contentType("application/json")
-        .content("{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}")).andExpect(status().isOk());
-    return s;
+  /** Calls one endpoint, named by its mapping, and records that the suite covered it. */
+  private ResultActions attempt(String endpoint, MockHttpSession s, AbstractMockHttpServletRequestBuilder<?> request)
+      throws Exception {
+    assertThat(COVERED).as("listed endpoint").contains(endpoint);
+    tried.add(endpoint);
+    return mvc.perform(s == null ? request : request.session(s));
   }
 
-  private ResultActions postJson(MockHttpSession s, String path, String body) throws Exception {
-    return mvc.perform(post(path).session(s).contentType("application/json").content(body));
+  private ResultActions attemptJson(String endpoint, MockHttpSession s, AbstractMockHttpServletRequestBuilder<?> request,
+      String body) throws Exception {
+    return attempt(endpoint, s, request.contentType("application/json").content(body));
+  }
+
+  private MockHttpSession signIn(String email, String password) throws Exception {
+    var s = new MockHttpSession();
+    attemptJson("POST /api/auth/login", s, post("/api/auth/login"),
+        "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}").andExpect(status().isOk());
+    return s;
   }
 
   private String upload(MockHttpSession s) throws Exception {
     var form = Path.of("..", "plugin-stub", "samples", "missing-address", "application_form.md");
-    return json(mvc.perform(multipart("/api/packets").session(s)
+    return json(attempt("POST /api/packets", s, multipart("/api/packets")
             .file(new MockMultipartFile("files", "application_form.md", "text/markdown", Files.readAllBytes(form)))
             .param("pluginId", "library-card")
             .param("applicant", "{\"applicantName\":\"Riley Sample\",\"residency\":\"local\",\"email\":\"r@example.org\"}")
@@ -99,92 +115,164 @@ class IsolationSuiteTest {
     throw new AssertionError("packet " + id + " did not reach " + statuses);
   }
 
-  /** A second organization with an Org admin (bea) and a Staff user (ben), made through the platform API. */
-  private MockHttpSession[] secondOrganization() throws Exception {
-    var root = signIn("platform-admin@example.org", "test-only-platform-admin");
-    postJson(root, "/api/platform/organizations", """
-        {"name":"Other organization","admin":{"name":"bea","email":"bea@other.example","password":"bea-password-12"}}
-        """).andExpect(status().isCreated());
-    var bea = signIn("bea@other.example", "bea-password-12");
-    postJson(bea, "/api/admin/users",
-        "{\"name\":\"ben\",\"email\":\"ben@other.example\",\"role\":\"STAFF\",\"password\":\"ben-password-12\"}")
-        .andExpect(status().isCreated());
-    return new MockHttpSession[] {bea, signIn("ben@other.example", "ben-password-12")};
+  private String userId(MockHttpSession admin, String email) throws Exception {
+    for (JsonNode u : json(attempt("GET /api/admin/users", admin, get("/api/admin/users")))) {
+      if (u.get("email").asText().equals(email)) {
+        return u.get("userId").asText();
+      }
+    }
+    throw new AssertionError("no user " + email);
+  }
+
+  /** Every by-id packet endpoint, called by a user of another organization: all 404, nothing changes. */
+  private void cannotReachPacket(MockHttpSession other, String packetId, String findingId) throws Exception {
+    String p = "/api/packets/" + packetId;
+    attempt("GET /api/packets/{packetId}", other, get(p)).andExpect(status().isNotFound());
+    attempt("GET /api/packets/{packetId}/events", other, get(p + "/events")).andExpect(status().isNotFound());
+    attempt("GET /api/packets/{packetId}/audit", other, get(p + "/audit")).andExpect(status().isNotFound());
+    attempt("GET /api/packets/{packetId}/documents/{documentId}", other, get(p + "/documents/d1"))
+        .andExpect(status().isNotFound());
+    attempt("GET /api/packets/{packetId}/documents/{documentId}/pages", other, get(p + "/documents/d1/pages"))
+        .andExpect(status().isNotFound());
+    attemptJson("POST /api/packets/{packetId}/findings/{findingId}/dismiss", other,
+        post(p + "/findings/" + findingId + "/dismiss"), "{\"reason\":\"x\"}").andExpect(status().isNotFound());
+    attemptJson("POST /api/packets/{packetId}/findings/{findingId}/review", other,
+        post(p + "/findings/" + findingId + "/review"), "{}").andExpect(status().isNotFound());
+    attemptJson("POST /api/packets/{packetId}/reveals", other, post(p + "/reveals"),
+        "{\"field\":\"f\",\"label\":\"l\"}").andExpect(status().isNotFound());
+    attempt("POST /api/packets/{packetId}/rerun", other, post(p + "/rerun")).andExpect(status().isNotFound());
+    assertThat(json(attempt("GET /api/packets", other, get("/api/packets"))).findValuesAsText("packetId"))
+        .doesNotContain(packetId);
+  }
+
+  /** The other organization can't decide or see a waiting request (FR-16, TI-05). */
+  private void cannotDecide(MockHttpSession other, String actionId) throws Exception {
+    attemptJson("POST /api/approvals/{actionId}", other, post("/api/approvals/" + actionId),
+        "{\"decision\":\"APPROVE\"}").andExpect(status().isNotFound());
+    assertThat(json(attempt("GET /api/approvals", other, get("/api/approvals"))).findValuesAsText("actionId"))
+        .doesNotContain(actionId);
+  }
+
+  /** A packet of {@code owner}'s organization whose document request was approved by {@code approver}. */
+  private record Reviewed(String packetId, String actionId, String findingId) {}
+
+  private Reviewed reviewedPacket(MockHttpSession owner, MockHttpSession approver, List<MockHttpSession> others)
+      throws Exception {
+    String id = upload(owner);
+    JsonNode waiting = await(owner, id, Set.of("NEEDS_APPROVAL"));
+    String action = waiting.get("actions").get(0).get("actionId").asText();
+    for (var other : others) {
+      cannotDecide(other, action);
+    }
+    assertThat(await(owner, id, Set.of("NEEDS_APPROVAL")).get("actions").get(0).get("status").asText())
+        .as("the request is still waiting").isEqualTo("PENDING_APPROVAL");
+    attemptJson("POST /api/approvals/{actionId}", approver, post("/api/approvals/" + action),
+        "{\"decision\":\"APPROVE\"}").andExpect(status().isOk());
+    JsonNode done = await(owner, id, Set.of("DONE"));
+    return new Reviewed(id, action, done.get("findings").get(0).get("findingId").asText());
+  }
+
+  /** All mapped API endpoints; a mapping without an HTTP method counts as "ANY", which is never listed. */
+  private Set<String> endpoints() {
+    Set<String> out = new TreeSet<>();
+    mappings.getHandlerMethods().keySet().forEach(info -> info.getPatternValues().forEach(path -> {
+      if (path.startsWith("/api")) {
+        var methods = info.getMethodsCondition().getMethods();
+        if (methods.isEmpty()) {
+          out.add("ANY " + path);
+        }
+        methods.forEach(m -> out.add(m + " " + path));
+      }
+    }));
+    return out;
   }
 
   @Test
-  void everyEndpointIsCovered() {
-    Set<String> endpoints = new TreeSet<>();
-    mappings.getHandlerMethods().keySet().forEach(info -> info.getPatternValues().forEach(path -> {
-      if (path.startsWith("/api")) {
-        info.getMethodsCondition().getMethods().forEach(m -> endpoints.add(m + " " + path));
-      }
-    }));
-    assertThat(endpoints).as("API endpoints without an isolation case").isSubsetOf(COVERED);
+  void everyEndpointIsListed() {
+    assertThat(endpoints()).as("API endpoints without an isolation case (or without an HTTP method)")
+        .isSubsetOf(COVERED);
   }
 
   @Test
   void oneOrganizationNeverReachesAnothersData() throws Exception {
+    var root = signIn("platform-admin@example.org", "test-only-platform-admin");
     var dana = signIn("dana@example.org", SEED);
     var alex = signIn("alex@example.org", SEED);
-    var others = secondOrganization();
-    var bea = others[0];
-    var ben = others[1];
+    List<String> aUsersBefore = json(attempt("GET /api/admin/users", alex, get("/api/admin/users")))
+        .findValuesAsText("email");
 
-    // Organization A: a packet waiting for its document request to be approved.
-    String a = upload(dana);
-    JsonNode packet = await(dana, a, Set.of("NEEDS_APPROVAL"));
-    String action = packet.get("actions").get(0).get("actionId").asText();
+    // Organization B, made through the platform API, with an Org admin (bea) and a Staff user (ben).
+    attemptJson("POST /api/platform/organizations", root, post("/api/platform/organizations"), """
+        {"name":"Other organization","admin":{"name":"bea","email":"bea@other.example","password":"bea-password-12"}}
+        """).andExpect(status().isCreated());
+    var bea = signIn("bea@other.example", "bea-password-12");
+    attemptJson("POST /api/admin/users", bea, post("/api/admin/users"),
+        "{\"name\":\"ben\",\"email\":\"ben@other.example\",\"role\":\"STAFF\",\"password\":\"ben-password-12\"}")
+        .andExpect(status().isCreated());
+    var ben = signIn("ben@other.example", "ben-password-12");
+    assertThat(json(attempt("GET /api/platform/organizations", root, get("/api/platform/organizations")))
+        .findValuesAsText("name")).contains("Test organization", "Other organization");
 
-    // B can't see or touch it, and can't decide A's request (FR-16, TI-05).
-    for (var g : new String[] {"/api/packets/" + a, "/api/packets/" + a + "/events", "/api/packets/" + a + "/audit",
-        "/api/packets/" + a + "/documents/d1", "/api/packets/" + a + "/documents/d1/pages"}) {
-      mvc.perform(get(g).session(ben)).andExpect(status().isNotFound());
-    }
-    postJson(ben, "/api/approvals/" + action, "{\"decision\":\"APPROVE\"}").andExpect(status().isNotFound());
-    assertThat(json(mvc.perform(get("/api/packets").session(ben))).findValuesAsText("packetId")).doesNotContain(a);
-    assertThat(json(mvc.perform(get("/api/approvals").session(ben))).findValuesAsText("actionId")).doesNotContain(action);
-    assertThat(await(dana, a, Set.of("NEEDS_APPROVAL")).get("actions").get(0).get("status").asText())
-        .as("A's request is still waiting").isEqualTo("PENDING_APPROVAL");
-
-    // A approves its own request; the review finishes.
-    postJson(alex, "/api/approvals/" + action, "{\"decision\":\"APPROVE\"}").andExpect(status().isOk());
-    packet = await(dana, a, Set.of("DONE"));
-    String finding = packet.get("findings").get(0).get("findingId").asText();
-
-    // Marks, reveals, reruns and the outbox stay A's.
-    postJson(ben, "/api/packets/" + a + "/findings/" + finding + "/dismiss", "{\"reason\":\"x\"}")
-        .andExpect(status().isNotFound());
-    postJson(ben, "/api/packets/" + a + "/findings/" + finding + "/review", "{}").andExpect(status().isNotFound());
-    postJson(ben, "/api/packets/" + a + "/reveals", "{\"field\":\"f\",\"label\":\"l\"}")
-        .andExpect(status().isNotFound());
-    mvc.perform(post("/api/packets/" + a + "/rerun").session(ben)).andExpect(status().isNotFound());
-    mvc.perform(get("/api/packets/" + a + "/documents/d1").session(ben)).andExpect(status().isNotFound());
-    assertThat(json(mvc.perform(get("/api/outbox").session(dana))).findValuesAsText("actionId")).contains(action);
-    assertThat(json(mvc.perform(get("/api/outbox").session(ben))).findValuesAsText("actionId")).doesNotContain(action);
-    // A's own audit log is complete and names A's people only.
-    assertThat(json(mvc.perform(get("/api/packets/" + a + "/audit").session(dana)).andExpect(status().isOk()))
-        .findValuesAsText("user")).contains("alex").doesNotContain("ben", "bea");
-
-    // Users: B's Org admin sees only B's users and can't change A's.
-    JsonNode aUsers = json(mvc.perform(get("/api/admin/users").session(alex)));
-    String danaId = null;
-    for (JsonNode u : aUsers) {
-      if (u.get("email").asText().equals("dana@example.org")) {
-        danaId = u.get("userId").asText();
-      }
-    }
-    assertThat(json(mvc.perform(get("/api/admin/users").session(bea))).findValuesAsText("email"))
+    // Creating B and its users left A's users alone, and each person's organization is their own.
+    assertThat(json(attempt("GET /api/admin/users", alex, get("/api/admin/users"))).findValuesAsText("email"))
+        .containsExactlyInAnyOrderElementsOf(aUsersBefore);
+    assertThat(json(attempt("GET /api/admin/users", bea, get("/api/admin/users"))).findValuesAsText("email"))
         .containsExactlyInAnyOrder("bea@other.example", "ben@other.example");
-    postJson(bea, "/api/admin/users/" + danaId, "{\"active\":false}").andExpect(status().isNotFound());
-    signIn("dana@example.org", SEED);
+    String aOrg = json(attempt("GET /api/me", dana, get("/api/me"))).get("organization").get("orgId").asText();
+    String bOrg = json(attempt("GET /api/me", ben, get("/api/me"))).get("organization").get("orgId").asText();
+    assertThat(bOrg).isNotEqualTo(aOrg);
 
-    // Plugins (PI-01): B turning a domain off changes only B.
-    mvc.perform(put("/api/admin/plugins/library-card").session(bea).contentType("application/json")
-        .content("{\"enabled\":false}")).andExpect(status().isOk());
-    assertThat(json(mvc.perform(get("/api/plugins").session(ben))).findValuesAsText("id")).doesNotContain("library-card");
-    assertThat(json(mvc.perform(get("/api/plugins").session(dana))).findValuesAsText("id")).contains("library-card");
-    JsonNode refused = json(mvc.perform(multipart("/api/packets").session(ben)
+    // Each organization has a reviewed packet; the other organization's Staff and Org admin can't decide its
+    // request while it waits, nor reach it afterwards, in either direction.
+    Reviewed a = reviewedPacket(dana, alex, List.of(ben, bea));
+    Reviewed b = reviewedPacket(ben, bea, List.of(dana, alex));
+    for (var other : List.of(ben, bea)) {
+      cannotReachPacket(other, a.packetId(), a.findingId());
+    }
+    for (var other : List.of(dana, alex)) {
+      cannotReachPacket(other, b.packetId(), b.findingId());
+    }
+
+    // The outbox stays each organization's own.
+    assertThat(json(attempt("GET /api/outbox", dana, get("/api/outbox"))).findValuesAsText("actionId"))
+        .contains(a.actionId()).doesNotContain(b.actionId());
+    assertThat(json(attempt("GET /api/outbox", ben, get("/api/outbox"))).findValuesAsText("actionId"))
+        .contains(b.actionId()).doesNotContain(a.actionId());
+
+    // Each audit log names its own people only, and records the decider's account id (FR-16).
+    JsonNode aAudit = json(mvc.perform(get("/api/packets/" + a.packetId() + "/audit").session(dana))
+        .andExpect(status().isOk()));
+    assertThat(aAudit.findValuesAsText("user")).contains("alex").doesNotContain("ben", "bea");
+    String alexId = userId(alex, "alex@example.org");
+    assertThat(decidedById(aAudit, a.actionId())).isEqualTo(alexId);
+    JsonNode bAudit = json(mvc.perform(get("/api/packets/" + b.packetId() + "/audit").session(ben))
+        .andExpect(status().isOk()));
+    assertThat(bAudit.findValuesAsText("user")).contains("bea").doesNotContain("alex", "dana");
+    assertThat(decidedById(bAudit, b.actionId())).isEqualTo(userId(bea, "bea@other.example"));
+
+    // Users: neither Org admin can change the other's users.
+    attemptJson("POST /api/admin/users/{userId}", bea, post("/api/admin/users/" + userId(alex, "dana@example.org")),
+        "{\"active\":false}").andExpect(status().isNotFound());
+    attemptJson("POST /api/admin/users/{userId}", alex, post("/api/admin/users/" + userId(bea, "ben@other.example")),
+        "{\"active\":false}").andExpect(status().isNotFound());
+    signIn("dana@example.org", SEED);
+    signIn("ben@other.example", "ben-password-12");
+
+    // Shared regulations are not organization data: the same answer for both organizations.
+    int aPassage = attempt("GET /api/plugins/{pluginId}/passages/{chunkId}", dana,
+        get("/api/plugins/library-card/passages/no-such-chunk")).andReturn().getResponse().getStatus();
+    int bPassage = attempt("GET /api/plugins/{pluginId}/passages/{chunkId}", ben,
+        get("/api/plugins/library-card/passages/no-such-chunk")).andReturn().getResponse().getStatus();
+    assertThat(aPassage).isEqualTo(bPassage).isEqualTo(404);
+
+    // Plugins (PI-01): B turning a checklist off changes only B.
+    attemptJson("PUT /api/admin/plugins/{pluginId}", bea, put("/api/admin/plugins/library-card"),
+        "{\"enabled\":false}").andExpect(status().isOk());
+    assertThat(json(attempt("GET /api/plugins", ben, get("/api/plugins"))).findValuesAsText("id"))
+        .doesNotContain("library-card");
+    assertThat(json(attempt("GET /api/plugins", dana, get("/api/plugins"))).findValuesAsText("id"))
+        .contains("library-card");
+    JsonNode refused = json(attempt("POST /api/packets", ben, multipart("/api/packets")
             .file(new MockMultipartFile("files", "a.md", "text/markdown", "x".getBytes()))
             .param("pluginId", "library-card")
             .param("applicant", "{\"applicantName\":\"R\",\"residency\":\"local\",\"email\":\"r@example.org\"}"))
@@ -192,19 +280,43 @@ class IsolationSuiteTest {
     // UI copy says "checklist", never "domain" or "plugin" (DESIGN.md glossary).
     assertThat(refused.get("message").asText()).isEqualTo(
         "That checklist isn't turned on for your organization. Ask an Org admin to turn it on in Admin → Checklists.");
-    assertThat(json(mvc.perform(get("/api/admin/plugins").session(alex))).toString())
+    assertThat(json(attempt("GET /api/admin/plugins", alex, get("/api/admin/plugins"))).toString())
         .contains("\"pluginId\":\"library-card\",\"displayName\":\"Library card application (example)\",\"enabled\":true");
+    assertThat(json(attempt("GET /api/admin/plugins", bea, get("/api/admin/plugins"))).toString())
+        .contains("\"pluginId\":\"library-card\",\"displayName\":\"Library card application (example)\",\"enabled\":false");
 
     // Staff of either organization can't reach platform or admin screens (AC-04, TI-07 covered in AdminApiTest).
-    mvc.perform(get("/api/platform/organizations").session(bea)).andExpect(status().isForbidden());
-    mvc.perform(get("/api/admin/users").session(ben)).andExpect(status().isForbidden());
+    attempt("GET /api/platform/organizations", bea, get("/api/platform/organizations"))
+        .andExpect(status().isForbidden());
+    attempt("GET /api/admin/users", ben, get("/api/admin/users")).andExpect(status().isForbidden());
+    attempt("GET /api/admin/users", dana, get("/api/admin/users")).andExpect(status().isForbidden());
+
+    // Signing out ends only that person's session.
+    attempt("POST /api/auth/logout", ben, post("/api/auth/logout")).andExpect(status().is2xxSuccessful());
+    mvc.perform(get("/api/me").session(ben)).andExpect(status().isUnauthorized());
+    mvc.perform(get("/api/me").session(dana)).andExpect(status().isOk());
+
+    // TI-06: every listed endpoint really ran in this test, not only appeared in the list.
+    assertThat(tried).as("listed endpoints the suite never called").containsExactlyInAnyOrderElementsOf(COVERED);
+  }
+
+  private static String decidedById(JsonNode audit, String actionId) {
+    List<String> ids = new ArrayList<>();
+    for (JsonNode e : audit) {
+      if (e.get("eventType").asText().equals("APPROVAL_DECIDED")
+          && e.get("payload").get("actionId").asText().equals(actionId)) {
+        ids.add(e.get("payload").path("decidedById").asText(null));
+      }
+    }
+    assertThat(ids).as("one APPROVAL_DECIDED for " + actionId).hasSize(1);
+    return ids.get(0);
   }
 
   /** LM-02: a new organization reviews a packet with no model setup, on the platform default. */
   @Test
   void aFreshOrganizationReviewsWithThePlatformDefault() throws Exception {
     var root = signIn("platform-admin@example.org", "test-only-platform-admin");
-    postJson(root, "/api/platform/organizations", """
+    attemptJson("POST /api/platform/organizations", root, post("/api/platform/organizations"), """
         {"name":"Fresh organization","admin":{"name":"fay","email":"fay@fresh.example","password":"fay-password-12"}}
         """).andExpect(status().isCreated());
     var fay = signIn("fay@fresh.example", "fay-password-12");
@@ -212,12 +324,15 @@ class IsolationSuiteTest {
     JsonNode p = await(fay, id, Set.of("NEEDS_APPROVAL", "DONE"));
     assertThat(p.get("findings")).isNotEmpty();
     JsonNode audit = json(mvc.perform(get("/api/packets/" + id + "/audit").session(fay)).andExpect(status().isOk()));
-    // LM-09: every LLM call names its provider and model.
+    // LM-09: every LLM call names its provider and model, and there is at least one.
+    int calls = 0;
     for (JsonNode e : audit) {
       if (e.get("eventType").asText().equals("LLM_REQUEST")) {
+        calls++;
         assertThat(e.get("payload").get("provider").asText()).isEqualTo("offline");
         assertThat(e.get("payload").get("model").asText()).isNotBlank();
       }
     }
+    assertThat(calls).as("LLM_REQUEST events").isPositive();
   }
 }

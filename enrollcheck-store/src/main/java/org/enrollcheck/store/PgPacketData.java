@@ -41,7 +41,7 @@ public final class PgPacketData implements PacketStore, ReviewStore, AuditStore,
 
   @Override
   public void save(PacketRow p) {
-    jdbc.update("insert into packets (id, org_id, plugin_id, status, created_at, data) values (?, ?, ?, ?, ?, ?::jsonb) "
+    int rows = jdbc.update("insert into packets (id, org_id, plugin_id, status, created_at, data) values (?, ?, ?, ?, ?, ?::jsonb) "
         + "on conflict (id) do update set status = excluded.status, data = excluded.data "
         + "where packets.org_id = excluded.org_id", ps -> {
           ps.setObject(1, p.packetId());
@@ -51,6 +51,10 @@ public final class PgPacketData implements PacketStore, ReviewStore, AuditStore,
           ps.setTimestamp(5, Jdbc.ts(p.createdAt()));
           ps.setString(6, p.data());
         });
+    if (rows == 0) {
+      // The id belongs to another organization's packet: never overwrite it, and never pass silently (TI-01).
+      throw new IllegalStateException("packet " + p.packetId() + " is not this organization's");
+    }
   }
 
   @Override
@@ -104,9 +108,22 @@ public final class PgPacketData implements PacketStore, ReviewStore, AuditStore,
 
   @Override
   public void addMark(OrgId orgId, UUID packetId, Mark m) {
+    try {
+      insertMark(orgId, packetId, m);
+    } catch (StoreUnavailableException e) {
+      if (Jdbc.violated(e, "finding_marks_once")) {
+        // Another instance marked the same finding first (V4).
+        throw new IllegalStateException("finding " + m.findingId() + " is already marked " + m.kind());
+      }
+      throw e;
+    }
+  }
+
+  private void insertMark(OrgId orgId, UUID packetId, Mark m) {
+    UUID id = UUID.randomUUID();
     jdbc.update("insert into finding_marks (id, org_id, packet_id, kind, finding_id, user_name, marked_at, reason) "
-        + "values (?, ?, ?, ?, ?, ?, ?, ?)", ps -> {
-          ps.setObject(1, UUID.randomUUID());
+        + "values (?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do nothing", ps -> {
+          ps.setObject(1, id);
           ps.setObject(2, orgId.value());
           ps.setObject(3, packetId);
           ps.setString(4, m.kind());
@@ -131,15 +148,18 @@ public final class PgPacketData implements PacketStore, ReviewStore, AuditStore,
 
   @Override
   public void append(OrgId orgId, TrajectoryEvent e) {
+    // One id for every attempt: when a retry follows an insert that did commit (the connection dropped after it),
+    // the second insert finds its own row and does nothing, instead of failing on the seq (NFR-04).
+    UUID id = UUID.randomUUID();
     jdbc.update("insert into audit_events (id, org_id, session_id, seq, occurred_at, actor, event_type, payload, "
-        + "latency_ms, input_tokens, output_tokens) values (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?)", ps -> bind(ps,
-            orgId, e));
+        + "latency_ms, input_tokens, output_tokens) values (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?) "
+        + "on conflict (id) do nothing", ps -> bind(ps, id, orgId, e));
   }
 
   @Override
   public TrajectoryEvent appendNext(OrgId orgId, String sessionId, String actor, EventType type,
       Map<String, Object> payload, Instant at) {
-    // The next seq is read and written in one statement; a concurrent mark that took the same seq makes the unique
+    // The next seq is read, then written; a concurrent mark that took the same seq in between makes the unique
     // constraint fail, and the insert is tried again with the following one.
     for (int attempt = 0; ; attempt++) {
       try {
@@ -181,8 +201,9 @@ public final class PgPacketData implements PacketStore, ReviewStore, AuditStore,
         longOrNull(rs, "input_tokens"), longOrNull(rs, "output_tokens")));
   }
 
-  private static void bind(java.sql.PreparedStatement ps, OrgId orgId, TrajectoryEvent e) throws SQLException {
-    ps.setObject(1, UUID.randomUUID());
+  private static void bind(java.sql.PreparedStatement ps, UUID id, OrgId orgId, TrajectoryEvent e)
+      throws SQLException {
+    ps.setObject(1, id);
     ps.setObject(2, orgId.value());
     ps.setObject(3, UUID.fromString(e.sessionId()));
     ps.setLong(4, e.seq());
@@ -201,7 +222,10 @@ public final class PgPacketData implements PacketStore, ReviewStore, AuditStore,
   public void add(OutboxMessage m) {
     try {
       jdbc.update("insert into outbox_messages (id, org_id, session_id, packet_id, action_id, action_type, "
-          + "recipient_role, body, approved_by, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", ps -> {
+          + "recipient_role, body, approved_by, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+          // A retry of this same message (same id) after it committed is a no-op; another message for the same
+          // action still fails on outbox_messages_action.
+          + "on conflict (id) do nothing", ps -> {
             ps.setObject(1, m.id());
             ps.setObject(2, m.orgId().value());
             ps.setString(3, m.sessionId());
