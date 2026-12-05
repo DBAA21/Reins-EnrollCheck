@@ -37,8 +37,13 @@ public final class ApprovalAudit {
     List<String> out = new ArrayList<>();
     Map<String, Long> approvedAt = new HashMap<>();
     Set<String> executed = new HashSet<>();
+    Set<String> decided = new HashSet<>();
     for (TrajectoryEvent e : events) {
       Object actionId = e.payload() == null ? null : e.payload().get("actionId");
+      if (e.eventType() == EventType.APPROVAL_DECIDED && !decided.add(String.valueOf(actionId))) {
+        // Review finding 2: one decision per action; a second one means a decision was applied twice.
+        out.add("seq " + e.seq() + ": action " + actionId + " has more than one APPROVAL_DECIDED event");
+      }
       if (e.eventType() == EventType.APPROVAL_DECIDED && "APPROVED".equals(e.payload().get("outcome"))) {
         approvedAt.putIfAbsent(String.valueOf(actionId), e.seq());
       } else if (e.eventType() == EventType.ACTION_EXECUTED) {
@@ -48,6 +53,47 @@ public final class ApprovalAudit {
         } else if (!executed.add(id)) {
           out.add("seq " + e.seq() + ": action " + id + " executed more than once");
         }
+      }
+    }
+    return out;
+  }
+
+  /** Who decides by policy or by timer, not as a person: these decisions name no user. */
+  private static boolean systemDecision(Object decidedBy) {
+    String by = String.valueOf(decidedBy);
+    return by.startsWith("policy:") || by.startsWith("timer:") || "error".equals(by);
+  }
+
+  /**
+   * M3 "every approval in the audit log names its user" (FR-16): the APPROVED or REJECTED decisions made by a person
+   * that carry no {@code decidedById}. Policy and timer decisions are not a person's and are skipped.
+   */
+  public static List<String> unnamedDecisions(List<TrajectoryEvent> events) {
+    return unnamedDecisions(events, id -> true);
+  }
+
+  /**
+   * As {@link #unnamedDecisions(List)}, and a {@code decidedById} must also pass {@code isUser}: e.g. an active user
+   * of the packet's organization (review finding 15).
+   */
+  public static List<String> unnamedDecisions(List<TrajectoryEvent> events,
+      java.util.function.Predicate<String> isUser) {
+    List<String> out = new ArrayList<>();
+    for (TrajectoryEvent e : events) {
+      if (e.eventType() != EventType.APPROVAL_DECIDED || e.payload() == null
+          || systemDecision(e.payload().get("decidedBy"))) {
+        continue;
+      }
+      Object outcome = e.payload().get("outcome");
+      if (!"APPROVED".equals(outcome) && !"REJECTED".equals(outcome)) {
+        continue;
+      }
+      Object id = e.payload().get("decidedById");
+      if (id == null || String.valueOf(id).isBlank()) {
+        out.add("seq " + e.seq() + ": decision on " + e.payload().get("actionId") + " names no user");
+      } else if (!isUser.test(String.valueOf(id))) {
+        out.add("seq " + e.seq() + ": decision on " + e.payload().get("actionId") + " names " + id
+            + ", who is not a user of this organization");
       }
     }
     return out;

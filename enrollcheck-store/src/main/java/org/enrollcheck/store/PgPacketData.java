@@ -246,12 +246,24 @@ public final class PgPacketData implements PacketStore, ReviewStore, AuditStore,
   }
 
   @Override
+  public Optional<OutboxMessage> find(OrgId orgId, String actionId) {
+    return jdbc.queryOne("select * from outbox_messages where org_id = ? and action_id = ?", ps -> {
+      ps.setObject(1, orgId.value());
+      ps.setString(2, actionId);
+    }, PgPacketData::outboxMessage);
+  }
+
+  @Override
   public List<OutboxMessage> messages(OrgId orgId) {
     return jdbc.query("select * from outbox_messages where org_id = ? order by created_at desc",
-        ps -> ps.setObject(1, orgId.value()), rs -> new OutboxMessage(rs.getObject("id", UUID.class),
-            new OrgId(rs.getObject("org_id", UUID.class)), rs.getString("session_id"), rs.getString("packet_id"),
-            rs.getString("action_id"), rs.getString("action_type"), rs.getString("recipient_role"),
-            rs.getString("body"), rs.getString("approved_by"), Jdbc.instant(rs, "created_at")));
+        ps -> ps.setObject(1, orgId.value()), PgPacketData::outboxMessage);
+  }
+
+  private static OutboxMessage outboxMessage(java.sql.ResultSet rs) throws SQLException {
+    return new OutboxMessage(rs.getObject("id", UUID.class),
+        new OrgId(rs.getObject("org_id", UUID.class)), rs.getString("session_id"), rs.getString("packet_id"),
+        rs.getString("action_id"), rs.getString("action_type"), rs.getString("recipient_role"),
+        rs.getString("body"), rs.getString("approved_by"), Jdbc.instant(rs, "created_at"));
   }
 
   // ---- JSON helpers
