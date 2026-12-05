@@ -65,6 +65,8 @@ public class SecurityConfig {
         // AC-04, AC-06: the account is read again on every request, before any role check.
         .addFilterAfter(new CurrentAccountFilter(users),
             org.springframework.security.web.context.SecurityContextHolderFilter.class)
+        // DR-07: requestId and orgId on every log line of the request, and one access line per API request.
+        .addFilterAfter(new RequestLogContext(), CurrentAccountFilter.class)
         .csrf(c -> c.spa().ignoringRequestMatchers("/api/auth/login", "/api/auth/logout"))
         .headers(h -> {
           // Sent only on HTTPS requests (directly, or through a proxy's X-Forwarded-Proto in prod).

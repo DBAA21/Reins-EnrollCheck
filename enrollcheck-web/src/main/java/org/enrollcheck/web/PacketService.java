@@ -292,6 +292,8 @@ public class PacketService implements DisposableBean {
   void finish(StoredPacket stored, ReviewSupervisor.SubmitResult result, Throwable failure) {
     approver.forget(stored.packetId());
     var orgId = org(stored);
+    // DR-07: lines logged here, outside any request, still name the organization.
+    org.slf4j.MDC.put(RequestLogContext.ORG_ID, orgId.toString());
     try {
       progress.ended(stored.packetId(), failure == null && result instanceof ReviewSupervisor.ReviewDone done
           && done.report().status() == SessionStatus.COMPLETED);
@@ -319,6 +321,8 @@ public class PacketService implements DisposableBean {
       }
     } catch (RuntimeException e) {
       log.error("Could not record the end of the review of {}", stored.packetId(), e);
+    } finally {
+      org.slf4j.MDC.remove(RequestLogContext.ORG_ID);
     }
   }
 

@@ -9,6 +9,11 @@ server:
       cookie:
         # DR-08: the session cookie only travels over HTTPS.
         secure: true
+logging:
+  structured:
+    format:
+      # DR-07: one JSON object per line on stdout, with the MDC (requestId, orgId) included.
+      console: logstash
 enrollcheck:
   web:
     store: postgres
