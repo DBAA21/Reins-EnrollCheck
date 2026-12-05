@@ -83,7 +83,7 @@ public class PacketController {
     var orgId = CurrentOrg.of(principal);
     var s = store.find(orgId, packetId).orElseThrow(() -> new NotFoundException("There is no packet " + packetId + "."));
     var plugin = reviews.registry().find(s.pluginId())
-        .orElseThrow(() -> new NotFoundException("The domain of packet " + packetId + " is no longer installed."));
+        .orElseThrow(() -> new NotFoundException("The checklist of packet " + packetId + " is no longer installed."));
     return ApiViews.packet(s, store.report(orgId, packetId), plugin, reviews.settings().approvalTiming().maxReminders(),
         progress.phase(packetId), approvals.waitingFor(orgId, packetId), store.interim(orgId, packetId),
         store.annotations(orgId, packetId), store.decisions(orgId, packetId), store.sensitive(orgId, packetId, plugin));

@@ -149,10 +149,10 @@ public class PacketService implements DisposableBean {
   private StoredPacket create(org.enrollcheck.core.store.OrgId orgId, String pluginId, Map<String, String> applicant,
       Map<String, String> documentTypes, List<Upload> uploads, String rerunOf) {
     EnrollCheckPlugin plugin = reviews.registry().find(pluginId == null ? "" : pluginId)
-        .orElseThrow(() -> new UploadException("Choose one of the installed domains."));
+        .orElseThrow(() -> new UploadException("Choose one of the installed checklists."));
     if (orgs != null && !orgs.enabledPlugins(orgId).contains(plugin.id())) {
       // PI-01: only the domains the organization's Org admin turned on.
-      throw new UploadException("That domain isn't turned on for your organization. Ask an Org admin to turn it on.");
+      throw new UploadException("That checklist isn't turned on for your organization. Ask an Org admin to turn it on in Admin → Checklists.");
     }
     List<String> problems = new ArrayList<>();
     Map<String, String> answers = checkApplicant(plugin, applicant == null ? Map.of() : applicant, problems);
@@ -164,7 +164,7 @@ public class PacketService implements DisposableBean {
         .forEach(n -> problems.add("Two files are named " + n + ". Rename one so each can get its own type."));
     types.forEach((file, type) -> {
       if (!knownTypes.contains(type)) {
-        problems.add("The document type chosen for " + file + " is not one this domain uses.");
+        problems.add("The document type chosen for " + file + " is not one this checklist uses.");
       } else if (!names.contains(file) && problems.isEmpty()) {
         problems.add("A document type was chosen for " + file + ", but no file of that name was uploaded.");
       }

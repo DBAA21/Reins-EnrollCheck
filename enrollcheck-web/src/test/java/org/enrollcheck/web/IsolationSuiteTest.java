@@ -189,7 +189,9 @@ class IsolationSuiteTest {
             .param("pluginId", "library-card")
             .param("applicant", "{\"applicantName\":\"R\",\"residency\":\"local\",\"email\":\"r@example.org\"}"))
         .andExpect(status().isBadRequest()));
-    assertThat(refused.get("message").asText()).contains("isn't turned on for your organization");
+    // UI copy says "checklist", never "domain" or "plugin" (DESIGN.md glossary).
+    assertThat(refused.get("message").asText()).isEqualTo(
+        "That checklist isn't turned on for your organization. Ask an Org admin to turn it on in Admin → Checklists.");
     assertThat(json(mvc.perform(get("/api/admin/plugins").session(alex))).toString())
         .contains("\"pluginId\":\"library-card\",\"displayName\":\"Library card application (example)\",\"enabled\":true");
 

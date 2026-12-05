@@ -44,10 +44,10 @@ public class AdminPluginController {
       Principal principal) {
     var orgId = CurrentOrg.of(principal);
     if (reviews.registry().find(pluginId).isEmpty()) {
-      throw new NotFoundException("There is no installed domain " + pluginId + ".");
+      throw new NotFoundException("There is no installed checklist " + pluginId + ".");
     }
     if (body == null || body.enabled() == null) {
-      throw new InvalidInputException(List.of("Say whether the domain should be on or off."));
+      throw new InvalidInputException(List.of("Say whether the checklist should be on or off."));
     }
     orgs.setPluginEnabled(orgId, pluginId, body.enabled());
     return state(pluginId, orgs.enabledPlugins(orgId).contains(pluginId));

@@ -37,9 +37,9 @@ public class PassageController {
   public PassageView passage(@PathVariable("pluginId") String pluginId, @PathVariable("chunkId") String chunkId,
       @RequestParam(name = "requirementId", required = false) String requirementId) {
     EnrollCheckPlugin plugin = reviews.registry().find(pluginId)
-        .orElseThrow(() -> new NotFoundException("There is no installed domain " + pluginId + "."));
+        .orElseThrow(() -> new NotFoundException("There is no installed checklist " + pluginId + "."));
     Passage p = plugin.corpus().passage(chunkId)
-        .orElseThrow(() -> new NotFoundException("This domain has no rule passage " + chunkId + "."));
+        .orElseThrow(() -> new NotFoundException("This checklist has no rule passage " + chunkId + "."));
     return view(p, plugin, requirementId);
   }
 

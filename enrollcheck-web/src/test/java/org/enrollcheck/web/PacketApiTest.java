@@ -261,7 +261,7 @@ class PacketApiTest {
 
     e = json(mvc.perform(upload("no-such-domain", APPLICANT).file(file(form)).param("documentTypes", typed))
         .andExpect(status().isBadRequest()));
-    assertThat(e.get("message").asText()).isEqualTo("Choose one of the installed domains.");
+    assertThat(e.get("message").asText()).isEqualTo("Choose one of the installed checklists.");
 
     e = json(mvc.perform(upload("library-card", APPLICANT)).andExpect(status().isBadRequest()));
     assertThat(e.get("message").asText()).isEqualTo("Add at least one document.");
@@ -269,7 +269,7 @@ class PacketApiTest {
     e = json(mvc.perform(upload("library-card", APPLICANT).file(file(form))
             .param("documentTypes", "{\"application_form.md\":\"made-up\"}"))
         .andExpect(status().isBadRequest()));
-    assertThat(e.get("message").asText()).contains("not one this domain uses");
+    assertThat(e.get("message").asText()).contains("not one this checklist uses");
 
     e = json(mvc.perform(upload("library-card", "not json").file(file(form)).param("documentTypes", typed))
         .andExpect(status().isBadRequest()));
