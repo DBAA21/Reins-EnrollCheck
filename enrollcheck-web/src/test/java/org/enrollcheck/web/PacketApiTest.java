@@ -26,7 +26,7 @@ import org.springframework.test.web.servlet.request.MockMultipartHttpServletRequ
 /** M1 through the REST API: GET /api/plugins, POST/GET /api/packets, with the offline LLM (no key, no cost). */
 @SpringBootTest
 @AutoConfigureMockMvc
-@org.springframework.security.test.context.support.WithMockUser(username = "dana", roles = "STAFF")
+@WithOrgUser
 class PacketApiTest {
 
   @TempDir static Path data;
@@ -40,6 +40,8 @@ class PacketApiTest {
   }
 
   @Autowired MockMvc mvc;
+  @Autowired org.enrollcheck.core.store.UserStore users;
+  @Autowired org.enrollcheck.core.store.AuditStore auditStore;
 
   @Value("${server.address}") String address;
 
@@ -159,11 +161,16 @@ class PacketApiTest {
     JsonNode executed = p.get("actions").get(0);
     assertThat(executed.get("status").asText()).isEqualTo("EXECUTED");
     assertThat(executed.get("decidedBy").asText()).isEqualTo("dana");
-    assertThat(Path.of(executed.get("outboxFile").asText())).exists();
+    // FR-18: the approved email is in the organization's outbox (a store record, not a file).
+    assertThat(executed.get("outboxFile").asText()).startsWith("outbox:");
+    assertThat(json(mvc.perform(get("/api/outbox")).andExpect(status().isOk())).findValuesAsText("packetId"))
+        .contains(id);
 
     JsonNode list = json(mvc.perform(get("/api/packets")).andExpect(status().isOk()));
     assertThat(list.findValuesAsText("packetId")).contains(id);
-    assertThat(Files.exists(data.resolve("packets").resolve(id).resolve("upload").resolve("manifest.json"))).isTrue();
+    // DS-07, TI-03: the upload is in the FileStore under the packet's organization.
+    String orgId = users.findByEmail("dana@example.org").orElseThrow().orgId().toString();
+    assertThat(data.resolve(orgId).resolve("packets").resolve(id)).isDirectory();
   }
 
   @Test
@@ -339,9 +346,9 @@ class PacketApiTest {
         .getContentAsString();
     assertThat(audit).contains("••••").doesNotContain("2023-05-17");
     assertThat(raw).doesNotContain("2023-05-17");
-    // The unmasked audit log stays on disk for the operator.
+    // The unmasked audit log stays in the audit store for the operator.
     String sessionId = Json.mapper().readTree(raw.lines().findFirst().orElseThrow()).get("sessionId").asText();
-    assertThat(Files.readString(data.resolve("sessions").resolve("trajectories").resolve(sessionId + ".jsonl")))
-        .contains("2023-05-17");
+    var orgId = users.findByEmail("dana@example.org").orElseThrow().orgId();
+    assertThat(Json.mapper().writeValueAsString(auditStore.events(orgId, sessionId))).contains("2023-05-17");
   }
 }

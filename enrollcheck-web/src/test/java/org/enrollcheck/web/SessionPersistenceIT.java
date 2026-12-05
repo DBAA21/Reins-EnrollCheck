@@ -118,4 +118,44 @@ class SessionPersistenceIT {
       assertThat(second.getBean(org.enrollcheck.core.store.OrganizationStore.class).all()).hasSize(1);
     }
   }
+
+  /**
+   * M1-b on PostgreSQL: a packet of one organization goes through review; its packet row, report, audit log (with
+   * provider and model on LLM calls) and files are stored under that organization, and another organization sees
+   * none of it.
+   */
+  @Test
+  void aReviewIsStoredUnderItsOrganization() throws Exception {
+    try (var ctx = app()) {
+      var users = ctx.getBean(org.enrollcheck.core.store.UserStore.class);
+      var orgs = ctx.getBean(org.enrollcheck.core.store.OrganizationStore.class);
+      var service = ctx.getBean(PacketService.class);
+      var repo = ctx.getBean(PacketRepository.class);
+      var orgId = users.findByEmail("staff@example.org").orElseThrow().orgId();
+      var form = Path.of("..", "plugin-stub", "samples", "missing-address", "application_form.md");
+      var created = service.create(orgId, "library-card",
+          java.util.Map.of("applicantName", "Riley Sample", "residency", "local", "email", "riley@example.org"),
+          java.util.Map.of("application_form.md", "application_form"),
+          java.util.List.of(new PacketService.Upload("application_form.md", java.nio.file.Files.readAllBytes(form))));
+      var until = java.time.Instant.now().plusSeconds(30);
+      StoredPacket p = repo.find(orgId, created.packetId()).orElseThrow();
+      while (p.status() == PacketStatus.REVIEWING && java.time.Instant.now().isBefore(until)) {
+        Thread.sleep(100);
+        p = repo.find(orgId, created.packetId()).orElseThrow();
+      }
+      assertThat(p.status()).isIn(PacketStatus.NEEDS_APPROVAL, PacketStatus.DONE);
+      var events = repo.events(orgId, p);
+      assertThat(events).isNotEmpty();
+      assertThat(events).filteredOn(e -> e.eventType() == org.enrollcheck.core.model.EventType.LLM_REQUEST)
+          .allSatisfy(e -> assertThat(e.payload()).containsKeys("provider", "model"));
+      assertThat(repo.documentBytes(orgId, p.packetId(), "d1")).isPresent();
+      assertThat(data.resolve(orgId.toString()).resolve("packets").resolve(p.packetId())).isDirectory();
+
+      var other = orgs.create("Elsewhere").orgId();
+      assertThat(repo.find(other, p.packetId())).isEmpty();
+      assertThat(repo.packets(other)).isEmpty();
+      assertThat(repo.documentBytes(other, p.packetId(), "d1")).isEmpty();
+      assertThat(ctx.getBean(org.enrollcheck.core.store.AuditStore.class).events(other, p.sessionId())).isEmpty();
+    }
+  }
 }

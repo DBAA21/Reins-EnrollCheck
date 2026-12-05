@@ -2,11 +2,7 @@ package org.enrollcheck.web;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.security.Principal;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -16,7 +12,6 @@ import java.util.Optional;
 import org.enrollcheck.core.model.EventType;
 import org.enrollcheck.core.model.Finding;
 import org.enrollcheck.core.model.TrajectoryEvent;
-import org.enrollcheck.core.report.TrajectoryAppender;
 import org.enrollcheck.core.util.Json;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -39,11 +34,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class AuditController {
 
-  private final PacketStore store;
+  private final PacketRepository store;
   private final ReviewService reviews;
-  private final Clock clock = Clock.systemUTC();
 
-  public AuditController(PacketStore store, ReviewService reviews) {
+  public AuditController(PacketRepository store, ReviewService reviews) {
     this.store = store;
     this.reviews = reviews;
   }
@@ -64,28 +58,22 @@ public class AuditController {
   public ResponseEntity<?> audit(@PathVariable("packetId") String packetId,
       @RequestParam(name = "format", required = false) String format,
       @RequestParam(name = "after", required = false, defaultValue = "0") long after,
-      @RequestParam(name = "limit", required = false, defaultValue = "10000") int limit) throws IOException {
-    StoredPacket s = packet(packetId);
-    Path file = s.trajectoryPath() == null ? null : Path.of(s.trajectoryPath());
-    if (file == null || !Files.exists(file)) {
-      return ResponseEntity.ok(List.of());
-    }
+      @RequestParam(name = "limit", required = false, defaultValue = "10000") int limit, Principal principal)
+      throws IOException {
+    var orgId = CurrentOrg.of(principal);
+    StoredPacket s = packet(orgId, packetId);
+    List<TrajectoryEvent> events = store.events(orgId, s);
     // FR-29: the plugin's sensitive values are masked in what the API returns, the download included; the
-    // unmasked audit log stays on disk for the operator.
+    // unmasked audit log stays in the audit store for the operator.
     var plugin = reviews.registry().find(s.pluginId());
-    SensitiveValues sv = plugin.map(p -> store.sensitive(packetId, p)).orElse(SensitiveValues.NONE);
+    SensitiveValues sv = plugin.map(p -> store.sensitive(orgId, packetId, p)).orElse(SensitiveValues.NONE);
     if ("jsonl".equals(format)) {
       StringBuilder body = new StringBuilder();
-      for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
-        try {
-          TrajectoryEvent e = Json.mapper().readValue(line, TrajectoryEvent.class);
-          @SuppressWarnings("unchecked")
-          Map<String, Object> masked = (Map<String, Object>) sv.maskTree(e.payload());
-          body.append(Json.mapper().writeValueAsString(new TrajectoryEvent(e.sessionId(), e.seq(), e.timestamp(),
-              e.actor(), e.eventType(), masked, e.latencyMs(), e.inputTokens(), e.outputTokens()))).append('\n');
-        } catch (IOException bad) {
-          // a line cut off at a crash
-        }
+      for (TrajectoryEvent e : events) {
+        @SuppressWarnings("unchecked")
+        Map<String, Object> masked = (Map<String, Object>) sv.maskTree(e.payload());
+        body.append(Json.mapper().writeValueAsString(new TrajectoryEvent(e.sessionId(), e.seq(), e.timestamp(),
+            e.actor(), e.eventType(), masked, e.latencyMs(), e.inputTokens(), e.outputTokens()))).append('\n');
       }
       return ResponseEntity.ok()
           .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"audit-" + packetId + ".jsonl\"")
@@ -93,13 +81,7 @@ public class AuditController {
           .body(body.toString());
     }
     List<AuditEvent> out = new ArrayList<>();
-    for (String line : Files.readAllLines(file, StandardCharsets.UTF_8)) {
-      TrajectoryEvent e;
-      try {
-        e = Json.mapper().readValue(line, TrajectoryEvent.class);
-      } catch (IOException bad) {
-        continue; // a line cut off at a crash
-      }
+    for (TrajectoryEvent e : events) {
       if (e.seq() <= after) {
         continue;
       }
@@ -120,13 +102,14 @@ public class AuditController {
   @PostMapping("/api/packets/{packetId}/findings/{findingId}/dismiss")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void dismiss(@PathVariable("packetId") String packetId, @PathVariable("findingId") String findingId,
-      @RequestBody(required = false) Note note, Principal principal) throws IOException {
+      @RequestBody(required = false) Note note, Principal principal) {
+    var orgId = CurrentOrg.of(principal);
     String reason = note == null || note.reason() == null ? "" : note.reason().strip();
     if (reason.isEmpty()) {
       throw new UploadException("Say why this issue is wrong.");
     }
-    Finding f = finding(packetId, findingId);
-    mark(packetId, f, Annotation.Kind.DISMISSED, reason, principal, EventType.FINDING_DISMISSED);
+    Finding f = finding(orgId, packetId, findingId);
+    mark(orgId, packetId, f, Annotation.Kind.DISMISSED, reason, principal, EventType.FINDING_DISMISSED);
   }
 
   /**
@@ -136,35 +119,37 @@ public class AuditController {
   @PostMapping("/api/packets/{packetId}/findings/{findingId}/review")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void review(@PathVariable("packetId") String packetId, @PathVariable("findingId") String findingId,
-      @RequestBody(required = false) Note note, Principal principal) throws IOException {
-    Finding f = finding(packetId, findingId);
-    var plugin = reviews.registry().find(packet(packetId).pluginId()).orElseThrow();
+      @RequestBody(required = false) Note note, Principal principal) {
+    var orgId = CurrentOrg.of(principal);
+    Finding f = finding(orgId, packetId, findingId);
+    var plugin = reviews.registry().find(packet(orgId, packetId).pluginId()).orElseThrow();
     if (ApiViews.supported(f, plugin)) {
       throw new ConflictException("This issue's sources check out, so there is nothing to mark as reviewed.");
     }
     String reason = note == null || note.reason() == null ? null : note.reason().strip();
-    mark(packetId, f, Annotation.Kind.REVIEWED, reason, principal, EventType.FINDING_REVIEWED);
+    mark(orgId, packetId, f, Annotation.Kind.REVIEWED, reason, principal, EventType.FINDING_REVIEWED);
   }
 
   /** FR-30: a person revealed a masked value; the audit log names them and the field. */
   @PostMapping("/api/packets/{packetId}/reveals")
   @ResponseStatus(HttpStatus.NO_CONTENT)
-  public void reveal(@PathVariable("packetId") String packetId, @RequestBody Reveal reveal, Principal principal)
-      throws IOException {
-    StoredPacket s = finished(packetId);
+  public void reveal(@PathVariable("packetId") String packetId, @RequestBody Reveal reveal, Principal principal) {
+    var orgId = CurrentOrg.of(principal);
+    StoredPacket s = finished(orgId, packetId);
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("user", SignedInUser.nameOf(principal));
     payload.put("field", reveal == null || reveal.field() == null ? "" : reveal.field());
     payload.put("label", reveal == null || reveal.label() == null ? "" : reveal.label());
-    TrajectoryAppender.append(Path.of(s.trajectoryPath()), "web", EventType.VALUE_REVEALED, payload, clock);
+    store.appendToAudit(orgId, s, EventType.VALUE_REVEALED, payload);
   }
 
-  /** Approved document requests that were saved to the outbox (FR-18): nothing is sent. */
+  /** Approved document requests that were saved to the outbox (FR-18): nothing is sent. One organization's (TI-05). */
   @GetMapping("/api/outbox")
-  public List<ApiViews.ActionView> outbox() {
+  public List<ApiViews.ActionView> outbox(Principal principal) {
+    var orgId = CurrentOrg.of(principal);
     List<ApiViews.ActionView> out = new ArrayList<>();
-    for (StoredPacket s : store.all()) {
-      var report = store.report(s.packetId());
+    for (StoredPacket s : store.packets(orgId)) {
+      var report = store.report(orgId, s.packetId());
       var plugin = reviews.registry().find(s.pluginId());
       if (report.isEmpty() || plugin.isEmpty()) {
         continue;
@@ -173,7 +158,7 @@ public class AuditController {
         if (a.status() == org.enrollcheck.core.model.ActionStatus.EXECUTED) {
           out.add(ApiViews.action(a, s, ApiViews.applicantName(s, plugin), ApiViews.email(s, plugin.get()),
               report.get().finishedAt(), 0, reviews.settings().approvalTiming().maxReminders(), null)
-              .addressed(plugin.get(), s).flagged(store.sensitive(s.packetId(), plugin.get())));
+              .addressed(plugin.get(), s).flagged(store.sensitive(orgId, s.packetId(), plugin.get())));
         }
       }
     }
@@ -181,11 +166,12 @@ public class AuditController {
   }
 
   /** Synchronized: two people marking the same issue at once must not both get through (one mark, one event). */
-  private synchronized void mark(String packetId, Finding f, Annotation.Kind kind, String reason, Principal principal,
-      EventType type) throws IOException {
-    StoredPacket s = finished(packetId);
+  private synchronized void mark(org.enrollcheck.core.store.OrgId orgId, String packetId, Finding f,
+      Annotation.Kind kind, String reason, Principal principal, EventType type) {
+    StoredPacket s = finished(orgId, packetId);
     String user = SignedInUser.nameOf(principal);
-    if (store.annotations(packetId).stream().anyMatch(a -> a.kind() == kind && a.findingId().equals(f.findingId()))) {
+    if (store.annotations(orgId, packetId).stream()
+        .anyMatch(a -> a.kind() == kind && a.findingId().equals(f.findingId()))) {
       throw new ConflictException(kind == Annotation.Kind.DISMISSED
           ? "This issue was already dismissed." : "This issue was already marked as reviewed.");
     }
@@ -195,26 +181,27 @@ public class AuditController {
     if (reason != null) {
       payload.put("reason", reason);
     }
-    var event = TrajectoryAppender.append(Path.of(s.trajectoryPath()), "web", type, payload, clock);
-    store.annotate(packetId, new Annotation(kind, f.findingId(), user, event.timestamp(), reason));
+    var event = store.appendToAudit(orgId, s, type, payload);
+    store.annotate(orgId, packetId, new Annotation(kind, f.findingId(), user, event.timestamp(), reason));
   }
 
-  private StoredPacket packet(String packetId) {
-    return store.find(packetId).orElseThrow(() -> new NotFoundException("There is no packet " + packetId + "."));
+  private StoredPacket packet(org.enrollcheck.core.store.OrgId orgId, String packetId) {
+    return store.find(orgId, packetId)
+        .orElseThrow(() -> new NotFoundException("There is no packet " + packetId + "."));
   }
 
   /** Marks go into the audit log, which only takes them once the review's own logging has finished. */
-  private StoredPacket finished(String packetId) {
-    StoredPacket s = packet(packetId);
-    if (store.report(packetId).isEmpty() || s.trajectoryPath() == null) {
+  private StoredPacket finished(org.enrollcheck.core.store.OrgId orgId, String packetId) {
+    StoredPacket s = packet(orgId, packetId);
+    if (store.report(orgId, packetId).isEmpty() || s.sessionId() == null) {
       throw new ConflictException("Wait until the review has finished.");
     }
     return s;
   }
 
-  private Finding finding(String packetId, String findingId) {
-    finished(packetId);
-    Optional<Finding> f = store.report(packetId).orElseThrow().findings().stream()
+  private Finding finding(org.enrollcheck.core.store.OrgId orgId, String packetId, String findingId) {
+    finished(orgId, packetId);
+    Optional<Finding> f = store.report(orgId, packetId).orElseThrow().findings().stream()
         .filter(x -> x.findingId().equals(findingId)).findFirst();
     return f.orElseThrow(() -> new NotFoundException("Packet " + packetId + " has no issue " + findingId + "."));
   }

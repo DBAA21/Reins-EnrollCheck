@@ -2,8 +2,6 @@ package org.enrollcheck.web;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,29 +35,24 @@ public final class SensitiveValues {
 
   public static final SensitiveValues NONE = new SensitiveValues(Map.of());
 
-  /** The packet's marked applicant answers, plus the marked fields recorded in its audit log, if it has one. */
+  /** The packet's marked applicant answers only (before its review has an audit log). */
   public static SensitiveValues of(StoredPacket s, EnrollCheckPlugin plugin) {
+    return of(s, plugin, java.util.List.of());
+  }
+
+  /** The packet's marked applicant answers, plus the marked fields its review recorded ({@code events}). */
+  public static SensitiveValues of(StoredPacket s, EnrollCheckPlugin plugin,
+      java.util.List<org.enrollcheck.core.model.TrajectoryEvent> events) {
     var set = plugin.requirements();
     Map<String, SensitiveKind> found = new LinkedHashMap<>();
     s.applicant().forEach((field, value) -> set.sensitivity(field).ifPresent(k -> add(found, value, k)));
-    if (s.trajectoryPath() != null && Files.exists(Path.of(s.trajectoryPath()))) {
-      try (var lines = Files.lines(Path.of(s.trajectoryPath()))) {
-        lines.forEach(line -> {
-          try {
-            var e = Json.mapper().readTree(line);
-            var p = e.path("payload");
-            if (e.path("eventType").asText().equals("TOOL_CALL")
-                && p.path("tool").asText().equals("record_document_fields")) {
-              for (var f : p.path("input").path("fields")) {
-                set.sensitivity(f.path("name").asText()).ifPresent(k -> add(found, f.path("value").asText(""), k));
-              }
-            }
-          } catch (IOException ignored) {
-            // a cut-off line
-          }
-        });
-      } catch (IOException e) {
-        throw new UncheckedIOException(e);
+    for (var e : events) {
+      if (e.eventType() == org.enrollcheck.core.model.EventType.TOOL_CALL
+          && "record_document_fields".equals(e.payload().get("tool"))) {
+        var p = Json.mapper().valueToTree(e.payload());
+        for (var f : p.path("input").path("fields")) {
+          set.sensitivity(f.path("name").asText()).ifPresent(k -> add(found, f.path("value").asText(""), k));
+        }
       }
     }
     return new SensitiveValues(sortedLongestFirst(found));

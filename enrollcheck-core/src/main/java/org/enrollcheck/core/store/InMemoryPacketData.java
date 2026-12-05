@@ -85,7 +85,11 @@ public final class InMemoryPacketData implements PacketStore, ReviewStore, Audit
     if (list.stream().anyMatch(e -> e.seq() == event.seq())) {
       throw new IllegalStateException("seq " + event.seq() + " already written for session " + event.sessionId());
     }
-    list.add(event);
+    // Kept as the JSON a real store gives back (plain maps, lists and values), not as the objects passed in.
+    Map<String, Object> payload = org.enrollcheck.core.util.Json.mapper().convertValue(event.payload(),
+        new com.fasterxml.jackson.core.type.TypeReference<Map<String, Object>>() {});
+    list.add(new TrajectoryEvent(event.sessionId(), event.seq(), event.timestamp(), event.actor(), event.eventType(),
+        payload, event.latencyMs(), event.inputTokens(), event.outputTokens()));
   }
 
   @Override

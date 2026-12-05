@@ -20,6 +20,32 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
 - Next:
 -->
 
+### 2026-12-04 — M1-b: tenant data path, isolation suite (branch `m1b-tenant-data`, stacked on M1-a)
+- Done, in three commits:
+  - **B1 (core):**
+    - OrgId runs through `SubmitPacket` and `SessionActor`; the retriever fixes it for the graph, and packet nodes and queries carry it (TI-04, KR-07).
+    - `AuditSink` and `ReportSink` in SessionDeps. The logger's Flush reports write failures, and the session then FAILS.
+    - Action ids are UUIDs; provider is recorded on LLM events (LM-09).
+  - **B2 (store):** core `PacketStore`, `ReviewStore`, `AuditStore` and `OutboxStore` with in-memory versions; Flyway V3 and `PgPacketData`. The audit log is insert-only for the app role (DS-02).
+  - **B3 (web):**
+    - `PacketRepository` replaces the file-and-map PacketStore; every controller takes its OrgId from the session.
+    - Uploads go through FileStore (`PacketAssembler` reads text from bytes), and the restart sweep runs in every organization.
+    - `/api/plugins` lists only enabled domains, plus `GET/PUT /api/admin/plugins` (PI-01); `editedBy` on actions.
+- Tests:
+  - New: `IsolationSuiteTest` (3: endpoint coverage, two-organization isolation, LM-02 with a fresh organization); `NoClientOrgIdTest` (TI-02); `WebBoundaryTest` +2 (TI-01, DS-07); `InMemoryPacketDataTest` (3); `CoreBoundaryTest` +1 (LM-01); TI-04 in Neo4j and in memory; LM-09 on the end-to-end review.
+  - New integration tests: `PgStoresIT` +3 (packet data scoping, DS-02 update/delete denied, outbox once); `SessionPersistenceIT` +1 (a review stored under its organization on PostgreSQL).
+  - Changed with the requirements:
+    - UUID action ids instead of `a1`, and the web key is the action id;
+    - the outbox is a store record (`outbox:<id>`), not a file;
+    - packets live in the store, not in packet.json, and uploads are in the organization's FileStore folder;
+    - the unmasked audit log is in the audit store;
+    - `WebApproverTest`'s "same action id in two packets" became "two packets' requests are separate", because ids no longer repeat;
+    - `@WithMockUser` became `@WithOrgUser`, a seeded user with an organization.
+- Evidence:
+  - `mvn -q test`, exit 0: 490 tests (cli 81, core 223, plugin-api 20, testkit 11, store 6, web 91, daycare 30, onboarding 23, stub 5), 0 failures.
+  - Integration tests: `PgStoresIT` 8/8; `SessionPersistenceIT` 3/3; `Neo4jKnowledgeStoreIT` 10/10.
+- Left for M1-c: deployment readiness (health, Docker, JSON logs, graceful shutdown, headers, CSRF, EncryptionService, Notifier, upload checks by content). Pending approvals still live in memory (DR-11, M3).
+
 ### 2026-12-03 — M1-a: store, organizations, sign-in (branch `m1a-store-auth`)
 - Plan: the M1 plan (three sub-slices), approved by the owner with its recommendations; see DECISIONS "M1 under v0.3".
 - Done:

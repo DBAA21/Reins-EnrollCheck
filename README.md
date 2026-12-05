@@ -28,10 +28,12 @@ The local profile migrates the database at start and, with `ENROLLCHECK_SEED_PAS
 with `orgadmin@example.org` (Org admin) and `staff@example.org` (Staff), both with that password. Sign in with an
 email and password. Profiles: `local` (default), `test` (unit tests: in-memory stores), `prod` (every setting from
 the environment; it refuses to start when one is missing, DR-01). Sign-in API: `POST /api/auth/login`
-`{email, password}`, `POST /api/auth/logout`, `GET /api/me`. Admin API: `/api/admin/users` (Org admins),
-`/api/platform/organizations` (platform admins).
+`{email, password}`, `POST /api/auth/logout`, `GET /api/me`. Admin API: `/api/admin/users` and
+`/api/admin/plugins` (Org admins), `/api/platform/organizations` (platform admins). Every packet, audit log, approval
+and outbox entry belongs to one organization, and users see only their own (the isolation suite checks every endpoint).
 
-It listens on localhost only and keeps packets, reports and audit logs in the git-ignored `data/` folder (organizations, users and sign-in sessions are in PostgreSQL; packets follow in M1-b). With
+It listens on localhost only and keeps packets, reports and audit logs in the git-ignored `data/` folder (organizations, users, sign-in sessions, packets, reports, the audit log and the outbox are in PostgreSQL; uploaded
+files are under `data/<orgId>/`). With
 `--enrollcheck.web.llm=claude` it uses the platform default model. No model is pinned (D18): put
 `ANTHROPIC_API_KEY` and `ENROLLCHECK_LLM_MODEL` (the model id) in `.env` and load it first
 (`set -a; source .env; set +a`). Other model settings (`ENROLLCHECK_LLM_PROVIDER`, `_EFFORT`, `_ACCEPTED_SAMPLING`,

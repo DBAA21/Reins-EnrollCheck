@@ -47,4 +47,32 @@ class WebBoundaryTest {
     }
     assertThat(hits).as("domain terms in enrollcheck-web/src/main").isEmpty();
   }
+
+  private static final com.tngtech.archunit.core.domain.JavaClasses WEB = new ClassFileImporter()
+      .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS).importPackages("org.enrollcheck.web");
+
+  /**
+   * TI-01: web controllers reach data only through the org-scoped layer (PacketRepository and the org-scoped
+   * methods of the user and organization stores), never through a store implementation or the raw packet stores.
+   */
+  @Test
+  void controllersReachDataOnlyThroughOrgScopedStores() {
+    noClasses().that().areAnnotatedWith(org.springframework.web.bind.annotation.RestController.class)
+        .should().dependOnClassesThat().resideInAPackage("org.enrollcheck.store..")
+        .orShould().dependOnClassesThat().haveSimpleNameStartingWith("InMemory")
+        .orShould().dependOnClassesThat().belongToAnyOf(org.enrollcheck.core.store.PacketStore.class,
+            org.enrollcheck.core.store.ReviewStore.class, org.enrollcheck.core.store.AuditStore.class,
+            org.enrollcheck.core.store.OutboxStore.class, org.enrollcheck.core.files.FileStore.class)
+        .check(WEB);
+  }
+
+  /** DS-07: web code reaches files only through the FileStore; only its settings name the data folder. */
+  @Test
+  void webCodeReachesFilesOnlyThroughTheFileStore() {
+    noClasses().that().doNotHaveSimpleName("WebSettings").and().doNotHaveSimpleName("StoreConfig")
+        .should().dependOnClassesThat().resideInAPackage("java.nio.file..")
+        .orShould().dependOnClassesThat().belongToAnyOf(java.io.File.class, java.io.FileInputStream.class,
+            java.io.FileOutputStream.class)
+        .check(WEB);
+  }
 }

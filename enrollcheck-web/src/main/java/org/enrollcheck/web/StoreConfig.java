@@ -27,6 +27,12 @@ public class StoreConfig {
     return Clock.systemUTC();
   }
 
+  /** DS-07, TI-03: uploads under {@code <data-dir>/<orgId>/}, the same root as {@code ENROLLCHECK_DATA_DIR}. */
+  @Bean
+  org.enrollcheck.core.files.FileStore fileStore(WebSettings web) {
+    return new org.enrollcheck.core.files.LocalFileStore(web.dataDir());
+  }
+
   @Configuration
   @ConditionalOnProperty(name = "enrollcheck.web.store", havingValue = "postgres")
   static class Postgres {
@@ -52,6 +58,12 @@ public class StoreConfig {
     UserStore userStore(PgDatabase db) {
       return new PgUserStore(db.dataSource());
     }
+
+    /** Packets, reviews, the audit log (insert-only, DS-02) and the outbox. */
+    @Bean
+    org.enrollcheck.store.PgPacketData packetData(PgDatabase db) {
+      return new org.enrollcheck.store.PgPacketData(db.dataSource());
+    }
   }
 
   @Configuration
@@ -66,6 +78,11 @@ public class StoreConfig {
     @Bean
     OrganizationStore organizationStore(Clock clock, InMemoryUserStore users) {
       return new InMemoryOrganizationStore(clock, users);
+    }
+
+    @Bean
+    org.enrollcheck.core.store.InMemoryPacketData packetData() {
+      return new org.enrollcheck.core.store.InMemoryPacketData();
     }
   }
 

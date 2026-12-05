@@ -13,7 +13,12 @@ public final class PlainTextExtractor implements DocumentTextExtractor {
 
   @Override
   public List<Page> extract(Path file) throws IOException {
-    String text = Files.readString(file, StandardCharsets.UTF_8);
+    return extract(Files.readAllBytes(file));
+  }
+
+  @Override
+  public List<Page> extract(byte[] content) {
+    String text = new String(content, StandardCharsets.UTF_8);
     String[] parts = text.split("\f", -1);
     List<Page> pages = new ArrayList<>(parts.length);
     for (int i = 0; i < parts.length; i++) {

@@ -26,10 +26,10 @@ import org.springframework.web.bind.annotation.RestController;
 public class ApprovalController {
 
   private final WebApprover approver;
-  private final PacketStore store;
+  private final PacketRepository store;
   private final ReviewService reviews;
 
-  public ApprovalController(WebApprover approver, PacketStore store, ReviewService reviews) {
+  public ApprovalController(WebApprover approver, PacketRepository store, ReviewService reviews) {
     this.approver = approver;
     this.store = store;
     this.reviews = reviews;
@@ -39,20 +39,22 @@ public class ApprovalController {
   public record DecisionRequest(String decision, String reason, String editedDraft) {}
 
   @GetMapping
-  public List<ApiViews.ActionView> list() {
-    List<ApiViews.ActionView> out = new ArrayList<>(waiting());
+  public List<ApiViews.ActionView> list(Principal principal) {
+    // TI-05: one organization's queue.
+    var orgId = CurrentOrg.of(principal);
+    List<ApiViews.ActionView> out = new ArrayList<>(waiting(orgId));
     List<ApiViews.ActionView> decided = new ArrayList<>();
-    for (StoredPacket s : store.all()) {
+    for (StoredPacket s : store.packets(orgId)) {
       var plugin = reviews.registry().find(s.pluginId());
-      var report = store.report(s.packetId());
+      var report = store.report(orgId, s.packetId());
       if (plugin.isEmpty() || report.isEmpty()) {
         continue;
       }
       var name = ApiViews.applicantName(s, plugin);
       for (var a : report.get().actions()) {
         decided.add(ApiViews.action(a, s, name, ApiViews.email(s, plugin.get()), report.get().finishedAt(), 0,
-            maxReminders(), null, store.decisions(s.packetId()).get(a.actionId()))
-            .addressed(plugin.get(), s).flagged(store.sensitive(s.packetId(), plugin.get())));
+            maxReminders(), null, store.decisions(orgId, s.packetId()).get(a.actionId()))
+            .addressed(plugin.get(), s).flagged(store.sensitive(orgId, s.packetId(), plugin.get())));
       }
     }
     decided.sort(Comparator.comparing(ApiViews.ActionView::createdAt).reversed());
@@ -61,10 +63,11 @@ public class ApprovalController {
   }
 
   /** What is waiting now, oldest first, as the Approvals screen shows it. */
-  List<ApiViews.ActionView> waiting() {
+  List<ApiViews.ActionView> waiting(org.enrollcheck.core.store.OrgId orgId) {
     List<ApiViews.ActionView> out = new ArrayList<>();
     for (var w : approver.waiting()) {
-      var s = store.find(w.packetId());
+      // Another organization's request is not found in this organization's packets, so it isn't listed.
+      var s = store.find(orgId, w.packetId());
       var plugin = s.flatMap(p -> reviews.registry().find(p.pluginId()));
       if (s.isEmpty() || plugin.isEmpty()) {
         continue;
@@ -73,14 +76,14 @@ public class ApprovalController {
           : org.enrollcheck.core.model.ActionStatus.PENDING_APPROVAL, w.escalated() ? "timer:escalation" : null);
       out.add(ApiViews.action(a, s.get(), ApiViews.applicantName(s.get(), plugin), ApiViews.email(s.get(), plugin.get()),
           w.requestedAt(), w.reminders(), maxReminders(), escalatesAt(w.requestedAt()))
-          .addressed(plugin.get(), s.get()).flagged(store.sensitive(s.get().packetId(), plugin.get())));
+          .addressed(plugin.get(), s.get()).flagged(store.sensitive(orgId, s.get().packetId(), plugin.get())));
     }
     return out;
   }
 
   /** The packet's waiting actions, for the packet view while its review runs. */
-  List<ApiViews.ActionView> waitingFor(String packetId) {
-    return waiting().stream().filter(a -> a.packetId().equals(packetId)).toList();
+  List<ApiViews.ActionView> waitingFor(org.enrollcheck.core.store.OrgId orgId, String packetId) {
+    return waiting(orgId).stream().filter(a -> a.packetId().equals(packetId)).toList();
   }
 
   @PostMapping("/{actionId}")
@@ -103,7 +106,12 @@ public class ApprovalController {
         return error(HttpStatus.BAD_REQUEST, "Choose Approve or Reject.");
       }
     }
-    var waiting = approver.find(actionId);
+    // FR-16, TI-05: only a user of the packet's organization can decide; for anyone else the request doesn't exist.
+    var orgId = CurrentOrg.of(principal);
+    var waiting = approver.find(actionId).filter(w -> store.find(orgId, w.packetId()).isPresent());
+    if (waiting.isEmpty()) {
+      return error(HttpStatus.NOT_FOUND, "This document request is not waiting for a decision.");
+    }
     Optional<WebApprover.Refusal> refused = approver.answer(actionId, decision);
     if (refused.isPresent()) {
       return switch (refused.get()) {
@@ -113,7 +121,7 @@ public class ApprovalController {
       };
     }
     var w = waiting.orElseThrow();
-    var s = store.find(w.packetId()).orElseThrow();
+    var s = store.find(orgId, w.packetId()).orElseThrow();
     var plugin = reviews.registry().find(s.pluginId()).orElseThrow();
     var status = decision.outcome() == Decision.Outcome.APPROVED
         ? org.enrollcheck.core.model.ActionStatus.APPROVED : org.enrollcheck.core.model.ActionStatus.REJECTED;

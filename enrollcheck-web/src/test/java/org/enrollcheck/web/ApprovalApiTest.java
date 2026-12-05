@@ -152,7 +152,12 @@ class ApprovalApiTest {
     assertThat(a.get("status").asText()).isEqualTo("EXECUTED");
     assertThat(a.get("decidedBy").asText()).isEqualTo("alex");
     assertThat(a.get("body").asText()).isEqualTo(edited);
-    assertThat(Files.readString(Path.of(a.get("outboxFile").asText()))).endsWith(edited);
+    // FR-19: the edited text is what went into the outbox.
+    assertThat(a.get("outboxFile").asText()).startsWith("outbox:");
+    JsonNode outbox = json(mvc.perform(get("/api/outbox").session(alex)).andExpect(status().isOk()));
+    assertThat(outbox.findValuesAsText("body")).contains(edited);
+    // The outbox can say who edited the draft before approving it (frontend F2).
+    assertThat(a.get("editedBy").asText()).isEqualTo("alex");
   }
 
   @Test

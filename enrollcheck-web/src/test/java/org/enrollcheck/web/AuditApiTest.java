@@ -40,7 +40,8 @@ class AuditApiTest {
   }
 
   @Autowired MockMvc mvc;
-  @Autowired PacketStore store;
+  @Autowired PacketRepository store;
+  @Autowired org.enrollcheck.core.store.UserStore users;
 
   private static JsonNode json(ResultActions r) throws Exception {
     return Json.mapper().readTree(r.andReturn().getResponse().getContentAsString());
@@ -163,12 +164,13 @@ class AuditApiTest {
   void anUnsupportedFindingCanBeMarkedReviewed() throws Exception {
     var s = dana();
     String id = reviewedAndApproved(s);
-    var report = store.report(id).orElseThrow();
+    var orgId = users.findByEmail("dana@example.org").orElseThrow().orgId();
+    var report = store.report(orgId, id).orElseThrow();
     var f = report.findings().get(0);
     var broken = new org.enrollcheck.core.model.Finding(f.findingId(), f.requirementId(), f.ruleId(), f.type(),
         f.origin(), f.summary(), f.description(), f.evidence(), List.of(new Citation("made-up", "nowhere#1", "?")),
         f.status(), f.verdictReason());
-    store.saveReport(id, new org.enrollcheck.core.model.ReviewReport(report.sessionId(), report.packetId(),
+    store.saveReport(orgId, id, new org.enrollcheck.core.model.ReviewReport(report.sessionId(), report.packetId(),
         report.pluginId(), report.status(), report.error(), report.model(), report.startedAt(), report.finishedAt(),
         List.of(broken), report.actions(), report.counts(), report.usage(), report.trajectoryPath()));
 

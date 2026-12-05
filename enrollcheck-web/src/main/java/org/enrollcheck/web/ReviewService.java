@@ -7,7 +7,6 @@ import akka.actor.typed.javadsl.AskPattern;
 import akka.actor.typed.javadsl.Behaviors;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
-import com.typesafe.config.ConfigValueFactory;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.UUID;
@@ -38,7 +37,8 @@ import org.springframework.stereotype.Component;
  * submits packets to it with AskPattern from outside the actors. Nothing here blocks: a submission returns a
  * CompletionStage that completes when the session's report is ready.
  *
- * <p>Retrieval uses the in-memory store.
+ * <p>Retrieval uses the in-memory store. Each session writes its audit log to the audit store and approved emails to
+ * the outbox store, under the packet's organization (TI-01, TI-05, DS-02).
  */
 @Component
 public class ReviewService implements DisposableBean {
@@ -49,18 +49,35 @@ public class ReviewService implements DisposableBean {
 
   /** Decisions come from signed-in people through the web approver (FR-16, UI-08). */
   @Autowired
-  public ReviewService(WebSettings web, WebApprover approver) {
-    this(web, PluginRegistry.fromClasspath(), null, approver);
+  public ReviewService(WebSettings web, WebApprover approver, org.enrollcheck.core.store.AuditStore audit,
+      org.enrollcheck.core.store.OutboxStore outbox) {
+    this(web, PluginRegistry.fromClasspath(), null, approver, audit, outbox);
   }
 
-  /** For tests: a given LLM client (null: from {@code enrollcheck.web.llm}) and approver. */
+  /** For tests: a given LLM client (null: from {@code enrollcheck.web.llm}) and approver, with in-memory stores. */
   ReviewService(WebSettings web, PluginRegistry registry, LlmClient llm, Approver approver) {
-    Config config = ConfigFactory.load().withValue("enrollcheck.output-dir",
-        ConfigValueFactory.fromAnyRef(web.dataDir().resolve("sessions").toAbsolutePath().toString()));
+    this(web, registry, llm, approver, new org.enrollcheck.core.store.InMemoryPacketData());
+  }
+
+  /** For tests that share one in-memory store between several services (a simulated restart). */
+  ReviewService(WebSettings web, PluginRegistry registry, LlmClient llm, Approver approver,
+      org.enrollcheck.core.store.InMemoryPacketData data) {
+    this(web, registry, llm, approver, data, data);
+  }
+
+  ReviewService(WebSettings web, PluginRegistry registry, LlmClient llm, Approver approver,
+      org.enrollcheck.core.store.AuditStore audit, org.enrollcheck.core.store.OutboxStore outbox) {
+    // Sessions write their audit log, report and outbox through the stores, never to files (DS-07).
+    Config config = ConfigFactory.load();
     this.registry = registry;
     this.settings = EnrollCheckSettings.from(config);
     LlmClient client = llm != null ? llm : client(web.llm(), settings);
-    var deps = new SessionDeps(client, InMemoryKnowledgeStore::new, settings, Clock.systemUTC(), Duration.ofMillis(200));
+    Clock clock = Clock.systemUTC();
+    // The web app records the report itself when the review ends (PacketService), so the report sink only names it.
+    var deps = new SessionDeps(client, client, InMemoryKnowledgeStore::new, settings, clock, Duration.ofMillis(200),
+        SessionDeps.realJudge(client, settings, Duration.ofMillis(200)),
+        new org.enrollcheck.core.store.OutboxStoreExecutor(outbox, clock), audit,
+        (orgId, report) -> "report:" + report.sessionId());
     this.system = ReviewSystem.start("enrollcheck-web", config, registry, deps, approver);
   }
 
@@ -90,15 +107,16 @@ public class ReviewService implements DisposableBean {
   }
 
   /** Starts a full review (config 3). The stage completes with the report, or a rejection before any LLM call. */
-  public CompletionStage<ReviewSupervisor.SubmitResult> submit(Packet packet) {
-    return submit(packet, e -> { });
+  public CompletionStage<ReviewSupervisor.SubmitResult> submit(org.enrollcheck.core.store.OrgId orgId, Packet packet) {
+    return submit(orgId, packet, e -> { });
   }
 
   /**
    * As {@link #submit(Packet)}, and {@code onEvent} is called with every audit-log event of the session as it is
    * written (UI-04). It runs on an Akka thread, so it must not block. The listener actor stops when the review ends.
    */
-  public CompletionStage<ReviewSupervisor.SubmitResult> submit(Packet packet, Consumer<TrajectoryEvent> onEvent) {
+  public CompletionStage<ReviewSupervisor.SubmitResult> submit(org.enrollcheck.core.store.OrgId orgId, Packet packet,
+      Consumer<TrajectoryEvent> onEvent) {
     var adapter = new CompletableFuture<ActorRef<TrajectoryEvent>>();
     ActorRef<Progress> listener = system.system().systemActorOf(progress(onEvent, adapter),
         "progress-" + UUID.randomUUID(), Props.empty());
@@ -111,7 +129,7 @@ public class ReviewService implements DisposableBean {
       return CompletableFuture.failedFuture(e);
     }
     return AskPattern.<ReviewSupervisor.Command, ReviewSupervisor.SubmitResult>ask(system.supervisor(),
-            replyTo -> new ReviewSupervisor.SubmitPacket(packet, ReviewConfig.FULL, replyTo, events),
+            replyTo -> new ReviewSupervisor.SubmitPacket(orgId, packet, ReviewConfig.FULL, replyTo, events),
             reviewWait(packet), system.system().scheduler())
         .whenComplete((r, e) -> listener.tell(new Progress.Stop()));
   }

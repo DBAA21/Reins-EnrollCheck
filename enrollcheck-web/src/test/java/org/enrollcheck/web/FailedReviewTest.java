@@ -53,11 +53,11 @@ class FailedReviewTest {
       }
     };
     reviews = new ReviewService(web, PluginRegistry.fromClasspath(), failing, new AutoRejectApprover());
-    var store = new PacketStore(web);
+    var store = TestRepos.repository(web, new org.enrollcheck.core.store.InMemoryPacketData());
     packets = new PacketService(reviews, store, web);
     var form = Path.of("..", "plugin-stub", "samples", "missing-address", "application_form.md");
 
-    var created = packets.create("library-card",
+    var created = packets.create(TestRepos.ORG, "library-card",
         Map.of("applicantName", "Riley Sample", "residency", "local", "email", "riley@example.org"),
         Map.of("application_form.md", "application_form"),
         List.of(new PacketService.Upload("application_form.md", Files.readAllBytes(form))));
@@ -67,12 +67,11 @@ class FailedReviewTest {
     StoredPacket p = created;
     while (p.status() == PacketStatus.REVIEWING && Instant.now().isBefore(until)) {
       Thread.sleep(100);
-      p = store.find(created.packetId()).orElseThrow();
+      p = store.find(TestRepos.ORG, created.packetId()).orElseThrow();
     }
     assertThat(p.status()).isEqualTo(PacketStatus.FAILED);
     // UI-12: plain words for staff; the technical cause ("scripted failure") stays in the logs.
     assertThat(p.error()).isEqualTo(PacketService.STOPPED).doesNotContain("scripted failure");
-    assertThat(store.report(created.packetId())).hasValueSatisfying(r -> assertThat(r.status().name()).isEqualTo("FAILED"));
-    assertThat(Files.readString(store.folder(created.packetId()).resolve("packet.json"))).contains("\"FAILED\"");
+    assertThat(store.report(TestRepos.ORG, created.packetId())).hasValueSatisfying(r -> assertThat(r.status().name()).isEqualTo("FAILED"));
   }
 }

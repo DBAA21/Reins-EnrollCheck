@@ -1,11 +1,8 @@
 package org.enrollcheck.web;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.security.Principal;
-import java.time.Clock;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,7 +16,6 @@ import org.enrollcheck.api.model.Page;
 import org.enrollcheck.core.model.EventType;
 import org.enrollcheck.core.model.Finding;
 import org.enrollcheck.core.model.FindingStatus;
-import org.enrollcheck.core.report.TrajectoryAppender;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -35,11 +31,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class DocumentController {
 
-  private final PacketStore store;
+  private final PacketRepository store;
   private final ReviewService reviews;
-  private final Clock clock = Clock.systemUTC();
 
-  public DocumentController(PacketStore store, ReviewService reviews) {
+  public DocumentController(PacketRepository store, ReviewService reviews) {
     this.store = store;
     this.reviews = reviews;
   }
@@ -58,17 +53,18 @@ public class DocumentController {
   /** What the viewer shows. Highlights come from the report's findings, or the findings so far while one waits. */
   @GetMapping("/api/packets/{packetId}/documents/{documentId}/pages")
   public DocumentView pages(@PathVariable("packetId") String packetId,
-      @PathVariable("documentId") String documentId) {
-    StoredPacket s = packet(packetId);
+      @PathVariable("documentId") String documentId, Principal principal) {
+    var orgId = CurrentOrg.of(principal);
+    StoredPacket s = packet(orgId, packetId);
     var stored = stored(s, documentId);
-    Document doc = store.documents(packetId).orElseThrow(() -> notFound(packetId, documentId)).documents().stream()
+    Document doc = store.documents(orgId, packetId).orElseThrow(() -> notFound(packetId, documentId)).documents().stream()
         .filter(d -> d.documentId().equals(documentId)).findFirst().orElseThrow(() -> notFound(packetId, documentId));
     var plugin = reviews.registry().find(s.pluginId());
-    SensitiveValues sv = plugin.map(p -> store.sensitive(packetId, p)).orElse(SensitiveValues.NONE);
+    SensitiveValues sv = plugin.map(p -> store.sensitive(orgId, packetId, p)).orElse(SensitiveValues.NONE);
     String label = plugin.flatMap(p -> p.requirements().documentType(stored.typeId())).map(t -> t.label())
         .orElse(null);
-    List<Finding> findings = shown(store.report(packetId).map(r -> r.findings()).orElse(store.interim(packetId)),
-        store.annotations(packetId));
+    List<Finding> findings = shown(store.report(orgId, packetId).map(r -> r.findings())
+        .orElse(store.interim(orgId, packetId)), store.annotations(orgId, packetId));
     boolean healthDocument = plugin.map(p -> holdsHealthDetails(p.requirements(), stored.typeId())).orElse(false);
     List<PageView> pages = new ArrayList<>();
     for (Page page : doc.pages()) {
@@ -118,28 +114,30 @@ public class DocumentController {
    */
   @GetMapping("/api/packets/{packetId}/documents/{documentId}")
   public ResponseEntity<byte[]> file(@PathVariable("packetId") String packetId,
-      @PathVariable("documentId") String documentId, Principal principal) throws IOException {
-    StoredPacket s = packet(packetId);
+      @PathVariable("documentId") String documentId, Principal principal) {
+    var orgId = CurrentOrg.of(principal);
+    StoredPacket s = packet(orgId, packetId);
     var stored = stored(s, documentId);
-    Path file = store.documentFile(packetId, documentId).orElseThrow(() -> notFound(packetId, documentId));
-    if (store.report(packetId).isEmpty() || s.trajectoryPath() == null) {
+    // TI-03: the file is read only through the packet's own organization.
+    byte[] content = store.documentBytes(orgId, packetId, documentId).orElseThrow(() -> notFound(packetId, documentId));
+    if (store.report(orgId, packetId).isEmpty() || s.sessionId() == null) {
       throw new ConflictException("Wait until the review has finished, then open the original file.");
     }
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("user", SignedInUser.nameOf(principal));
     payload.put("field", "document:" + documentId);
     payload.put("label", "Original file");
-    TrajectoryAppender.append(Path.of(s.trajectoryPath()), "web", EventType.VALUE_REVEALED, payload, clock);
+    store.appendToAudit(orgId, s, EventType.VALUE_REVEALED, payload);
     return ResponseEntity.ok()
-        .contentType(contentType(file))
+        .contentType(contentType(stored.fileName()))
         .header(HttpHeaders.CONTENT_DISPOSITION,
             ContentDisposition.inline().filename(stored.fileName(), StandardCharsets.UTF_8).build().toString())
         .header("X-Content-Type-Options", "nosniff")
-        .body(Files.readAllBytes(file));
+        .body(content);
   }
 
-  private static MediaType contentType(Path file) {
-    String name = file.getFileName().toString().toLowerCase(Locale.ROOT);
+  private static MediaType contentType(String fileName) {
+    String name = fileName.toLowerCase(Locale.ROOT);
     if (name.endsWith(".pdf")) {
       return MediaType.APPLICATION_PDF;
     }
@@ -152,8 +150,8 @@ public class DocumentController {
     return MediaType.APPLICATION_OCTET_STREAM;
   }
 
-  private StoredPacket packet(String packetId) {
-    return store.find(packetId).orElseThrow(() -> new NotFoundException("There is no packet " + packetId + "."));
+  private StoredPacket packet(org.enrollcheck.core.store.OrgId orgId, String packetId) {
+    return store.find(orgId, packetId).orElseThrow(() -> new NotFoundException("There is no packet " + packetId + "."));
   }
 
   private static StoredPacket.StoredDocument stored(StoredPacket s, String documentId) {
