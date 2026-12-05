@@ -201,7 +201,10 @@ public final class PgPacketData implements PacketStore, ReviewStore, AuditStore,
         longOrNull(rs, "input_tokens"), longOrNull(rs, "output_tokens")));
   }
 
-  private static void bind(java.sql.PreparedStatement ps, UUID id, OrgId orgId, TrajectoryEvent e)
+  static final String INSERT_EVENT = "insert into audit_events (id, org_id, session_id, seq, occurred_at, actor, "
+      + "event_type, payload, latency_ms, input_tokens, output_tokens) values (?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, ?, ?)";
+
+  static void bind(java.sql.PreparedStatement ps, UUID id, OrgId orgId, TrajectoryEvent e)
       throws SQLException {
     ps.setObject(1, id);
     ps.setObject(2, orgId.value());

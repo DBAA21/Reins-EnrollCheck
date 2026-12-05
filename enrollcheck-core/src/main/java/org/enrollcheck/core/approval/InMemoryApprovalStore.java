@@ -45,6 +45,18 @@ public final class InMemoryApprovalStore implements ApprovalStore {
   }
 
   @Override
+  public synchronized List<PendingApproval> forPacket(OrgId orgId, String packetId) {
+    return rows.values().stream().filter(r -> r.orgId().equals(orgId) && r.packetId().equals(packetId))
+        .sorted(java.util.Comparator.comparing(PendingApproval::createdAt)).toList();
+  }
+
+  @Override
+  public synchronized List<PendingApproval> forOrganization(OrgId orgId) {
+    return rows.values().stream().filter(r -> r.orgId().equals(orgId))
+        .sorted(java.util.Comparator.comparing(PendingApproval::createdAt)).toList();
+  }
+
+  @Override
   public synchronized List<PendingApproval> unfinished() {
     return rows.values().stream().filter(r -> r.state().unfinished()).toList();
   }

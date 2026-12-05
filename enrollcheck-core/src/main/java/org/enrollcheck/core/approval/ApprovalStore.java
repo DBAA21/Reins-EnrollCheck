@@ -37,6 +37,12 @@ public interface ApprovalStore {
   /** One organization's request; empty for another organization's (TI-05). */
   Optional<PendingApproval> find(OrgId orgId, String actionId);
 
+  /** One packet's requests in this organization, oldest first. */
+  List<PendingApproval> forPacket(OrgId orgId, String packetId);
+
+  /** The organization's requests, oldest first (the Approvals screen and the outbox, TI-05). */
+  List<PendingApproval> forOrganization(OrgId orgId);
+
   /**
    * The requests of every organization that are still OPEN, ESCALATED or APPROVED: what the ApprovalActor reloads
    * after a restart. The one cross-organization read; only the ApprovalActor uses it.
@@ -47,7 +53,17 @@ public interface ApprovalStore {
    * Atomically: when the stored row still has {@code expected.version()}, replaces it with {@code next} (stored with
    * version {@code expected.version() + 1}) and appends {@code event} (if not null) to the row's session
    * audit log. Answers the stored row, or empty when the row changed meanwhile or is gone (nothing written). A
-   * thrown exception means nothing was written.
+   * thrown exception means nothing was written (the transaction rolled back), except {@link OutcomeUnknownException}.
    */
   Optional<PendingApproval> transition(PendingApproval expected, PendingApproval next, AuditEntry event);
+
+  /**
+   * The store lost its connection while committing, so the transition may or may not have been written. Callers
+   * must not say "nothing changed"; they re-read the row to learn which.
+   */
+  final class OutcomeUnknownException extends RuntimeException {
+    public OutcomeUnknownException(String message, Throwable cause) {
+      super(message, cause);
+    }
+  }
 }

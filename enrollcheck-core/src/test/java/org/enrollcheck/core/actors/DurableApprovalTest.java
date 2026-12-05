@@ -182,6 +182,39 @@ class DurableApprovalTest {
     assertThat(ApprovalAudit.violations(f.events(r))).isEmpty();
   }
 
+  /**
+   * The row changed behind the actor's back (escalated or withdrawn by another writer): the decision's write loses
+   * the version check, the actor re-reads the row and decides on what it says now.
+   */
+  @Test
+  void aDecisionOnARowThatChangedMeanwhileIsJudgedOnTheStoredRow() {
+    PendingApproval r = f.open();
+    var actor = start();
+    f.rows.transition(r, r.escalated(), null).orElseThrow();
+    assertThat(f.decide(testKit, actor, r, Decision.approved("sam").byUser("u-2"), Role.STAFF))
+        .isEqualTo(new ApprovalActor.Refused(ApprovalActor.Refusal.NEEDS_ORG_ADMIN));
+    assertThat(f.decide(testKit, actor, r, Decision.approved("ada").byUser("u-1"), Role.ORG_ADMIN))
+        .isInstanceOf(ApprovalActor.Accepted.class);
+
+    PendingApproval w = f.open();
+    f.sync(testKit, actor);
+    f.rows.transition(w, w.withdrawn("packet failed"), null).orElseThrow();
+    assertThat(f.decide(testKit, actor, w, Decision.approved("dana").byUser("u-1"), Role.STAFF))
+        .isEqualTo(new ApprovalActor.Refused(ApprovalActor.Refusal.ALREADY_DECIDED));
+    assertThat(f.count(w, EventType.APPROVAL_DECIDED)).isZero();
+  }
+
+  /** Owner decision Q6: when the commit's outcome is unknown, the reply never says "nothing changed". */
+  @Test
+  void aCommitWithAnUnknownOutcomeIsReportedAsSuch() {
+    PendingApproval r = f.open();
+    var actor = start();
+    f.store.outcomeUnknown = true;
+    f.store.failTransitions.set(1);
+    assertThat(f.decide(testKit, actor, r, Decision.approved("dana").byUser("u-1"), Role.STAFF))
+        .isEqualTo(new ApprovalActor.Refused(ApprovalActor.Refusal.OUTCOME_UNKNOWN));
+  }
+
   /** Review finding 9: the executor is tried executor-max-attempts times, then the request is FAILED, one ERROR. */
   @Test
   void executorFailuresAreCappedThenFailed() {

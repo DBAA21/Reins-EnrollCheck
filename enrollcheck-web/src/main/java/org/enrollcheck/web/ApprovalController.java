@@ -1,12 +1,21 @@
 package org.enrollcheck.web;
 
 import java.security.Principal;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import org.enrollcheck.api.EnrollCheckPlugin;
+import org.enrollcheck.core.actors.ApprovalActor;
 import org.enrollcheck.core.approval.Decision;
+import org.enrollcheck.core.approval.PendingApproval;
+import org.enrollcheck.core.store.OrgId;
+import org.enrollcheck.core.store.Role;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -20,17 +29,28 @@ import org.springframework.web.bind.annotation.RestController;
  * The Approvals screen's API (SPEC section 4, UI-08, UI-09): every document request across packets, the waiting
  * ones first with their age, reminder count and escalation time; and one call to approve, reject or edit. The
  * decision is recorded under the signed-in user (FR-16).
+ *
+ * <p>Hand-off mode (DR-11): requests are read from the approval store, so their state, age and reminders survive a
+ * restart (review finding 7), and only once the packet's report is saved. A decision goes to the durable
+ * ApprovalActor, which stores it with its audit event before it answers. The organization is checked before the role:
+ * another organization's request is 404, never 403 (review finding 14).
  */
 @RestController
 @RequestMapping("/api/approvals")
 public class ApprovalController {
 
-  private final WebApprover approver;
+  static final String NOT_WAITING = "This document request is not waiting for a decision.";
+  static final String ALREADY_DECIDED = "Someone already decided on this document request.";
+  static final String NEEDS_ORG_ADMIN = "This document request was escalated. Only an Org admin can decide it now.";
+  /** The store rolled the decision back (owner decision Q6). */
+  static final String NOT_SAVED = "We couldn't save your decision. Nothing changed.";
+  /** The decision may or may not have been saved (an ask timeout, or a commit whose answer was lost). */
+  static final String NOT_CONFIRMED = "We couldn't confirm your decision. Refresh to see whether it was saved.";
+
   private final PacketRepository store;
   private final ReviewService reviews;
 
-  public ApprovalController(WebApprover approver, PacketRepository store, ReviewService reviews) {
-    this.approver = approver;
+  public ApprovalController(PacketRepository store, ReviewService reviews) {
     this.store = store;
     this.reviews = reviews;
   }
@@ -42,48 +62,59 @@ public class ApprovalController {
   public List<ApiViews.ActionView> list(Principal principal) {
     // TI-05: one organization's queue.
     var orgId = CurrentOrg.of(principal);
-    List<ApiViews.ActionView> out = new ArrayList<>(waiting(orgId));
+    List<ApiViews.ActionView> waiting = new ArrayList<>();
     List<ApiViews.ActionView> decided = new ArrayList<>();
     for (StoredPacket s : store.packets(orgId)) {
       var plugin = reviews.registry().find(s.pluginId());
-      var report = store.report(orgId, s.packetId());
-      if (plugin.isEmpty() || report.isEmpty()) {
+      if (plugin.isEmpty() || store.report(orgId, s.packetId()).isEmpty()) {
         continue;
       }
-      var name = ApiViews.applicantName(s, plugin);
-      for (var a : report.get().actions()) {
-        decided.add(ApiViews.action(a, s, name, ApiViews.email(s, plugin.get()), report.get().finishedAt(), 0,
-            maxReminders(), null, store.decisions(orgId, s.packetId()).get(a.actionId()))
-            .addressed(plugin.get(), s).flagged(store.sensitive(orgId, s.packetId(), plugin.get())));
+      for (var v : actions(orgId, s, plugin.get())) {
+        (v.status().equals("PENDING_APPROVAL") || v.status().equals("ESCALATED") ? waiting : decided).add(v);
       }
     }
+    waiting.sort(Comparator.comparing(ApiViews.ActionView::createdAt));
     decided.sort(Comparator.comparing(ApiViews.ActionView::createdAt).reversed());
+    List<ApiViews.ActionView> out = new ArrayList<>(waiting);
     out.addAll(decided);
     return out;
   }
 
-  /** What is waiting now, oldest first, as the Approvals screen shows it. */
-  List<ApiViews.ActionView> waiting(org.enrollcheck.core.store.OrgId orgId) {
+  /**
+   * A finished review's actions: from its stored requests where it has them, otherwise (wait mode, older reviews) from
+   * its report. Empty until the report is saved.
+   */
+  List<ApiViews.ActionView> actions(OrgId orgId, StoredPacket s, EnrollCheckPlugin plugin) {
+    var report = store.report(orgId, s.packetId());
+    if (report.isEmpty()) {
+      return List.of();
+    }
+    var name = ApiViews.applicantName(s, Optional.of(plugin));
+    var email = ApiViews.email(s, plugin);
+    var decisions = store.decisions(orgId, s.packetId());
+    var sensitive = store.sensitive(orgId, s.packetId(), plugin);
     List<ApiViews.ActionView> out = new ArrayList<>();
-    for (var w : approver.waiting()) {
-      // Another organization's request is not found in this organization's packets, so it isn't listed.
-      var s = store.find(orgId, w.packetId());
-      var plugin = s.flatMap(p -> reviews.registry().find(p.pluginId()));
-      if (s.isEmpty() || plugin.isEmpty()) {
-        continue;
+    Set<String> stored = new HashSet<>();
+    for (PendingApproval row : store.approvals(orgId, s.packetId())) {
+      stored.add(row.actionId());
+      out.add(ApiViews.action(row, s, name, email, maxReminders(), reviews.settings().approvalTiming(),
+          decisions.get(row.actionId())).addressed(plugin, s).flagged(sensitive));
+    }
+    for (var a : stored.isEmpty() ? report.get().actions() : List.<org.enrollcheck.core.model.Action>of()) {
+      {
+        out.add(ApiViews.action(a, s, name, email, report.get().finishedAt(), 0, maxReminders(), null,
+            decisions.get(a.actionId())).addressed(plugin, s).flagged(sensitive));
       }
-      var a = w.action().withStatus(w.escalated() ? org.enrollcheck.core.model.ActionStatus.ESCALATED
-          : org.enrollcheck.core.model.ActionStatus.PENDING_APPROVAL, w.escalated() ? "timer:escalation" : null);
-      out.add(ApiViews.action(a, s.get(), ApiViews.applicantName(s.get(), plugin), ApiViews.email(s.get(), plugin.get()),
-          w.requestedAt(), w.reminders(), maxReminders(), escalatesAt(w.requestedAt()))
-          .addressed(plugin.get(), s.get()).flagged(store.sensitive(orgId, s.get().packetId(), plugin.get())));
     }
     return out;
   }
 
-  /** The packet's waiting actions, for the packet view while its review runs. */
-  List<ApiViews.ActionView> waitingFor(org.enrollcheck.core.store.OrgId orgId, String packetId) {
-    return waiting(orgId).stream().filter(a -> a.packetId().equals(packetId)).toList();
+  /** The packet's actions as stored requests show them (the packet view, review finding 7); empty without rows. */
+  List<ApiViews.ActionView> stored(OrgId orgId, StoredPacket s, EnrollCheckPlugin plugin) {
+    if (store.approvals(orgId, s.packetId()).isEmpty()) {
+      return List.of();
+    }
+    return actions(orgId, s, plugin);
   }
 
   @PostMapping("/{actionId}")
@@ -107,44 +138,74 @@ public class ApprovalController {
       }
     }
     // FR-16, TI-05: only a user of the packet's organization can decide; for anyone else the request doesn't exist.
+    // The organization comes first, the role after (review finding 14).
     var orgId = CurrentOrg.of(principal);
+    var row = store.approval(orgId, actionId);
+    var packet = row.flatMap(r -> store.find(orgId, r.packetId()));
+    // Requests are shown, and decided, only once the review's report is saved (its audit log is complete).
+    if (row.isEmpty() || packet.isEmpty() || store.report(orgId, packet.get().packetId()).isEmpty()) {
+      return error(HttpStatus.NOT_FOUND, NOT_WAITING);
+    }
+    if (!row.get().state().decidable()) {
+      return error(HttpStatus.CONFLICT, ALREADY_DECIDED);
+    }
+    Role role = role(principal);
+    if (row.get().state() == PendingApproval.State.ESCALATED && role != Role.ORG_ADMIN) {
+      return error(HttpStatus.FORBIDDEN, NEEDS_ORG_ADMIN);
+    }
     // FR-16: names are not unique, so the audit log also records the deciding user's account id.
     var signedIn = SignedInUser.of(principal);
     if (signedIn.isPresent()) {
       decision = decision.byUser(signedIn.get().userId().toString());
     }
-    var waiting = approver.find(actionId).filter(w -> store.find(orgId, w.packetId()).isPresent());
-    if (waiting.isEmpty()) {
-      return error(HttpStatus.NOT_FOUND, "This document request is not waiting for a decision.");
+    ApprovalActor.DecideReply reply;
+    try {
+      // The ask has its own timeout (timeouts.decision); this wait is only a backstop a little later.
+      reply = reviews.decide(orgId, actionId, decision, role).toCompletableFuture()
+          .get(reviews.settings().decisionTimeout().toMillis() + 2000, TimeUnit.MILLISECONDS);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      return error(HttpStatus.SERVICE_UNAVAILABLE, NOT_CONFIRMED);
+    } catch (ExecutionException | TimeoutException e) {
+      // Owner decision Q6: the write may have started; we can't say nothing changed.
+      return error(HttpStatus.SERVICE_UNAVAILABLE, NOT_CONFIRMED);
     }
-    Optional<WebApprover.Refusal> refused = approver.answer(actionId, decision);
-    if (refused.isPresent()) {
-      return switch (refused.get()) {
-        case UNKNOWN -> error(HttpStatus.NOT_FOUND, "This document request is not waiting for a decision.");
-        case ESCALATED -> error(HttpStatus.CONFLICT, "This document request was escalated, so it can no longer be approved here.");
-        case ALREADY_DECIDED -> error(HttpStatus.CONFLICT, "Someone already decided on this document request.");
-      };
+    if (reply instanceof ApprovalActor.Accepted accepted) {
+      var s = packet.get();
+      var plugin = reviews.registry().find(s.pluginId());
+      if (plugin.isEmpty()) {
+        return ResponseEntity.ok().build();
+      }
+      var decided = new PacketRepository.Decided(accepted.row().decidedAt(), accepted.row().reason(), edited != null);
+      return ResponseEntity.ok(ApiViews.action(accepted.row(), s, ApiViews.applicantName(s, plugin),
+          ApiViews.email(s, plugin.get()), maxReminders(), reviews.settings().approvalTiming(), decided)
+          .addressed(plugin.get(), s));
     }
-    var w = waiting.orElseThrow();
-    var s = store.find(orgId, w.packetId()).orElseThrow();
-    var plugin = reviews.registry().find(s.pluginId()).orElseThrow();
-    var status = decision.outcome() == Decision.Outcome.APPROVED
-        ? org.enrollcheck.core.model.ActionStatus.APPROVED : org.enrollcheck.core.model.ActionStatus.REJECTED;
-    var a = w.action().withStatus(status, user);
-    if (edited != null) {
-      a = a.withDraft(edited);
+    var refused = ((ApprovalActor.Refused) reply).reason();
+    return switch (refused) {
+      case NOT_FOUND -> error(HttpStatus.NOT_FOUND, NOT_WAITING);
+      case ALREADY_DECIDED -> error(HttpStatus.CONFLICT, ALREADY_DECIDED);
+      case NEEDS_ORG_ADMIN -> error(HttpStatus.FORBIDDEN, NEEDS_ORG_ADMIN);
+      case STORE_UNAVAILABLE, NOT_READY, TOO_LATE -> error(HttpStatus.SERVICE_UNAVAILABLE, NOT_SAVED);
+      case OUTCOME_UNKNOWN -> error(HttpStatus.SERVICE_UNAVAILABLE, NOT_CONFIRMED);
+    };
+  }
+
+  /** The signed-in user's role; a test's mock user counts by its granted authorities. */
+  static Role role(Principal principal) {
+    var signedIn = SignedInUser.of(principal);
+    if (signedIn.isPresent()) {
+      return signedIn.get().role();
     }
-    return ResponseEntity.ok(ApiViews.action(a, s, ApiViews.applicantName(s, Optional.of(plugin)),
-        ApiViews.email(s, plugin), w.requestedAt(), w.reminders(), maxReminders(), null).addressed(plugin, s));
+    if (principal instanceof org.springframework.security.core.Authentication a && a.getAuthorities().stream()
+        .anyMatch(g -> g.getAuthority().equals("ROLE_" + Role.ORG_ADMIN.name()))) {
+      return Role.ORG_ADMIN;
+    }
+    return Role.STAFF;
   }
 
   private int maxReminders() {
     return reviews.settings().approvalTiming().maxReminders();
-  }
-
-  /** FR-17: reminders at a fixed delay, then the escalation timer. */
-  private Instant escalatesAt(Instant requested) {
-    return requested.plus(reviews.settings().approvalTiming().escalatesAfter());
   }
 
   private static ResponseEntity<ApiErrors.ErrorBody> error(HttpStatus status, String m) {

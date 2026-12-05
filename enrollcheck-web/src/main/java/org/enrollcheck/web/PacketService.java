@@ -89,6 +89,17 @@ public class PacketService implements DisposableBean {
     this.web = web;
     this.clock = clock;
     markCutOffReviewsFailed(PacketRepository.RESTARTED);
+    if (reviews.handOff()) {
+      reconcile();
+      // Review finding 8: every stored change of a request updates its packet's status, on the io thread.
+      approver.onChange(row -> {
+        try {
+          io.execute(() -> refreshStatus(row));
+        } catch (java.util.concurrent.RejectedExecutionException shuttingDown) {
+          // After shutdown the next start's reconcile derives the status from the rows.
+        }
+      });
+    }
   }
 
   /**
@@ -101,7 +112,94 @@ public class PacketService implements DisposableBean {
       if (store.report(org(p), p.packetId()).isEmpty()) {
         store.save(p.finished(PacketStatus.FAILED, p.sessionId(), p.trajectoryPath(), why, Map.of()));
         progress.ended(p.packetId(), false);
+        // Review finding 1: requests stored before the cut (no report saved) can't be decided any more.
+        withdrawAll(org(p), p.packetId(), "the review was cut off before it finished");
       }
+    }
+  }
+
+  /** FR-25, review finding 1: the packet failed, so none of its requests may still be decided or run. */
+  private void withdrawAll(org.enrollcheck.core.store.OrgId orgId, String packetId, String why) {
+    for (var row : store.approvals(orgId, packetId)) {
+      if (row.state().decidable()) {
+        try {
+          store.withdraw(row, why);
+        } catch (RuntimeException e) {
+          log.warn("Could not withdraw a request of packet {}: {}", packetId, e.getClass().getSimpleName());
+        }
+      }
+    }
+  }
+
+  /**
+   * Startup reconcile in hand-off mode (DR-11, review finding 1), after the FR-25 sweep:
+   *
+   * <ul>
+   *   <li>a finished review whose report shows an action PENDING_APPROVAL that no request holds (a review from
+   *       before hand-off) gets a stored request, requested at the report's time, and the ApprovalActor is woken;
+   *   <li>a FAILED packet's requests that can still be decided are withdrawn, with an audit event;
+   *   <li>each finished review's packet status is derived from its requests again (a change the app missed while
+   *       it went down).
+   * </ul>
+   */
+  private void reconcile() {
+    for (StoredPacket p : store.withStatus(List.of(PacketStatus.NEEDS_APPROVAL, PacketStatus.DONE))) {
+      var orgId = org(p);
+      try {
+        var report = store.report(orgId, p.packetId());
+        if (report.isEmpty() || report.get().status() != SessionStatus.COMPLETED) {
+          continue;
+        }
+        var rows = store.approvals(orgId, p.packetId());
+        if (rows.isEmpty()) {
+          var plugin = reviews.registry().find(p.pluginId());
+          List<org.enrollcheck.core.approval.PendingApproval> missing = new ArrayList<>();
+          for (var a : report.get().actions()) {
+            if (a.status() == ActionStatus.PENDING_APPROVAL && plugin.isPresent() && report.get().sessionId() != null) {
+              missing.add(org.enrollcheck.core.approval.PendingApproval.open(orgId, report.get().sessionId(),
+                  p.packetId(), p.pluginId(), a, report.get().finishedAt(), reviews.settings().approvalTiming()));
+            }
+          }
+          if (!missing.isEmpty()) {
+            store.storeApprovals(missing);
+            reviews.open(orgId, missing.stream().map(org.enrollcheck.core.approval.PendingApproval::actionId).toList());
+            rows = store.approvals(orgId, p.packetId());
+          }
+        }
+        PacketStatus status = status(report.get(), rows);
+        if (status != p.status()) {
+          store.save(p.withStatus(status));
+        }
+      } catch (RuntimeException e) {
+        log.warn("Could not reconcile the requests of packet {}: {}", p.packetId(), e.getClass().getSimpleName());
+      }
+    }
+    for (StoredPacket p : store.withStatus(List.of(PacketStatus.FAILED))) {
+      withdrawAll(org(p), p.packetId(), "the packet's review failed");
+    }
+  }
+
+  /** A request changed: its packet's status follows its requests (review finding 8). Runs on the io thread. */
+  private void refreshStatus(org.enrollcheck.core.approval.PendingApproval row) {
+    var orgId = row.orgId();
+    org.slf4j.MDC.put(RequestLogContext.ORG_ID, orgId.toString());
+    try {
+      var p = store.find(orgId, row.packetId());
+      if (p.isEmpty() || (p.get().status() != PacketStatus.NEEDS_APPROVAL && p.get().status() != PacketStatus.DONE)) {
+        return;
+      }
+      var report = store.report(orgId, row.packetId());
+      if (report.isEmpty()) {
+        return;  // finish() derives the status once the report is saved
+      }
+      PacketStatus status = status(report.get(), store.approvals(orgId, row.packetId()));
+      if (status != p.get().status()) {
+        store.save(p.get().withStatus(status));
+      }
+    } catch (RuntimeException e) {
+      log.warn("Could not update the status of packet {}: {}", row.packetId(), e.getClass().getSimpleName());
+    } finally {
+      org.slf4j.MDC.remove(RequestLogContext.ORG_ID);
     }
   }
 
@@ -228,7 +326,9 @@ public class PacketService implements DisposableBean {
     progress.start(packetId);
     reviews.submit(orgId, packet, e -> {
           progress.onEvent(packetId, e);
-          if (e.eventType() == org.enrollcheck.core.model.EventType.APPROVAL_REQUESTED) {
+          // Wait mode only: the packet waits while its session does. In hand-off mode requests show once the report
+          // is saved (their audit log is complete then), so the packet stays Reviewing until finish().
+          if (!reviews.handOff() && e.eventType() == org.enrollcheck.core.model.EventType.APPROVAL_REQUESTED) {
             String sessionId = e.sessionId();
             io.execute(() -> waitingForApproval(orgId, packetId, sessionId));
           }
@@ -290,7 +390,6 @@ public class PacketService implements DisposableBean {
 
   /** Records the end of a review. Runs on the io thread, never an Akka thread. */
   void finish(StoredPacket stored, ReviewSupervisor.SubmitResult result, Throwable failure) {
-    approver.forget(stored.packetId());
     var orgId = org(stored);
     // DR-07: lines logged here, outside any request, still name the organization.
     org.slf4j.MDC.put(RequestLogContext.ORG_ID, orgId.toString());
@@ -301,6 +400,7 @@ public class PacketService implements DisposableBean {
         log.warn("Review of {} did not finish: {}", stored.packetId(), failure.toString());
         var now = store.find(orgId, stored.packetId()).orElse(stored);
         store.save(now.finished(PacketStatus.FAILED, now.sessionId(), now.trajectoryPath(), STOPPED, Map.of()));
+        withdrawAll(orgId, stored.packetId(), "the review did not finish");
       } else if (result instanceof ReviewSupervisor.Rejected rejected) {
         log.warn("Review of {} was rejected: {}", stored.packetId(), rejected.reason());
         store.save(stored.finished(PacketStatus.FAILED, null, null,
@@ -314,11 +414,21 @@ public class PacketService implements DisposableBean {
           log.warn("Review of {} ended {}: {}", stored.packetId(), report.status(), report.error());
           error = report.status() == SessionStatus.BUDGET_EXCEEDED ? LIMIT : STOPPED;
         }
+        // Review finding 8: the status follows the stored requests (an APPROVED one is not done yet).
+        var rows = store.approvals(orgId, stored.packetId());
+        if (report.status() != SessionStatus.COMPLETED) {
+          // Review finding 1: requests stored by a review that then failed are withdrawn.
+          withdrawAll(orgId, stored.packetId(), "the review failed");
+          rows = store.approvals(orgId, stored.packetId());
+        }
+        PacketStatus status = status(report, rows);
         // Rules run before the Reviewer and the Judge, so after a failure their PASS proves nothing.
-        var finished = stored.finished(status(report), report.sessionId(), report.trajectoryPath(), null, Map.of());
+        var finished = stored.finished(status, report.sessionId(), report.trajectoryPath(), null, Map.of());
         var outcomes = report.status() == SessionStatus.COMPLETED ? ruleOutcomes(store.events(orgId, finished))
             : Map.<String, List<String>>of();
-        store.save(stored.finished(status(report), report.sessionId(), report.trajectoryPath(), error, outcomes));
+        store.save(stored.finished(status, report.sessionId(), report.trajectoryPath(), error, outcomes));
+        // A decision that landed between the rows being read and this save is caught by its own change event,
+        // which runs after this on the same io thread.
       }
     } catch (RuntimeException e) {
       log.error("Could not record the end of the review of {}", stored.packetId(), e);
@@ -337,6 +447,20 @@ public class PacketService implements DisposableBean {
       }
     }
     return out;
+  }
+
+  /**
+   * SPEC section 2 packet status in hand-off mode: from the stored requests when there are any (OPEN, ESCALATED and
+   * APPROVED are not done), otherwise from the report.
+   */
+  static PacketStatus status(ReviewReport report, List<org.enrollcheck.core.approval.PendingApproval> rows) {
+    if (report.status() != SessionStatus.COMPLETED) {
+      return PacketStatus.FAILED;
+    }
+    if (rows.isEmpty()) {
+      return status(report);
+    }
+    return rows.stream().anyMatch(r -> r.state().unfinished()) ? PacketStatus.NEEDS_APPROVAL : PacketStatus.DONE;
   }
 
   /** SPEC section 2 packet status from the session's report. */

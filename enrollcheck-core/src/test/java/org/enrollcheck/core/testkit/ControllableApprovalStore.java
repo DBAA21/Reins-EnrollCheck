@@ -56,6 +56,19 @@ public final class ControllableApprovalStore implements ApprovalStore {
   }
 
   @Override
+  public List<PendingApproval> forPacket(OrgId orgId, String packetId) {
+    return delegate.forPacket(orgId, packetId);
+  }
+
+  @Override
+  public List<PendingApproval> forOrganization(OrgId orgId) {
+    return delegate.forOrganization(orgId);
+  }
+
+  /** When set, the next failing transitions throw "outcome unknown" instead of a plain failure. */
+  public volatile boolean outcomeUnknown;
+
+  @Override
   public List<PendingApproval> unfinished() {
     unfinishedCalls.incrementAndGet();
     await(holdUnfinished);
@@ -70,6 +83,9 @@ public final class ControllableApprovalStore implements ApprovalStore {
     transitionsStarted.incrementAndGet();
     await(holdTransitions);
     if (failTransitions.getAndUpdate(n -> Math.max(0, n - 1)) > 0) {
+      if (outcomeUnknown) {
+        throw new OutcomeUnknownException("test: connection lost at commit", null);
+      }
       throw down();
     }
     return delegate.transition(expected, next, event);

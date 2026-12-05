@@ -121,6 +121,8 @@ public final class ApprovalActor {
     NOT_READY,
     /** The store failed; the write was rolled back, so nothing changed. */
     STORE_UNAVAILABLE,
+    /** The store lost its connection while committing: the decision may or may not be saved. */
+    OUTCOME_UNKNOWN,
     /** The caller's deadline passed before the write started; the decision was not applied. */
     TOO_LATE
   }
@@ -713,10 +715,18 @@ public final class ApprovalActor {
       Decide d = slot.decide;
       slot.op = 0;
       slot.decide = null;
+      if (m.error() == null && m.row().isEmpty() && d != null) {
+        // The row changed meanwhile (an escalation, a withdrawal): re-read it, then decide on what it says now.
+        slot.deferred.addFirst(d);
+        refreshNow(slot);
+        return Behaviors.same();
+      }
       if (m.error() != null || m.row().isEmpty()) {
         if (d != null) {
           // The store rolled the transaction back: nothing changed (or the row had changed: already decided).
-          d.replyTo().tell(new Refused(m.error() != null ? Refusal.STORE_UNAVAILABLE : Refusal.ALREADY_DECIDED));
+          d.replyTo().tell(new Refused(m.error() == null ? Refusal.ALREADY_DECIDED
+              : unwrap(m.error()) instanceof ApprovalStore.OutcomeUnknownException ? Refusal.OUTCOME_UNKNOWN
+              : Refusal.STORE_UNAVAILABLE));
         }
         if (m.error() != null) {
           Throwable cause = m.error() instanceof java.util.concurrent.CompletionException ce && ce.getCause() != null
@@ -1000,6 +1010,10 @@ public final class ApprovalActor {
       } catch (RuntimeException e) {
         ctx.getLog().warn("approval listener failed: {}", e.getClass().getSimpleName());
       }
+    }
+
+    private static Throwable unwrap(Throwable t) {
+      return t instanceof java.util.concurrent.CompletionException ce && ce.getCause() != null ? ce.getCause() : t;
     }
 
     private static RowKey key(PendingApproval row) {

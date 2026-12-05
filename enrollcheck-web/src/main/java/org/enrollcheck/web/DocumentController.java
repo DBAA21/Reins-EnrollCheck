@@ -123,6 +123,10 @@ public class DocumentController {
     if (store.report(orgId, packetId).isEmpty() || s.sessionId() == null) {
       throw new ConflictException("Wait until the review has finished, then open the original file.");
     }
+    if (s.status() == PacketStatus.NEEDS_APPROVAL) {
+      // Kept as before hand-off mode: the original opens once the packet's document requests are decided.
+      throw new ConflictException("Wait until the document requests are decided, then open the original file.");
+    }
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("user", SignedInUser.nameOf(principal));
     payload.put("field", "document:" + documentId);

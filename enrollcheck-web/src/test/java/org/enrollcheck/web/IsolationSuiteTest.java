@@ -50,7 +50,8 @@ class IsolationSuiteTest {
       // Not organization data: sign-in, and the installed plugins' shared regulations.
       "POST /api/auth/login", "POST /api/auth/logout", "GET /api/me", "GET /api/plugins/{pluginId}/passages/{chunkId}",
       // Lists: never show the other organization's rows.
-      "GET /api/plugins", "GET /api/packets", "GET /api/approvals", "GET /api/outbox", "GET /api/admin/users",
+      "GET /api/plugins", "GET /api/packets", "GET /api/approvals", "GET /api/outbox", "GET /api/outbox/notices",
+      "GET /api/admin/users",
       "GET /api/admin/plugins", "GET /api/platform/organizations",
       // One organization's own writes; checked for where they land and what they leave alone.
       "POST /api/packets", "POST /api/admin/users", "PUT /api/admin/plugins/{pluginId}",
@@ -64,6 +65,7 @@ class IsolationSuiteTest {
       "POST /api/approvals/{actionId}", "POST /api/admin/users/{userId}");
 
   @Autowired MockMvc mvc;
+  @Autowired org.enrollcheck.core.notify.Notifier notifier;
   // The app's own controllers (Actuator adds a second mapping for its endpoints).
   @Autowired @org.springframework.beans.factory.annotation.Qualifier("requestMappingHandlerMapping")
   RequestMappingHandlerMapping mappings;
@@ -240,6 +242,14 @@ class IsolationSuiteTest {
         .contains(a.actionId()).doesNotContain(b.actionId());
     assertThat(json(attempt("GET /api/outbox", ben, get("/api/outbox"))).findValuesAsText("actionId"))
         .contains(b.actionId()).doesNotContain(a.actionId());
+    // System notices (DR-10) too: each organization lists only its own (review finding 14).
+    notifier.send(new org.enrollcheck.core.notify.Notice(org.enrollcheck.core.store.OrgId.of(aOrg),
+        "escalation:" + a.actionId(), "escalation", List.of("alex@example.org"), "A notice", "Open Approvals.",
+        a.packetId()));
+    assertThat(json(attempt("GET /api/outbox/notices", dana, get("/api/outbox/notices"))).findValuesAsText("packetId"))
+        .contains(a.packetId());
+    assertThat(json(attempt("GET /api/outbox/notices", ben, get("/api/outbox/notices"))).findValuesAsText("packetId"))
+        .doesNotContain(a.packetId());
 
     // Each audit log names its own people only, and records the decider's account id (FR-16).
     JsonNode aAudit = json(mvc.perform(get("/api/packets/" + a.packetId() + "/audit").session(dana))
