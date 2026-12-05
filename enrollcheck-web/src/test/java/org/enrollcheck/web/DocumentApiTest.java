@@ -145,7 +145,8 @@ class DocumentApiTest {
         .getResponse();
     assertThat(r.getContentAsByteArray()).isEqualTo(Files.readAllBytes(DAYCARE.resolve("face_sheet.md")));
     assertThat(r.getContentType()).startsWith("text/markdown");
-    assertThat(r.getHeader("Content-Disposition")).startsWith("inline").contains("face_sheet.md");
+    // DR-13: the original is served as a download.
+    assertThat(r.getHeader("Content-Disposition")).startsWith("attachment").contains("face_sheet.md");
     assertThat(r.getHeader("X-Content-Type-Options")).isEqualTo("nosniff");
 
     JsonNode audit = json(mvc.perform(get("/api/packets/" + id + "/audit")).andExpect(status().isOk()));

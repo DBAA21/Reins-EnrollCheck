@@ -130,8 +130,9 @@ public class DocumentController {
     store.appendToAudit(orgId, s, EventType.VALUE_REVEALED, payload);
     return ResponseEntity.ok()
         .contentType(contentType(stored.fileName()))
+        // DR-13: always a download, never rendered by the browser on this site.
         .header(HttpHeaders.CONTENT_DISPOSITION,
-            ContentDisposition.inline().filename(stored.fileName(), StandardCharsets.UTF_8).build().toString())
+            ContentDisposition.attachment().filename(stored.fileName(), StandardCharsets.UTF_8).build().toString())
         .header("X-Content-Type-Options", "nosniff")
         .body(content);
   }

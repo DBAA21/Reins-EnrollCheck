@@ -17,6 +17,12 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class SystemServicesConfig {
 
+  /** DR-13: no malware scanner yet; a real one replaces this bean. */
+  @Bean
+  UploadScanner uploadScanner() {
+    return UploadScanner.NONE;
+  }
+
   @Bean
   Notifier notifier(OutboxStore outbox) {
     return new OutboxNotifier(outbox, Clock.systemUTC());

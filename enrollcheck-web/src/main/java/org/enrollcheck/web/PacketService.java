@@ -53,6 +53,8 @@ public class PacketService implements DisposableBean {
   private final WebApprover approver;
   private final WebSettings web;
   private final Clock clock;
+  /** DR-13: the malware-scan hook, called on every uploaded file. */
+  private final UploadScanner scanner;
   /** Report reading and packet.json writes happen here, never on an Akka thread (NFR-05). */
   private final ExecutorService io = Executors.newSingleThreadExecutor(r -> {
     Thread t = new Thread(r, "enrollcheck-web-io");
@@ -62,8 +64,8 @@ public class PacketService implements DisposableBean {
 
   @Autowired
   public PacketService(ReviewService reviews, PacketRepository store, WebSettings web, PacketProgress progress,
-      WebApprover approver, org.enrollcheck.core.store.OrganizationStore orgs) {
-    this(reviews, store, web, progress, approver, orgs, Clock.systemDefaultZone());
+      WebApprover approver, org.enrollcheck.core.store.OrganizationStore orgs, UploadScanner scanner) {
+    this(reviews, store, web, progress, approver, orgs, Clock.systemDefaultZone(), scanner);
   }
 
   /** Without live progress, a web approver or the enabled-plugin check (tests). */
@@ -73,6 +75,12 @@ public class PacketService implements DisposableBean {
 
   PacketService(ReviewService reviews, PacketRepository store, WebSettings web, PacketProgress progress,
       WebApprover approver, org.enrollcheck.core.store.OrganizationStore orgs, Clock clock) {
+    this(reviews, store, web, progress, approver, orgs, clock, UploadScanner.NONE);
+  }
+
+  PacketService(ReviewService reviews, PacketRepository store, WebSettings web, PacketProgress progress,
+      WebApprover approver, org.enrollcheck.core.store.OrganizationStore orgs, Clock clock, UploadScanner scanner) {
+    this.scanner = scanner;
     this.reviews = reviews;
     this.store = store;
     this.progress = progress;
@@ -405,6 +413,9 @@ public class PacketService implements DisposableBean {
         problems.add(name + " is too large: the limit is " + megabytes(web.maxFileBytes()) + " per file.");
         continue;
       }
+      if (!acceptable(name, ext, u.bytes(), problems)) {
+        continue;
+      }
       if (ext.equals(".zip")) {
         out.addAll(unzip(name, u.bytes(), total, problems));
       } else {
@@ -448,12 +459,27 @@ public class PacketService implements DisposableBean {
         if (total[0] > web.maxPacketBytes()) {
           return out; // expand() reports the packet limit
         }
+        if (!acceptable(name + " in " + zipName, ext, bytes, problems)) {
+          continue;
+        }
         out.add(new Upload(name, bytes));
       }
     } catch (IOException | IllegalArgumentException e) {
       problems.add(zipName + " is not a readable zip file.");
     }
     return out;
+  }
+
+  /** DR-13: the content matches the name, and the scan hook lets it through. */
+  private boolean acceptable(String label, String ext, byte[] bytes, List<String> problems) {
+    var wrong = UploadInspector.problem(label, ext, bytes);
+    if (wrong.isPresent()) {
+      problems.add(wrong.get());
+      return false;
+    }
+    var refused = scanner.scan(label, bytes);
+    refused.ifPresent(problems::add);
+    return refused.isEmpty();
   }
 
   private static String extension(String fileName) {
