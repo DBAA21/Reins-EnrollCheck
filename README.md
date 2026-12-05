@@ -15,6 +15,7 @@ NEO4J_PASSWORD=...
 ENROLLCHECK_ADMIN_EMAIL=you@example.org  # the first platform admin, created at first start (AC-02)
 ENROLLCHECK_ADMIN_PASSWORD=...           # at least 12 characters
 ENROLLCHECK_SEED_PASSWORD=...            # optional: seeds a demo organization (local profile only)
+ENROLLCHECK_ENCRYPTION_KEY=...           # 32 bytes, base64 (openssl rand -base64 32); required in prod (DR-09)
 ```
 
 ```sh
@@ -23,6 +24,19 @@ docker compose up -d                                         # PostgreSQL and Ne
 mvn -q -DskipTests package
 java -jar enrollcheck-web/target/enrollcheck-web.jar          # http://127.0.0.1:8080, local profile, offline LLM
 ```
+
+Or run the app in Docker too (DR-05), built from this checkout:
+
+```sh
+set -a; source .env; set +a
+docker compose --profile app up -d --build                   # PostgreSQL plus the app on http://127.0.0.1:8080
+```
+
+The image runs as a non-root user and defaults to the prod profile; compose starts it with `local` and the offline
+LLM unless `SPRING_PROFILES_ACTIVE` / `ENROLLCHECK_WEB_LLM` say otherwise. Health: `/actuator/health/liveness` and
+`/actuator/health/readiness` (PostgreSQL, and Neo4j when `NEO4J_URI` is set; DR-04). Logs are JSON on stdout in prod,
+with `requestId` and `orgId` (DR-07). Writes need the `X-XSRF-TOKEN` header echoing the `XSRF-TOKEN` cookie
+(sign-in and sign-out excepted). Uploads are checked by content, and originals download as attachments (DR-13).
 
 The local profile migrates the database at start and, with `ENROLLCHECK_SEED_PASSWORD`, creates "Demo organization"
 with `orgadmin@example.org` (Org admin) and `staff@example.org` (Staff), both with that password. Sign in with an

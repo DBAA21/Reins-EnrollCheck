@@ -1,12 +1,14 @@
 # Local PostgreSQL and Neo4j for EnrollCheck (requirements section 10). Start with:
 #   set -a; source .env; set +a; docker compose up -d
+# The app itself too (DR-05, NFR-14), built from this checkout:
+#   set -a; source .env; set +a; docker compose --profile app up -d --build
 # The images match the Testcontainers integration tests (enrollcheck-bom properties postgres.image, neo4j.image).
 # Passwords come from the git-ignored .env; none is written here.
 services:
   postgres:
     image: postgres:17.7
     ports:
-      - "127.0.0.1:5432:5432"
+      - "127.0.0.1:${POSTGRES_HOST_PORT:-5432}:5432"   # another port if a local PostgreSQL already uses 5432
     environment:
       POSTGRES_DB: enrollcheck
       # The schema owner runs the Flyway migrations (POSTGRES_MIGRATION_*); the app connects as POSTGRES_USER (DS-02).
@@ -36,6 +38,41 @@ services:
       interval: 5s
       timeout: 5s
       retries: 30
+  # DR-05: the web app image. Only with --profile app, so `docker compose up -d` stays the databases for tests.
+  app:
+    profiles: ["app"]
+    build: .
+    image: "enrollcheck-web:${ENROLLCHECK_IMAGE_TAG:-local}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${ENROLLCHECK_HOST_PORT:-8080}:8080"
+    environment:
+      # local: the demo organization when ENROLLCHECK_SEED_PASSWORD is set, the offline LLM unless
+      # ENROLLCHECK_WEB_LLM=claude. Set SPRING_PROFILES_ACTIVE=prod to check the production settings.
+      - "SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-local}"
+      - "POSTGRES_URL=jdbc:postgresql://postgres:5432/enrollcheck"
+      - "POSTGRES_USER=${POSTGRES_USER:?set POSTGRES_USER in .env}"
+      - "POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}"
+      - "POSTGRES_MIGRATION_USER=${POSTGRES_MIGRATION_USER:?set POSTGRES_MIGRATION_USER in .env}"
+      - "POSTGRES_MIGRATION_PASSWORD=${POSTGRES_MIGRATION_PASSWORD:?set POSTGRES_MIGRATION_PASSWORD in .env}"
+      - "ENROLLCHECK_ADMIN_EMAIL=${ENROLLCHECK_ADMIN_EMAIL:?set ENROLLCHECK_ADMIN_EMAIL in .env}"
+      - "ENROLLCHECK_ADMIN_PASSWORD=${ENROLLCHECK_ADMIN_PASSWORD:?set ENROLLCHECK_ADMIN_PASSWORD in .env}"
+      - "ENROLLCHECK_WEB_LLM=${ENROLLCHECK_WEB_LLM:-fake}"
+      # Passed only when set in the shell (.env); otherwise the app's own defaults apply.
+      - ENROLLCHECK_SEED_PASSWORD
+      - ENROLLCHECK_LLM_PROVIDER
+      - ENROLLCHECK_LLM_MODEL
+      - ENROLLCHECK_LLM_MAX_TOKENS
+      - ENROLLCHECK_LLM_EFFORT
+      - ANTHROPIC_API_KEY
+      - ENROLLCHECK_ENCRYPTION_KEY
+    volumes:
+      - app-data:/var/lib/enrollcheck/data
+    # DR-06: time for running requests to finish and cut-off reviews to be marked Failed.
+    stop_grace_period: 30s
 volumes:
   postgres-data:
   neo4j-data:
+  app-data:
