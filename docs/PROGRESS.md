@@ -49,7 +49,7 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
     - With compose on spare ports, the container is healthy after about 15 s; readiness is UP, the page answers 200, and it runs as user `enrollcheck`.
     - `docker stop` takes 1 s (exit 143 after the shutdown hooks).
 - Open:
-  - DR-04 checks Neo4j only when `NEO4J_URI` is set; the owner needs to confirm this.
+  - DR-04 checks Neo4j only when `NEO4J_URI` is set: confirmed by the owner (2026-12-05).
   - Encryption values aren't bound to their organization yet (before M5).
   - Any client can supply `X-Request-Id`; it is validated, but not limited to the proxy.
   - The escalation notice copy changes with line A (M3), which lets Org admins decide escalated requests.
