@@ -25,25 +25,82 @@ import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockMultipartFile;
-import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.web.servlet.MockMvc;
 
 /**
- * DR-07: with JSON logs on, a whole review (sign-in, a failed sign-in, upload, review, document view, audit log)
- * writes JSON lines with requestId and orgId, and none of them contains the document's text or a password.
+ * DR-07: a whole review (sign-in, a failed sign-in, upload, review, document view, audit log) writes JSON lines with
+ * requestId and orgId, and no output contains the document's text or a password.
+ *
+ * <p>The JSON comes from the encoder prod's console uses (Spring Boot's logstash structured format, set in
+ * application-prod.yml), attached to the root logger for this test only. Switching the whole logging system to JSON
+ * per test is not reliable: logging is set up once per JVM, and the setting would leak into later tests.
  */
-@SpringBootTest(properties = "logging.structured.format.console=logstash")
+@SpringBootTest
 @AutoConfigureMockMvc
-@DirtiesContext
 @ExtendWith(OutputCaptureExtension.class)
 class LogHygieneTest {
 
   @Autowired MockMvc mvc;
+  @Autowired org.springframework.core.env.Environment environment;
+
+  /** Everything logged while {@code work} runs, as prod's JSON lines. */
+  private String jsonLogsOf(ThrowingRunnable work) throws Exception {
+    var context = (ch.qos.logback.classic.LoggerContext) org.slf4j.LoggerFactory.getILoggerFactory();
+    if (context.getObject(org.springframework.core.env.Environment.class.getName()) == null) {
+      context.putObject(org.springframework.core.env.Environment.class.getName(), environment);
+    }
+    var encoder = new org.springframework.boot.logging.logback.StructuredLogEncoder();
+    encoder.setContext(context);
+    encoder.setFormat("logstash");
+    encoder.start();
+    var buffer = new java.io.ByteArrayOutputStream();
+    var appender = new ch.qos.logback.core.OutputStreamAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+    appender.setContext(context);
+    appender.setEncoder(encoder);
+    appender.setOutputStream(buffer);
+    appender.start();
+    var root = context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+    root.addAppender(appender);
+    try {
+      work.run();
+    } finally {
+      root.detachAppender(appender);
+      appender.stop();
+    }
+    return buffer.toString(StandardCharsets.UTF_8);
+  }
+
+  @FunctionalInterface
+  interface ThrowingRunnable {
+    void run() throws Exception;
+  }
 
   @Test
   void noSecretsOrDocumentTextInLogs(CapturedOutput output) throws Exception {
     String docMarker = "DOCMARKER" + UUID.randomUUID().toString().replace("-", "");
     String wrongPassword = "PWMARKER" + UUID.randomUUID().toString().replace("-", "");
+    String[] packetId = new String[1];
+    String json = jsonLogsOf(() -> packetId[0] = review(docMarker, wrongPassword));
+    String id = packetId[0];
+
+    String all = output.getAll() + json;
+    assertThat(all).doesNotContain(docMarker).doesNotContain(wrongPassword).doesNotContain("test-only-seed-password");
+
+    List<JsonNode> access = new ArrayList<>();
+    for (String line : json.split("\\R")) {
+      if (line.startsWith("{") && line.contains("org.enrollcheck.web.access")) {
+        access.add(Json.mapper().readTree(line));
+      }
+    }
+    assertThat(access).as("JSON access lines").isNotEmpty();
+    assertThat(access).allSatisfy(j -> assertThat(j.path("requestId").asText()).isNotBlank());
+    assertThat(access).filteredOn(j -> j.path("message").asText().contains("/api/packets/" + id))
+        .isNotEmpty()
+        .allSatisfy(j -> assertThat(j.path("orgId").asText()).isNotBlank());
+  }
+
+  /** Signs in (once wrongly), uploads a packet with the marker in its text, waits for the review, reads it back. */
+  private String review(String docMarker, String wrongPassword) throws Exception {
 
     var nobody = new MockHttpSession();
     mvc.perform(post("/api/auth/login").session(nobody).contentType("application/json")
@@ -75,21 +132,15 @@ class LogHygieneTest {
     assertThat(mvc.perform(get("/api/packets/" + id + "/documents/d1/pages").session(dana)).andReturn().getResponse()
         .getContentAsString()).contains(docMarker);
     mvc.perform(get("/api/packets/" + id + "/audit").session(dana)).andExpect(status().isOk());
+    return id;
+  }
 
-    String all = output.getAll();
-    assertThat(all).doesNotContain(docMarker).doesNotContain(wrongPassword).doesNotContain("test-only-seed-password");
-
-    List<JsonNode> access = new ArrayList<>();
-    for (String line : all.split("\\R")) {
-      if (line.startsWith("{") && line.contains("org.enrollcheck.web.access")) {
-        access.add(Json.mapper().readTree(line));
-      }
-    }
-    assertThat(access).as("JSON access lines").isNotEmpty();
-    assertThat(access).allSatisfy(j -> assertThat(j.path("requestId").asText()).isNotBlank());
-    assertThat(access).filteredOn(j -> j.path("message").asText().contains("/api/packets/" + id))
-        .isNotEmpty()
-        .allSatisfy(j -> assertThat(j.path("orgId").asText()).isNotBlank());
+  /** DR-07: prod's console writes those JSON lines (the format the test above encodes with). */
+  @Test
+  void prodLogsAreJson() {
+    var yaml = new org.springframework.beans.factory.config.YamlPropertiesFactoryBean();
+    yaml.setResources(new org.springframework.core.io.ClassPathResource("application-prod.yml"));
+    assertThat(yaml.getObject()).containsEntry("logging.structured.format.console", "logstash");
   }
 
   @Test

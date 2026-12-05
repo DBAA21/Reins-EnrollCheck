@@ -34,7 +34,7 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
   - Neo4j readiness got a test; text files may start with "MZ"; an unknown `accept` type fails at start.
   - Cross-site refusals get a request id; escalation lines carry orgId; queued notices are written before shutdown.
 - Tests:
-  - New: `AesGcmEncryptionServiceTest` (5), `OutboxNotifierTest`, `EscalationNoticesTest` (2), `SystemServicesConfigTest` (2), `CsrfTest` (4), `LogHygieneTest` (2), `HealthTest` (4), `GracefulShutdownTest`, `HealthIT`; `PacketUploadRulesTest` +7; `SupervisorConcurrencyTest` +1; `CoreBoundaryTest` +2; `WebBoundaryTest` +1; prod header and proxy-trust checks in `SessionPersistenceIT`.
+  - New: `AesGcmEncryptionServiceTest` (5), `OutboxNotifierTest`, `EscalationNoticesTest` (2), `SystemServicesConfigTest` (2), `CsrfTest` (4), `LogHygieneTest` (3), `HealthTest` (4), `GracefulShutdownTest`, `HealthIT`; `PacketUploadRulesTest` +7; `SupervisorConcurrencyTest` +1; `CoreBoundaryTest` +2; `WebBoundaryTest` +1; prod header and proxy-trust checks in `SessionPersistenceIT`.
   - Changed with the requirements:
     - `DocumentApiTest` expects `attachment` instead of `inline` (DR-13).
     - `PacketApiTest`'s broken-PDF fixture now starts with `%PDF-`, so it still reaches the core's reader with the same assertion.
@@ -42,7 +42,7 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
     - Prod start-up tests also pass a per-run encryption key.
     - The autoconfigured test MockMvc adds a CSRF token (`CsrfForMockMvc`); `CsrfTest` checks enforcement without it.
 - Evidence:
-  - `mvn -q test -Dskip.npm`, exit 0: 527 tests, 0 failures.
+  - `mvn -q test -Dskip.npm`, exit 0: 528 tests, 0 failures.
   - `mvn -q verify -Pintegration`, exit 0: `PgStoresIT` 8/8, `SessionPersistenceIT` 3/3, `HealthIT` 1/1, `Neo4jKnowledgeStoreIT` 10/10, `DaycareRetrievalIT` 4/4, `OnboardingRetrievalIT` 4/4; `AnthropicLlmClientIT` skipped (no key).
   - Local Docker check:
     - `docker build` succeeds; image size 1.05 GB.
