@@ -282,7 +282,8 @@ class PacketApiTest {
   @Test
   void aDocumentTheCoreCannotReadIsRefused() throws Exception {
     int before = packetCount();
-    var pdf = new MockMultipartFile("files", "scan.pdf", "application/pdf", "not a pdf".getBytes());
+    // Starts like a PDF (DR-13's content check passes) but is broken inside, so the core can't read it.
+    var pdf = new MockMultipartFile("files", "scan.pdf", "application/pdf", "%PDF-1.4 broken".getBytes());
     JsonNode e = json(mvc.perform(upload("library-card", APPLICANT).file(pdf)
             .param("documentTypes", "{\"scan.pdf\":\"proof_of_address\"}"))
         .andExpect(status().isBadRequest()));

@@ -67,18 +67,72 @@ class SessionPersistenceIT {
     try (Connection c = DriverManager.getConnection(url, pg.getUsername(), pg.getPassword())) {
       c.createStatement().execute("grant usage on schema public to enrollcheck_app");
     }
-    try (var prod = new SpringApplicationBuilder(EnrollCheckWebApp.class).run(
+    try (var prod = new SpringApplicationBuilder(EnrollCheckWebApp.class).run(prodArgs(url))) {
+      var orgs = prod.getBean(org.enrollcheck.core.store.OrganizationStore.class);
+      assertThat(orgs.all()).as("no demo organization in prod").isEmpty();
+      assertThat(prod.getBeansOfType(SeedData.class)).isEmpty();
+      assertThat(prod.getBean(org.enrollcheck.core.store.UserStore.class).anyPlatformAdmin()).isTrue();
+
+      // DR-08: behind a TLS proxy (X-Forwarded-Proto: https) the session cookie is Secure, HttpOnly and
+      // SameSite=Strict, and responses carry HSTS and the Content Security Policy.
+      String base = "http://127.0.0.1:" + port(prod);
+      var http = HttpClient.newHttpClient();
+      var login = http.send(HttpRequest.newBuilder(URI.create(base + "/api/auth/login"))
+          .header("Content-Type", "application/json").header("X-Forwarded-Proto", "https")
+          .header("X-Forwarded-Host", "enrollcheck.example.org")
+          .POST(HttpRequest.BodyPublishers.ofString(
+              "{\"email\":\"root@example.org\",\"password\":\"root-password-123\"}")).build(),
+          HttpResponse.BodyHandlers.ofString());
+      assertThat(login.statusCode()).isEqualTo(200);
+      String sessionCookie = login.headers().allValues("Set-Cookie").stream().filter(c -> c.startsWith("SESSION="))
+          .findFirst().orElseThrow();
+      assertThat(sessionCookie).contains("Secure").contains("HttpOnly").contains("SameSite=Strict");
+      assertThat(login.headers().firstValue("Strict-Transport-Security")).hasValueSatisfying(
+          v -> assertThat(v).contains("max-age=31536000"));
+      assertThat(login.headers().firstValue("Content-Security-Policy")).hasValueSatisfying(
+          v -> assertThat(v).contains("default-src 'self'").contains("script-src 'self'")
+              .contains("frame-ancestors 'none'"));
+      // Without the proxy's header the request isn't HTTPS, so no HSTS is promised.
+      var plain = http.send(HttpRequest.newBuilder(URI.create(base + "/api/me")).build(),
+          HttpResponse.BodyHandlers.ofString());
+      assertThat(plain.headers().firstValue("Strict-Transport-Security")).isEmpty();
+
+      // The client address is the right-most X-Forwarded-For entry that isn't a trusted proxy: what a client wrote
+      // into the header itself (the left-most value) is ignored. Here the trusted proxy is this loopback peer.
+      assertThat(probe(http, base, "6.6.6.6, 203.0.113.9")).isEqualTo("203.0.113.9 https");
+    }
+
+    // A peer that is not a trusted proxy can't set the client address or claim HTTPS.
+    try (var untrusted = new SpringApplicationBuilder(EnrollCheckWebApp.class).run(prodArgs(url,
+        // what SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES sets from the environment
+        "--server.tomcat.remoteip.internal-proxies=10\\.9\\.9\\.9"))) {
+      String base = "http://127.0.0.1:" + port(untrusted);
+      var http = HttpClient.newHttpClient();
+      assertThat(probe(http, base, "203.0.113.9")).isEqualTo("127.0.0.1 http");
+      var spoofed = http.send(HttpRequest.newBuilder(URI.create(base + "/api/me")).header("X-Forwarded-Proto", "https")
+          .build(), HttpResponse.BodyHandlers.ofString());
+      assertThat(spoofed.headers().firstValue("Strict-Transport-Security")).isEmpty();
+    }
+  }
+
+  private static String[] prodArgs(String url, String... extra) {
+    var args = new java.util.ArrayList<>(java.util.List.of(
         "--spring.profiles.active=prod", "--server.port=0", "--enrollcheck.web.llm=fake",
         "--POSTGRES_URL=" + url, "--POSTGRES_USER=enrollcheck_app", "--POSTGRES_PASSWORD=app-test-only",
         "--POSTGRES_MIGRATION_USER=" + pg.getUsername(), "--POSTGRES_MIGRATION_PASSWORD=" + pg.getPassword(),
         "--ENROLLCHECK_DATA_DIR=" + data, "--ENROLLCHECK_LLM_MODEL=model-under-test",
         "--ANTHROPIC_API_KEY=not-a-real-key", "--ENROLLCHECK_ADMIN_EMAIL=root@example.org",
-        "--ENROLLCHECK_ADMIN_PASSWORD=root-password-123", "--ENROLLCHECK_SEED_PASSWORD=seed-password-123")) {
-      var orgs = prod.getBean(org.enrollcheck.core.store.OrganizationStore.class);
-      assertThat(orgs.all()).as("no demo organization in prod").isEmpty();
-      assertThat(prod.getBeansOfType(SeedData.class)).isEmpty();
-      assertThat(prod.getBean(org.enrollcheck.core.store.UserStore.class).anyPlatformAdmin()).isTrue();
-    }
+        "--ENROLLCHECK_ENCRYPTION_KEY=" + SystemServicesConfigTest.freshKey(),
+        "--ENROLLCHECK_ADMIN_PASSWORD=root-password-123", "--ENROLLCHECK_SEED_PASSWORD=seed-password-123"));
+    args.addAll(java.util.List.of(extra));
+    return args.toArray(String[]::new);
+  }
+
+  /** The client address and scheme the server settled on for a request carrying this X-Forwarded-For (and -Proto). */
+  private static String probe(HttpClient http, String base, String forwardedFor) throws Exception {
+    return http.send(HttpRequest.newBuilder(URI.create(base + "/test-only/remote-address"))
+        .header("X-Forwarded-For", forwardedFor).header("X-Forwarded-Proto", "https").build(),
+        HttpResponse.BodyHandlers.ofString()).body();
   }
 
   private static int port(ConfigurableApplicationContext ctx) {

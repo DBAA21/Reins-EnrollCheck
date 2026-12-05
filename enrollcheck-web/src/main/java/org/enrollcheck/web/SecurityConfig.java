@@ -29,7 +29,9 @@ import org.springframework.security.web.context.SecurityContextRepository;
  * </ul>
  *
  * <p>The session cookie is {@code SameSite=Strict} and HttpOnly; state-changing requests from another origin are
- * refused (OriginCheck).
+ * refused (OriginCheck). Writes also need Spring's cookie-to-header CSRF token: the {@code XSRF-TOKEN} cookie, echoed
+ * in the {@code X-XSRF-TOKEN} header (NFR-13); signing in and out are exempt. DR-08: HSTS on secure requests, and the
+ * Content Security Policy from {@code enrollcheck.web.content-security-policy} when set (the prod profile sets it).
  */
 @Configuration
 public class SecurityConfig {
@@ -52,7 +54,8 @@ public class SecurityConfig {
 
   @Bean
   SecurityFilterChain api(HttpSecurity http, SecurityContextRepository contexts, UserStore users,
-      @Value("${enrollcheck.web.allowed-origins:}") List<String> allowedOrigins) throws Exception {
+      @Value("${enrollcheck.web.allowed-origins:}") List<String> allowedOrigins,
+      @Value("${enrollcheck.web.content-security-policy:}") String contentSecurityPolicy) throws Exception {
     String platformAdmin = Role.PLATFORM_ADMIN.name();
     String orgAdmin = Role.ORG_ADMIN.name();
     String staff = Role.STAFF.name();
@@ -62,7 +65,18 @@ public class SecurityConfig {
         // AC-04, AC-06: the account is read again on every request, before any role check.
         .addFilterAfter(new CurrentAccountFilter(users),
             org.springframework.security.web.context.SecurityContextHolderFilter.class)
-        .csrf(c -> c.disable())
+        // DR-07: requestId (first, so refused requests are logged too) and orgId on every log line of the request,
+        // and one access line per API request.
+        .addFilterBefore(new RequestLogContext(), OriginCheck.class)
+        .addFilterAfter(new RequestLogContext.Organization(), CurrentAccountFilter.class)
+        .csrf(c -> c.spa().ignoringRequestMatchers("/api/auth/login", "/api/auth/logout"))
+        .headers(h -> {
+          // Sent only on HTTPS requests (directly, or through a proxy's X-Forwarded-Proto in prod).
+          h.httpStrictTransportSecurity(t -> t.includeSubDomains(true).maxAgeInSeconds(31_536_000));
+          if (!contentSecurityPolicy.isBlank()) {
+            h.contentSecurityPolicy(p -> p.policyDirectives(contentSecurityPolicy));
+          }
+        })
         .securityContext(c -> c.securityContextRepository(contexts))
         .authorizeHttpRequests(a -> a
             .requestMatchers("/api/auth/login", "/api/auth/logout").permitAll()
@@ -75,7 +89,8 @@ public class SecurityConfig {
             .authenticationEntryPoint((req, res, ex) -> write(res, HttpServletResponse.SC_UNAUTHORIZED,
                 "Sign in to continue."))
             .accessDeniedHandler((req, res, ex) -> write(res, HttpServletResponse.SC_FORBIDDEN,
-                "Your account can't do this.")))
+                ex instanceof org.springframework.security.web.csrf.CsrfException
+                    ? "This page is out of date. Reload it and try again." : "Your account can't do this.")))
         .formLogin(f -> f.disable())
         .httpBasic(b -> b.disable())
         .logout(l -> l.disable());

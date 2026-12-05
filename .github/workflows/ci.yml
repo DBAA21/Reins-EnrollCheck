@@ -73,6 +73,52 @@ jobs:
       - name: Integration tests
         run: mvn -B -q verify -Pintegration
 
+  # DR-05: the app image builds, tagged with the commit SHA, and the compose stack (PostgreSQL plus the app) comes up
+  # with the container passing its health check and readiness UP. Every credential is generated for this run only.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t enrollcheck-web:${{ github.sha }} .
+
+      - name: Start the stack
+        env:
+          ENROLLCHECK_IMAGE_TAG: ${{ github.sha }}
+        run: |
+          {
+            echo "POSTGRES_MIGRATION_USER=enrollcheck_owner"
+            echo "POSTGRES_MIGRATION_PASSWORD=$(openssl rand -hex 16)"
+            echo "POSTGRES_USER=enrollcheck_app"
+            echo "POSTGRES_PASSWORD=$(openssl rand -hex 16)"
+            echo "NEO4J_PASSWORD=$(openssl rand -hex 16)"
+            echo "ENROLLCHECK_ADMIN_EMAIL=ci-admin@example.org"
+            echo "ENROLLCHECK_ADMIN_PASSWORD=$(openssl rand -hex 16)"
+            echo "ENROLLCHECK_IMAGE_TAG=${ENROLLCHECK_IMAGE_TAG}"
+          } > .env   # read by every docker compose step below; never committed (it exists only on the runner)
+          docker compose --profile app up -d --no-build postgres app
+
+      - name: Wait until the app is healthy and ready
+        run: |
+          for i in $(seq 1 60); do
+            state=$(docker inspect --format '{{.State.Health.Status}}' "$(docker compose ps -q app)" 2>/dev/null || true)
+            if [ "$state" = "healthy" ] && curl -fsS http://127.0.0.1:8080/actuator/health/readiness; then
+              echo; echo "healthy and ready"; exit 0
+            fi
+            sleep 5
+          done
+          docker compose logs app | tail -100
+          exit 1
+
+      - name: The image runs as a non-root user
+        run: test "$(docker inspect --format '{{.Config.User}}' enrollcheck-web:${{ github.sha }})" = "enrollcheck:enrollcheck"
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose --profile app down -v
+
   # PX-02 / PX-03: each plugin builds and tests when copied out of the repo, with only the BOM, the plugin
   # API and the testkit installed (the testkit brings the core with it, an owner-approved deviation).
   plugin-standalone:

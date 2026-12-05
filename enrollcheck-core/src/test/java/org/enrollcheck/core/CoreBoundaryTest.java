@@ -70,6 +70,23 @@ class CoreBoundaryTest {
         .check(CORE);
   }
 
+  /** DR-09: crypto keys and ciphers only inside the EncryptionService adapter. */
+  @Test
+  void cryptoOnlyInEncryptionService() {
+    noClasses().that().resideOutsideOfPackage("org.enrollcheck.core.secrets..")
+        .should().dependOnClassesThat().resideInAPackage("javax.crypto..")
+        .check(CORE);
+  }
+
+  /** DR-10: no SMTP or email SDK outside the Notifier adapter. */
+  @Test
+  void noMailSdkOutsideNotifier() {
+    noClasses().that().resideOutsideOfPackage("org.enrollcheck.core.notify..")
+        .should().dependOnClassesThat().resideInAnyPackage("jakarta.mail..", "javax.mail..",
+            "org.springframework.mail..", "software.amazon.awssdk.services.ses..", "com.sendgrid..")
+        .check(CORE);
+  }
+
   @Test
   void coreDoesNotDependOnPlugins() {
     noClasses().that().resideInAPackage("org.enrollcheck.core..")

@@ -64,7 +64,9 @@ class IsolationSuiteTest {
       "POST /api/approvals/{actionId}", "POST /api/admin/users/{userId}");
 
   @Autowired MockMvc mvc;
-  @Autowired RequestMappingHandlerMapping mappings;
+  // The app's own controllers (Actuator adds a second mapping for its endpoints).
+  @Autowired @org.springframework.beans.factory.annotation.Qualifier("requestMappingHandlerMapping")
+  RequestMappingHandlerMapping mappings;
 
   /** The endpoints the main test called through {@link #attempt}. */
   private final Set<String> tried = new TreeSet<>();

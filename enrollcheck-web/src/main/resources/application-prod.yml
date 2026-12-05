@@ -1,6 +1,28 @@
 # Production profile (DR-01): every setting from the environment; RequiredSettings refuses to start when one is
-# missing. No seed data (DR-18). Proxy headers, cookie flags, HSTS and CSP arrive with DR-08 (M1-c).
+# missing. No seed data (DR-18).
+server:
+  # DR-08: behind a reverse proxy (TLS ends there). Tomcat's RemoteIpValve honors X-Forwarded-For/-Proto/-Host only
+  # from a trusted proxy, and takes the client address as the right-most X-Forwarded-For entry that is not a trusted
+  # proxy, so a value a client writes into the header itself is ignored. Trusted proxies: Tomcat's default (private and
+  # loopback ranges), or a regex in SERVER_TOMCAT_REMOTEIP_INTERNALPROXIES (for example the load balancer's subnet).
+  forward-headers-strategy: native
+  servlet:
+    session:
+      cookie:
+        # DR-08: the session cookie only travels over HTTPS.
+        secure: true
+logging:
+  structured:
+    format:
+      # DR-07: one JSON object per line on stdout, with the MDC (requestId, orgId) included.
+      console: logstash
 enrollcheck:
   web:
     store: postgres
     llm: claude
+    # DR-08: the served frontend loads only its own scripts, fonts and data; nothing may frame it. Inline style
+    # attributes stay allowed for the UI components; inline and remote scripts do not.
+    content-security-policy: >-
+      default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:;
+      font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self';
+      frame-ancestors 'none'

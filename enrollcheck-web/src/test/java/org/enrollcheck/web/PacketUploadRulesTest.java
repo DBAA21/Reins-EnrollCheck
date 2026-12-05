@@ -194,4 +194,81 @@ class PacketUploadRulesTest {
     assertThat(roomyStore.packets(TestRepos.ORG)).isEmpty();
     service.destroy();
   }
+  // ---- DR-13: type by content, and the scan hook
+
+  @Test
+  void aRenamedExecutableIsRefused() {
+    byte[] windows = {'M', 'Z', (byte) 0x90, 0, 3, 0};
+    byte[] linux = {0x7F, 'E', 'L', 'F', 2, 1, 1};
+    assertThat(refused(Map.of(), new PacketService.Upload("form.pdf", windows)))
+        .containsExactly("form.pdf can't be used: it is a program, not a document.");
+    assertThat(refused(Map.of(), new PacketService.Upload("notes.md", linux)))
+        .containsExactly("notes.md can't be used: it is a program, not a document.");
+  }
+
+  @Test
+  void textThatStartsWithMzIsStillText() throws Exception {
+    var created = packets.create(TestRepos.ORG, "library-card", APPLICANT, Map.of("form.md", "application_form"),
+        List.of(new PacketService.Upload("form.md", "MZURI Holdings application\n".getBytes(StandardCharsets.UTF_8))));
+    assertThat(created.documents()).hasSize(1);
+  }
+
+  @Test
+  void anAcceptedTypeTheContentCheckDoesNotKnowIsRefusedAtStart() {
+    assertThatThrownBy(() -> new WebSettings(data, "fake", List.of(".pdf", ".png"), 1000, 2500))
+        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining(".png");
+  }
+
+  @Test
+  void aPdfIsCheckedByItsContent() {
+    assertThat(refused(Map.of(), new PacketService.Upload("scan.pdf", bytes(50))))
+        .containsExactly("scan.pdf can't be used: it is named .pdf but is not a PDF file.");
+  }
+
+  @Test
+  void textMustBeUtf8WithoutNulBytes() {
+    byte[] latin1 = {'c', 'a', 'f', (byte) 0xE9};
+    byte[] nul = {'a', 0, 'b'};
+    assertThat(refused(Map.of(), new PacketService.Upload("a.txt", latin1)))
+        .containsExactly("a.txt can't be used: it is not plain text. Save it as UTF-8 text, or upload a PDF.");
+    assertThat(refused(Map.of(), new PacketService.Upload("b.md", nul)))
+        .containsExactly("b.md can't be used: it is not plain text. Save it as UTF-8 text, or upload a PDF.");
+  }
+
+  @Test
+  void anExecutableInsideAZipIsRefused() throws Exception {
+    var entries = new LinkedHashMap<String, byte[]>();
+    entries.put("form.md", bytes(100));
+    entries.put("proof.pdf", new byte[] {'M', 'Z', 0, 0});
+    assertThat(refused(Map.of(), zip("packet.zip", entries)))
+        .containsExactly("proof.pdf in packet.zip can't be used: it is a program, not a document.");
+  }
+
+  @Test
+  void theScanHookIsCalledOnEveryUploadAndCanRefuse() throws Exception {
+    var web = new WebSettings(data.resolve("scan"), "fake", List.of(".pdf", ".txt", ".md", ".zip"), 1000, 2500);
+    List<String> scanned = new java.util.concurrent.CopyOnWriteArrayList<>();
+    UploadScanner scanner = (name, content) -> {
+      scanned.add(name);
+      return name.startsWith("bad") ? java.util.Optional.of(name + " was refused by the scanner.")
+          : java.util.Optional.empty();
+    };
+    var scanning = new PacketService(reviews, store, web, new PacketProgress(), new WebApprover(), null,
+        java.time.Clock.systemUTC(), scanner);
+    try {
+      var entries = new LinkedHashMap<String, byte[]>();
+      entries.put("proof.txt", bytes(100));
+      var created = scanning.create(TestRepos.ORG, "library-card", APPLICANT,
+          Map.of("form.md", "application_form", "proof.txt", "proof_of_address"),
+          List.of(text("form.md", 100), zip("more.zip", entries)));
+      assertThat(created.documents()).hasSize(2);
+      assertThat(scanned).containsExactly("form.md", "more.zip", "proof.txt in more.zip");
+
+      var e = org.assertj.core.api.Assertions.catchThrowableOfType(UploadException.class,
+          () -> scanning.create(TestRepos.ORG, "library-card", APPLICANT, Map.of(), List.of(text("bad.md", 10))));
+      assertThat(e.problems()).containsExactly("bad.md was refused by the scanner.");
+    } finally {
+      scanning.destroy();
+    }
+  }
 }

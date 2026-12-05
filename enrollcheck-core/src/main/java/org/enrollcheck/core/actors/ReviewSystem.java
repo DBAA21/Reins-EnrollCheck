@@ -44,7 +44,22 @@ public final class ReviewSystem implements AutoCloseable {
     cluster.manager().tell(Join.create(cluster.selfMember().address()));
     ActorRef<ReviewSupervisor.Command> proxy = ClusterSingleton.get(system)
         .init(SingletonActor.of(ReviewSupervisor.create(registry, deps, approver), SINGLETON_NAME));
-    return new ReviewSystem(system, proxy);
+    var review = new ReviewSystem(system, proxy);
+    // DR-06: however the shutdown starts (the JVM's hook, or terminate()), new reviews stop first.
+    akka.actor.CoordinatedShutdown.get(system).addTask(akka.actor.CoordinatedShutdown.PhaseBeforeServiceUnbind(),
+        "stop-accepting-reviews", () -> review.stopAcceptingAsync(Duration.ofSeconds(5)));
+    return review;
+  }
+
+  /** DR-06: new packets are refused from now on (see {@link ReviewSupervisor.StopAccepting}). */
+  public void stopAccepting(Duration wait) throws Exception {
+    stopAcceptingAsync(wait).toCompletableFuture().get(wait.toMillis() + 1000, TimeUnit.MILLISECONDS);
+  }
+
+  private java.util.concurrent.CompletionStage<akka.Done> stopAcceptingAsync(Duration wait) {
+    return akka.actor.typed.javadsl.AskPattern.<ReviewSupervisor.Command, akka.Done>ask(supervisor,
+            ReviewSupervisor.StopAccepting::new, wait, system.scheduler())
+        .exceptionally(e -> akka.Done.getInstance());
   }
 
   /** The singleton's proxy. Messages sent before the node is up are buffered by the proxy. */

@@ -1,0 +1,21 @@
+# DR-05: the image is built from source only. Never secrets, build output, local data or run output.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.git
+.github
+.claude
+.worktrees
+**/target
+**/node_modules
+frontend/dist
+data
+trajectories
+reports
+outbox
+audit
+eval/results
+eval/spend.json
+docs/design/reference

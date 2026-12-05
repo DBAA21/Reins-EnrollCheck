@@ -64,6 +64,11 @@
       <groupId>org.springframework.boot</groupId>
       <artifactId>spring-boot-starter-webmvc</artifactId>
     </dependency>
+    <!-- DR-04: liveness and readiness probes (only the health endpoint is exposed). -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-actuator</artifactId>
+    </dependency>
     <!-- AC-01..AC-05, D15: email sign-in with Platform admin, Org admin and Staff roles. -->
     <dependency>
       <groupId>org.springframework.boot</groupId>

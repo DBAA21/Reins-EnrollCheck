@@ -28,7 +28,9 @@ class AdminApiTest {
   static final String SEED = "test-only-seed-password";
 
   @Autowired MockMvc mvc;
-  @Autowired RequestMappingHandlerMapping mappings;
+  // The app's own controllers (Actuator adds a second mapping for its endpoints).
+  @Autowired @org.springframework.beans.factory.annotation.Qualifier("requestMappingHandlerMapping")
+  RequestMappingHandlerMapping mappings;
 
   private static JsonNode json(ResultActions r) throws Exception {
     return Json.mapper().readTree(r.andReturn().getResponse().getContentAsString());
