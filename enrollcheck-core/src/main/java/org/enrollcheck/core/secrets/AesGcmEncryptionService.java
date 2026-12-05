@@ -45,12 +45,13 @@ public final class AesGcmEncryptionService implements EncryptionService {
   }
 
   @Override
-  public String encrypt(String plaintext) {
+  public String encrypt(String plaintext, String context) {
     byte[] nonce = new byte[NONCE_BYTES];
     random.nextBytes(nonce);
     try {
       Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
       c.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, nonce));
+      c.updateAAD(aad(context));
       byte[] sealed = c.doFinal(plaintext.getBytes(StandardCharsets.UTF_8));
       return PREFIX + Base64.getEncoder().encodeToString(
           ByteBuffer.allocate(nonce.length + sealed.length).put(nonce).put(sealed).array());
@@ -60,7 +61,7 @@ public final class AesGcmEncryptionService implements EncryptionService {
   }
 
   @Override
-  public String decrypt(String ciphertext) {
+  public String decrypt(String ciphertext, String context) {
     if (ciphertext == null || !ciphertext.startsWith(PREFIX)) {
       throw new IllegalStateException("Not an encrypted value of this service.");
     }
@@ -71,10 +72,17 @@ public final class AesGcmEncryptionService implements EncryptionService {
       }
       Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
       c.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(TAG_BITS, all, 0, NONCE_BYTES));
+      c.updateAAD(aad(context));
       return new String(c.doFinal(all, NONCE_BYTES, all.length - NONCE_BYTES), StandardCharsets.UTF_8);
     } catch (GeneralSecurityException | IllegalArgumentException e) {
       // Wrong key, or a changed value: the GCM tag doesn't match.
-      throw new IllegalStateException("The encrypted value could not be decrypted (wrong key or changed value).");
+      throw new IllegalStateException(
+          "The encrypted value could not be decrypted (wrong key, wrong context or changed value).");
     }
+  }
+
+  /** The context is authenticated, not encrypted: GCM's associated data. An empty context adds none. */
+  private static byte[] aad(String context) {
+    return (context == null ? "" : context).getBytes(StandardCharsets.UTF_8);
   }
 }

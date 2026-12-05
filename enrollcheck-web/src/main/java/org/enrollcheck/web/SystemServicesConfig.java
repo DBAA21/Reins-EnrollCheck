@@ -37,12 +37,12 @@ public class SystemServicesConfig {
     if (key == null || key.isBlank()) {
       return new EncryptionService() {
         @Override
-        public String encrypt(String plaintext) {
+        public String encrypt(String plaintext, String context) {
           throw missing();
         }
 
         @Override
-        public String decrypt(String ciphertext) {
+        public String decrypt(String ciphertext, String context) {
           throw missing();
         }
 
