@@ -31,25 +31,42 @@ public final class ReviewSupervisor {
    * {@code progress}, if not null, is told every trajectory event of the session as it is written: what a live
    * progress view needs (UI-04). It is fire-and-forget; a slow listener never holds the session up.
    */
-  /** {@code orgId}: the organization the packet belongs to (TI-01); the web app takes it from the session (TI-02). */
   /**
+   * {@code orgId}: the organization the packet belongs to (TI-01); the web app takes it from the session (TI-02).
    * {@code knowledge}: the organization's policy passages for this packet's plugin, taken at submit (KL-03); the
    * session sees this snapshot only. {@link OrgKnowledge#NONE} for tools without organizations and for reviews without
    * policies. A snapshot of another organization or plugin is rejected before the session starts.
+   * {@code models}: the organization's own clients (LM-03, LM-09), resolved by the caller before it sends this
+   * message (never in the actor: it reads the store); null for the platform default.
    */
   public record SubmitPacket(org.enrollcheck.core.store.OrgId orgId, Packet packet,
       org.enrollcheck.core.model.ReviewConfig config, ActorRef<SubmitResult> replyTo,
-      ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress, OrgKnowledge knowledge) implements Command {
+      ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress, OrgKnowledge knowledge, Models models)
+      implements Command {
     public SubmitPacket {
       java.util.Objects.requireNonNull(orgId, "orgId");
       java.util.Objects.requireNonNull(knowledge, "knowledge");
     }
 
-    /** Without organization knowledge. */
+    /** Without organization knowledge, on the platform default models. */
     public SubmitPacket(org.enrollcheck.core.store.OrgId orgId, Packet packet,
         org.enrollcheck.core.model.ReviewConfig config, ActorRef<SubmitResult> replyTo,
         ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress) {
-      this(orgId, packet, config, replyTo, progress, OrgKnowledge.NONE);
+      this(orgId, packet, config, replyTo, progress, OrgKnowledge.NONE, (Models) null);
+    }
+
+    /** With organization knowledge, on the platform default models. */
+    public SubmitPacket(org.enrollcheck.core.store.OrgId orgId, Packet packet,
+        org.enrollcheck.core.model.ReviewConfig config, ActorRef<SubmitResult> replyTo,
+        ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress, OrgKnowledge knowledge) {
+      this(orgId, packet, config, replyTo, progress, knowledge, (Models) null);
+    }
+
+    /** With the organization's own models, without organization knowledge. */
+    public SubmitPacket(org.enrollcheck.core.store.OrgId orgId, Packet packet,
+        org.enrollcheck.core.model.ReviewConfig config, ActorRef<SubmitResult> replyTo,
+        ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress, Models models) {
+      this(orgId, packet, config, replyTo, progress, OrgKnowledge.NONE, models);
     }
 
     /** For tools without organizations: the CLI, the evaluation harness, tests. */
@@ -64,6 +81,14 @@ public final class ReviewSupervisor {
 
     public SubmitPacket(Packet packet, ActorRef<SubmitResult> replyTo) {
       this(packet, org.enrollcheck.core.model.ReviewConfig.FULL, replyTo);
+    }
+  }
+
+  /** The clients one session uses for the Reviewer and the Judge (LM-03). */
+  public record Models(org.enrollcheck.core.llm.LlmClient reviewer, org.enrollcheck.core.llm.LlmClient judge) {
+    public Models {
+      java.util.Objects.requireNonNull(reviewer, "reviewer");
+      java.util.Objects.requireNonNull(judge, "judge");
     }
   }
 
@@ -134,8 +159,9 @@ public final class ReviewSupervisor {
             next.knowledge());
         String sessionId = UUID.randomUUID().toString();
         var session = ctx.spawn(
-            SessionActor.create(next.orgId(), sessionId, next.packet(), next.config(), plugin, deps, approvals,
-                finishedAdapter, next.progress(), approvalDeps),
+            SessionActor.create(next.orgId(), sessionId, next.packet(), next.config(), plugin,
+                next.models() == null ? deps : deps.withModels(next.models().reviewer(), next.models().judge()),
+                approvals, finishedAdapter, next.progress(), approvalDeps),
             "session-" + sessionId);
         ctx.watchWith(session, new SessionEnded(sessionId));
         waiting.put(sessionId, next.replyTo());

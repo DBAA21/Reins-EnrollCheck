@@ -350,3 +350,23 @@ test("Admin → Model connection: test first, a failing model, then saved; key n
   await expect(page.getByText("sk-test-placeholder-value")).toHaveCount(0);
   await expect(page.getByText("API key saved")).toHaveCount(2);
 });
+
+test("Model connection: changing the provider asks for the API key again", async ({ page }) => {
+  await page.goto("/admin/model-connection?as=org-admin");
+  await page.getByRole("button", { name: "Edit the Second check connection" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Leave empty to keep the saved key.")).toBeVisible();
+  await dialog.getByRole("radio", { name: "Anthropic" }).click();
+  await expect(dialog.getByText("Enter the API key again: the provider or base URL changed.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Test connection" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Enter the API key again");
+  await expect(dialog.getByLabel("API key")).toBeFocused();
+  await expectNoViolations(page, "key required again");
+  await dialog.getByLabel("API key").fill("sk-another-placeholder");
+  await dialog.getByRole("button", { name: "Test connection" }).click();
+  await expect(dialog.getByText("The model answered a tool call and returned valid JSON.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Save connection" }).click();
+  const card = page.getByRole("region", { name: "Second check" });
+  await expect(card.getByText("Anthropic")).toBeVisible();
+  await expect(card.getByText("Base URL")).toHaveCount(0);
+});

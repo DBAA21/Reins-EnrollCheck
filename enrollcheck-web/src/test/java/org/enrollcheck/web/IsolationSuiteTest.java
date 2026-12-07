@@ -66,7 +66,10 @@ class IsolationSuiteTest {
       "GET /api/packets/{packetId}/documents/{documentId}/pages",
       "POST /api/packets/{packetId}/findings/{findingId}/dismiss",
       "POST /api/packets/{packetId}/findings/{findingId}/review", "POST /api/packets/{packetId}/reveals",
-      "POST /api/approvals/{actionId}", "POST /api/admin/users/{userId}");
+      "POST /api/approvals/{actionId}", "POST /api/admin/users/{userId}",
+      // Model connections (LM-03, LM-09): each organization sees and changes only its own.
+      "GET /api/admin/model-connections", "POST /api/admin/model-connections/test",
+      "PUT /api/admin/model-connections/{role}", "DELETE /api/admin/model-connections/{role}");
 
   @Autowired MockMvc mvc;
   @Autowired org.enrollcheck.core.notify.Notifier notifier;
@@ -291,10 +294,29 @@ class IsolationSuiteTest {
     String bOrg = json(attempt("GET /api/me", ben, get("/api/me"))).get("organization").get("orgId").asText();
     assertThat(bOrg).isNotEqualTo(aOrg);
 
+    // LM-03, LM-09: A connects its own Reviewer model (a keyless server); B sees and changes only its own.
+    String connection = "{\"provider\":\"OPENAI_COMPATIBLE\",\"baseUrl\":\"https://models.example.org/v1\","
+        + "\"modelId\":\"iso-a-model\"}";
+    attemptJson("PUT /api/admin/model-connections/{role}", alex, put("/api/admin/model-connections/REVIEWER"),
+        connection).andExpect(status().isOk());
+    assertThat(json(attempt("GET /api/admin/model-connections", bea, get("/api/admin/model-connections")))
+        .findValuesAsText("modelId")).as("B sees no connection of A's").doesNotContain("iso-a-model");
+    attemptJson("POST /api/admin/model-connections/test", bea, post("/api/admin/model-connections/test"),
+        "{\"role\":\"REVIEWER\"," + connection.substring(1)).andExpect(status().isOk());
+    attempt("DELETE /api/admin/model-connections/{role}", bea, delete("/api/admin/model-connections/REVIEWER"))
+        .andExpect(status().isNoContent());
+    assertThat(json(mvc.perform(get("/api/admin/model-connections").session(alex))).findValuesAsText("modelId"))
+        .as("B's delete removed nothing of A's").contains("iso-a-model");
+    attempt("GET /api/admin/model-connections", dana, get("/api/admin/model-connections"))
+        .andExpect(status().isForbidden());
+
     // Each organization has a reviewed packet; the other organization's Staff and Org admin can't decide its
     // request while it waits, nor reach it afterwards, in either direction.
     Reviewed a = reviewedPacket(dana, alex, List.of(ben, bea));
     Reviewed b = reviewedPacket(ben, bea, List.of(dana, alex));
+    // LM-09: A's review went to A's model only; B's review never touched it.
+    assertThat(llmModels(dana, a.packetId())).contains("iso-a-model");
+    assertThat(llmModels(ben, b.packetId())).isNotEmpty().doesNotContain("iso-a-model");
     for (var other : List.of(ben, bea)) {
       cannotReachPacket(other, a.packetId(), a.findingId());
     }
@@ -398,6 +420,17 @@ class IsolationSuiteTest {
 
     // TI-06: every listed endpoint really ran in this test, not only appeared in the list.
     assertThat(tried).as("listed endpoints the suite never called").containsExactlyInAnyOrderElementsOf(COVERED);
+  }
+
+  /** The model of every LLM call in the packet's audit log. */
+  private List<String> llmModels(MockHttpSession s, String packetId) throws Exception {
+    List<String> out = new ArrayList<>();
+    for (JsonNode e : json(mvc.perform(get("/api/packets/" + packetId + "/audit").session(s)))) {
+      if (e.get("eventType").asText().equals("LLM_REQUEST")) {
+        out.add(e.get("payload").get("model").asText());
+      }
+    }
+    return out;
   }
 
   private static String decidedById(JsonNode audit, String actionId) {

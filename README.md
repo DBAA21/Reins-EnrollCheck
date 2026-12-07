@@ -61,6 +61,14 @@ viewer `GET /api/packets/{id}/documents/{docId}/pages` (page text, evidence high
 When `frontend/` is present, `mvn package` also builds the staff frontend (Node is downloaded into `target/`) and
 the jar serves it at http://127.0.0.1:8080. `-Dskip.npm` skips that step.
 
+Model connections (LM-03..LM-09): an Org admin can connect the organization's own model per role (Reviewer,
+Judge) at `GET/PUT/DELETE /api/admin/model-connections[/{role}]` and `POST /api/admin/model-connections/test`;
+otherwise the platform default applies. Providers: Anthropic, or any OpenAI-compatible chat-completions server with
+tool calling. A connection is saved only after the server's test passes (one tool call with schema-valid input). Base
+URLs must be HTTPS; private-network hosts need the platform admin's approval in `ENROLLCHECK_PRIVATE_MODEL_HOSTS`
+(comma-separated host names). Keys are stored encrypted (`ENROLLCHECK_ENCRYPTION_KEY`) and never returned. The test
+waits at most `ENROLLCHECK_WEB_CONNECTION_TEST_TIMEOUT` (default 30s) per call.
+
 Demo script: [docs/demo.md](docs/demo.md). Staff guide: [docs/staff-guide.md](docs/staff-guide.md).
 
 ## Report page

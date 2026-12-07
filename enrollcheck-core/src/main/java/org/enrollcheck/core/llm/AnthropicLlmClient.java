@@ -42,13 +42,29 @@ public final class AnthropicLlmClient implements LlmClient {
 
   private final AnthropicClientAsync client;
   private final ModelConnection connection;
+  /** An organization's key, scrubbed from error messages (LM-07); null for the platform's environment key. */
+  private final String apiKey;
 
   public AnthropicLlmClient(AnthropicClientAsync client, ModelConnection connection) {
+    this(client, connection, null);
+  }
+
+  private AnthropicLlmClient(AnthropicClientAsync client, ModelConnection connection, String apiKey) {
     if (!"anthropic".equals(connection.provider())) {
       throw new IllegalArgumentException("not an anthropic connection: " + connection.provider());
     }
     this.client = client;
     this.connection = connection;
+    this.apiKey = apiKey == null || apiKey.isBlank() ? null : apiKey;
+  }
+
+  /** An organization's own Anthropic connection (LM-03): its key, and its base URL when it names one. */
+  static AnthropicLlmClient withKey(ModelConnection connection, String apiKey, Duration timeout) {
+    var builder = AnthropicOkHttpClient.builder().apiKey(apiKey == null ? "" : apiKey).maxRetries(0).timeout(timeout);
+    if (connection.baseUrl() != null) {
+      builder.baseUrl(connection.baseUrl());
+    }
+    return new AnthropicLlmClient(builder.build().async(), connection, apiKey);
   }
 
   /** Reads ANTHROPIC_API_KEY (and the other ANTHROPIC_* settings) from the environment. */
@@ -68,6 +84,11 @@ public final class AnthropicLlmClient implements LlmClient {
   }
 
   @Override
+  public void close() {
+    client.close();
+  }
+
+  @Override
   public CompletionStage<LlmResponse> complete(LlmRequest request) {
     MessageCreateParams params;
     try {
@@ -78,7 +99,7 @@ public final class AnthropicLlmClient implements LlmClient {
     return client.messages().create(params)
         .handle((message, err) -> {
           if (err != null) {
-            throw classify(err);
+            throw scrub(classify(err));
           }
           return fromMessage(message);
         });
@@ -175,6 +196,15 @@ public final class AnthropicLlmClient implements LlmClient {
       case REFUSAL -> StopReason.REFUSAL;
       default -> StopReason.OTHER;
     };
+  }
+
+  /** LM-07: an organization's key never leaves in an error message, whatever the server sent back. */
+  private LlmCallException scrub(LlmCallException e) {
+    if (apiKey == null || e.getMessage() == null || !e.getMessage().contains(apiKey)) {
+      return e;
+    }
+    String text = e.getMessage().substring(e.kind().name().length() + 2).replace(apiKey, "[key]");
+    return new LlmCallException(e.kind(), text);
   }
 
   static LlmCallException classify(Throwable err) {

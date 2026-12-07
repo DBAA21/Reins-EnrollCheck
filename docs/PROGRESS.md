@@ -32,13 +32,43 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
   - `SessionPersistenceIT`: prod runs with `--enrollcheck.web.knowledge=memory`; the local seed gives 2 organizations instead of 1.
   - `WebBoundaryTest`: two rules added (controllers never reach the indexing queue or policy stores directly; the web never ingests shared regulations).
 - Tests (new): `PromptByteIdentityTest`, `PolicyPromptTest`, `RetrieverActorTest`, `SessionOrgKnowledgeTest`, `ScopedPluginTest`, `PluginRegistryPolicyPrefixTest`, `PolicyChunkerTest`, `CorpusIngestorPolicyTest`, `PolicyNamedQueryTest`, `InMemoryPolicySearchTest`, `Neo4jPolicyIndexIT`, `PolicyIndexerTest`, `InMemoryPolicyDataTest`, `PgPolicyStoreIT`, `OrgPolicyCitationTest`, `KnowledgeApiTest`, `PassageApiTest`, `PlatformPluginsApiTest`, `ReviewKnowledgeStartTest`, `KnowledgeLogHygieneTest`, `SeedDataTest`.
-- Evidence (after rebasing on origin/main 2022464):
-  - `mvn -q test`, exit 0: 671 tests, 0 failures.
-  - `mvn -q clean verify -Pintegration -pl enrollcheck-store,enrollcheck-core,enrollcheck-web -am`, exit 0: `PgStoresIT` 13/13, `PgPolicyStoreIT` 9/9, `Neo4jPolicyIndexIT` 7/7, `Neo4jKnowledgeStoreIT` 10/10, `HealthIT` 1/1, `SessionPersistenceIT` 4/4; `AnthropicLlmClientIT` skipped (no key).
+- Evidence (on the branch after merging origin/main e70f61b, which brings line A's V5 and line C's V6; policy documents are V7):
+  - `mvn -q test`, exit 0: 715 tests, 0 failures, 1 skipped.
+  - `mvn -q verify -Pintegration -pl enrollcheck-store,enrollcheck-core,enrollcheck-web -am`, exit 0: `PgStoresIT` 14/14, `PgPolicyStoreIT` 9/9, `Neo4jPolicyIndexIT` 7/7, `Neo4jKnowledgeStoreIT` 10/10, `HealthIT` 1/1, `SessionPersistenceIT` 4/4; `AnthropicLlmClientIT` skipped (no key).
   - `git diff origin/main -- frontend`: empty.
   - Browser (the web jar, local profile, a throwaway `postgres:17.7` container, the offline model, Chrome through Playwright): the Demo organization's Org admin sees its seeded sample policy Ready, adds `front-desk-rules.md` on the Knowledge screen and it turns Ready (1 passage); the Second demo organization's Org admin sees only its own sample policy; the platform admin's Organizations screen lists both organizations and the installed checklists with their shared regulations Ready; Staff send a daycare packet (missing exam) through the New packet form and its report shows the Missing finding with its regulation citation.
 - Left / known issues: UI-14's "Your policy" label in the browser needs a model that cites a policy (the offline model never does; `OrgPolicyCitationTest` is the evidence for now); orphan policy chunks after a late timed-out attempt need a cleanup job; no prompt-version mechanism yet (NFR-07); M4's three-way evaluation (line D) and KL-04/KL-05 are separate.
 - Next: PR review; line D's paid evaluation runs when approved.
+
+### 2026-12-06 — Line C: model connections (branch `m5-model-connections`)
+- Done:
+  - **Core:**
+    - `OpenAiCompatibleLlmClient`; the Anthropic adapter with an organization's key and base URL.
+    - `ConnectionCheck` (LM-06), `EndpointPolicy` (LM-08).
+    - `ModelConnectionStore` (in memory and PostgreSQL, Flyway V6).
+    - `ModelResolver`: per organization and role, with a fallback to the platform default per role.
+    - `EncryptionService` values bound to a context, which closes M1-c review LOW 6.
+    - `SubmitPacket.models` carries an organization's clients.
+  - **Web:** `ModelConnectionController` with the four endpoints the frontend F4 expects; `ModelConfig`; `ReviewService` resolves an organization's models before it submits a review.
+- Tests:
+  - New:
+    - `OpenAiCompatibleContractTest` and `AnthropicContractTest`: one contract, 7 cases each. The redirect case is skipped for Anthropic, whose organization connections have a fixed address; a separate test checks that.
+    - `EndpointPolicyTest` (6), `ConnectionCheckTest` (6), `ModelResolverTest` (4), `SessionModelsTest` (2), `ModelConnectionApiTest` (7).
+    - `AesGcmEncryptionServiceTest` +1, `CoreBoundaryTest` +1 (`java.net.http` only in core.llm), `PgStoresIT` +1.
+    - `IsolationSuiteTest`: the four new endpoints, and LM-09 (A's review uses only A's model; B's never does).
+- Evidence:
+  - `mvn -q test -Dskip.npm`, exit 0: 572 tests, 0 failures, 1 skipped (the Anthropic redirect case, see above).
+  - `PgStoresIT` 9/9.
+- Spec review fixes:
+  - The Anthropic SDK follows redirects, so an organization's Anthropic connection can't name a base URL (LM-08).
+  - A saved key is reused only for the same provider and base URL (LM-07).
+  - Error bodies are scrubbed before they are cut.
+  - IPv4-compatible, NAT64 and 6to4 addresses, and the reserved IPv4 ranges, are refused.
+  - A body that isn't JSON gets a 400 and is not logged.
+  - The connection test closes its clients.
+- Open:
+  - DNS rebinding after the address check (known limit, see DECISIONS).
+  - Whoever changed a model connection is logged, not audited (no requirement asks for it).
 
 ### 2026-12-06 — M1 done (v0.3): browser path, real Claude call, CI
 - Done: M1's "Done when" (requirements section 17) checked on main @ 2548400, which holds M1-a, M1-b, M1-c (PR #32) and PR #33 (PgStoresIT derives the expected Flyway versions from the migration files, so new migrations need no test edit).

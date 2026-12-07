@@ -82,6 +82,12 @@ public class StoreConfig {
     org.enrollcheck.core.approval.ApprovalStore approvalStore(PgDatabase db) {
       return new org.enrollcheck.store.PgApprovalStore(db.dataSource());
     }
+
+    /** Organizations' own model connections (LM-03). */
+    @Bean
+    org.enrollcheck.core.store.ModelConnectionStore modelConnectionStore(PgDatabase db) {
+      return new org.enrollcheck.store.PgModelConnectionStore(db.dataSource());
+    }
   }
 
   @Configuration
@@ -112,6 +118,11 @@ public class StoreConfig {
     @Bean
     org.enrollcheck.core.approval.ApprovalStore approvalStore(org.enrollcheck.core.store.InMemoryPacketData data) {
       return new org.enrollcheck.core.approval.InMemoryApprovalStore(data);
+    }
+
+    @Bean
+    org.enrollcheck.core.store.ModelConnectionStore modelConnectionStore() {
+      return new org.enrollcheck.core.store.InMemoryModelConnectionStore();
     }
   }
 

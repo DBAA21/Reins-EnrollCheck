@@ -236,3 +236,12 @@ Shared-file rules:
 - docs/PROGRESS.md and DECISIONS.md: append your own entry or section; never rewrite another line's.
 - Before opening a PR: rebase on `origin/main`, run `mvn -q test`, and for A and B the isolation suite.
 
+## Line C: model connections (owner approved the plan, 2026-12-06)
+
+| Topic | Status | Decision | Requirement |
+|---|---|---|---|
+| Per-organization connections | settled (line C) | An Org admin connects a model per role (Reviewer, Judge) in `model_connections` (one row per organization and role). Each role falls back on its own to the platform default (owner: the Judge falls back to the platform default, not to the organization's Reviewer). The web resolves an organization's clients (`ModelResolver`) before it submits a review and passes them in `ReviewSupervisor.SubmitPacket.models`; no actor reads the store. The platform default model stays Anthropic from environment variables (LM-02); OpenAI-compatible servers are organization connections only | LM-02, LM-03, LM-09 |
+| Adapters | settled (line C) | `OpenAiCompatibleLlmClient` on the JDK HTTP client (chat completions, tools, no SDK, no redirects); the Anthropic adapter takes an organization's key and base URL. Both pass one contract suite against local stub servers | LM-01, LM-04 |
+| Test connection | settled (line C) | Saving requires one tool call whose input matches a JSON schema; the server tests again on save. A temperature probe is shown as "sampling parameters" but organization connections send no sampling settings (owner) | LM-05, LM-06 |
+| Keys | settled (line C) | Encrypted with `EncryptionService`, bound to `<orgId>|<role>` (GCM associated data), so a value copied to another organization's row can't be decrypted. Responses only say `keySet`; error messages scrub the key | LM-07 |
+| Where a connection may point | settled (line C) | HTTPS only. Hosts that are or resolve to loopback, private, link-local, shared (100.64/10) or unique-local addresses are refused unless listed in `ENROLLCHECK_PRIVATE_MODEL_HOSTS` (owner: an environment allowlist, not a screen). Checked on test, on save and when a client is built; a DNS answer that changes after that check is a known limit | LM-08 |
