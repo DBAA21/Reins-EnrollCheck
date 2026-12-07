@@ -47,6 +47,7 @@ EnrollCheck will run on the public internet later. Every change must keep that m
 ## Working rules
 - Change only what the current task needs. If the change has to spread beyond the files in the approved plan, say so and ask first. No drive-by refactors.
 - Before claiming something is done, paste the commands you ran and their output.
+- Locally, run only the tests for what you changed (for example `-Dtest=...`, plus the integration test that covers it). CI runs the full suite on every push; report its result as the full-suite evidence. Run Maven only in your own worktree: parallel sessions share the machine. The Stop hook only checks that the code compiles.
 
 ## Testing
 - Actor protocols: ActorTestKit + TestProbe (request -> reply, ask timeouts, supervision after LlmClient failures).
