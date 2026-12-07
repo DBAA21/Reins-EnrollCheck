@@ -15,7 +15,7 @@ import org.enrollcheck.core.store.OrgId;
 import org.enrollcheck.core.store.OrgModelConnection;
 import org.enrollcheck.core.util.Json;
 
-/** Organizations' model connections on PostgreSQL (V5). Every statement filters by {@code org_id} (TI-01). */
+/** Organizations' model connections on PostgreSQL (V6). Every statement filters by {@code org_id} (TI-01). */
 public final class PgModelConnectionStore implements ModelConnectionStore {
 
   private final Jdbc jdbc;

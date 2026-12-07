@@ -25,7 +25,7 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
   - **Core:**
     - `OpenAiCompatibleLlmClient`; the Anthropic adapter with an organization's key and base URL.
     - `ConnectionCheck` (LM-06), `EndpointPolicy` (LM-08).
-    - `ModelConnectionStore` (in memory and PostgreSQL, Flyway V5).
+    - `ModelConnectionStore` (in memory and PostgreSQL, Flyway V6).
     - `ModelResolver`: per organization and role, with a fallback to the platform default per role.
     - `EncryptionService` values bound to a context, which closes M1-c review LOW 6.
     - `SubmitPacket.models` carries an organization's clients.
