@@ -124,6 +124,7 @@ class SessionPersistenceIT {
         "--ENROLLCHECK_DATA_DIR=" + data, "--ENROLLCHECK_LLM_MODEL=model-under-test",
         "--ANTHROPIC_API_KEY=not-a-real-key", "--ENROLLCHECK_ADMIN_EMAIL=root@example.org",
         "--ENROLLCHECK_ENCRYPTION_KEY=" + SystemServicesConfigTest.freshKey(),
+        "--ENROLLCHECK_SIGN_IN_KEY=sign-in-key-for-this-test-only",
         "--ENROLLCHECK_ADMIN_PASSWORD=root-password-123", "--ENROLLCHECK_SEED_PASSWORD=seed-password-123"));
     args.addAll(java.util.List.of(extra));
     return args.toArray(String[]::new);

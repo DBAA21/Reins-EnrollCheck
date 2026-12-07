@@ -268,6 +268,41 @@ class PgStoresIT {
     }
   }
 
+  // ---- sign-in attempts (V6, DR-14)
+
+  @Test
+  void signInAttemptsCountFailuresResetOnSuccessAndArePurged() {
+    var store = new PgSignInAttemptStore(db.dataSource());
+    String account = "a" + UUID.randomUUID();
+    String ip = "i" + UUID.randomUUID();
+    Instant t = Instant.parse("2026-12-06T10:00:00Z");
+    var failed = org.enrollcheck.core.store.SignInAttemptStore.Outcome.FAILED;
+    for (int i = 0; i < 3; i++) {
+      store.finish(store.start(account, ip, t.plusSeconds(i), t.minusSeconds(86_400)), failed);
+    }
+    UUID pending = store.start(account, ip, t.plusSeconds(10), t.minusSeconds(86_400));
+    UUID self = store.start(account, ip, t.plusSeconds(11), t.minusSeconds(86_400));
+    var c = store.counts(account, ip, t.minusSeconds(1), self);
+    // Three failures and one attempt still in flight count; the asking attempt itself does not.
+    assertThat(c.accountFailures()).isEqualTo(4);
+    assertThat(c.ipFailures()).isEqualTo(4);
+    assertThat(c.accountNewest()).isEqualTo(t.plusSeconds(10));
+    // Outside the window nothing counts.
+    assertThat(store.counts(account, ip, t.plusSeconds(60), self).accountFailures()).isZero();
+
+    // A success clears the account's failures; the address keeps counting them.
+    store.finish(pending, failed);
+    store.finish(self, org.enrollcheck.core.store.SignInAttemptStore.Outcome.SUCCEEDED);
+    UUID next = store.start(account, ip, t.plusSeconds(20), t.minusSeconds(86_400));
+    var after = store.counts(account, ip, t.minusSeconds(1), next);
+    assertThat(after.accountFailures()).isZero();
+    assertThat(after.ipFailures()).isEqualTo(4);
+
+    // An insert a day later removes everything older than its purge time.
+    UUID later = store.start(account, ip, t.plusSeconds(90_000), t.plusSeconds(90_000 - 86_400));
+    assertThat(store.counts(account, ip, t.minusSeconds(1), later).ipFailures()).isZero();
+  }
+
   // ---- approval requests (V5, DR-11)
 
   private record Seeded(OrgId org, UUID packet, String session) {}

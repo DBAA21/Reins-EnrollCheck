@@ -21,7 +21,9 @@ public class RequiredSettings implements BeanFactoryPostProcessor, EnvironmentAw
   /** What prod needs from the environment. The first platform admin's variables are checked by FirstPlatformAdmin. */
   static final List<String> REQUIRED = List.of(
       "POSTGRES_URL", "POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_MIGRATION_USER", "POSTGRES_MIGRATION_PASSWORD",
-      "ENROLLCHECK_DATA_DIR", "ENROLLCHECK_LLM_MODEL", "ANTHROPIC_API_KEY", "ENROLLCHECK_ENCRYPTION_KEY");
+      "ENROLLCHECK_DATA_DIR", "ENROLLCHECK_LLM_MODEL", "ANTHROPIC_API_KEY", "ENROLLCHECK_ENCRYPTION_KEY",
+      // DR-14: the key of the sign-in attempts' pseudonyms (outside prod a fixed dev/test key is used).
+      "ENROLLCHECK_SIGN_IN_KEY");
 
   /** Also required when organization knowledge lives in Neo4j ({@code enrollcheck.web.knowledge=neo4j}, prod's). */
   static final List<String> NEO4J = List.of("NEO4J_URI", "NEO4J_USER", "NEO4J_PASSWORD");

@@ -8,6 +8,10 @@ enrollcheck:
     store: memory
     llm: fake
     knowledge: memory
+    # DR-14: every test request comes from the same address, so the per-address limit is set out of reach here.
+    # SignInLimitTest runs its own context with lower limits.
+    sign-in:
+      ip-limit: 100000
   # Two organizations (DR-18, M4); no sample policies in test.
   seed:
     organizations:
