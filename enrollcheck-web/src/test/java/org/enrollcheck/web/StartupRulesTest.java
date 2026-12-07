@@ -64,7 +64,7 @@ class StartupRulesTest {
         // Blank on purpose: a developer's shell may export the real key.
         "--ANTHROPIC_API_KEY="))
         .satisfies(e -> assertThat(root(e).getMessage())
-            .isEqualTo("The prod profile can't start: set ANTHROPIC_API_KEY."));
+            .isEqualTo("The prod profile can't start: set ANTHROPIC_API_KEY, NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD."));
   }
 
   @Test
