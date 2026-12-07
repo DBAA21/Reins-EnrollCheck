@@ -2,7 +2,7 @@
 
 ## Milestones
 Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12-03). v0.3 makes EnrollCheck multi-tenant, so all five are open again. What carries over from v0.1/v0.2 is noted per milestone; the tags `m1-done`, `m2-done`, `m3-done` and `m4-baseline` stay as history.
-- [ ] M1 Skeleton end to end: enrollcheck-store with Flyway, sign-in with Platform admin / Org admin / Staff, orgId on every table, one seeded organization. Carried over: BOM, plugin-api, testkit, actors, fake LLM, plugin-stub, REST API, frontend with Tailwind tokens
+- [x] M1 Skeleton end to end (done 2026-12-06, tag `m1-v03-done`; v0.1's `m1-done` stays as history): enrollcheck-store with Flyway, sign-in with Platform admin / Org admin / Staff, orgId on every table, one seeded organization. Carried over: BOM, plugin-api, testkit, actors, fake LLM, plugin-stub, REST API, frontend with Tailwind tokens
 - [ ] M2 daycare-ma: Domains screen; Neo4j packet nodes with orgId. Carried over: plugin, corpus, graph, Reviewer tools, test set, New packet and Packet review screens, configs 1–2 offline
 - [ ] M3 Judge, approvals and audit: approvals by a user of the packet's organization, escalation to the Org admin, audit log in an append-only table, Users screen. Carried over: pre-check, Judge loop, ApprovalActor timers, outbox, Approvals, Audit log and Outbox screens
 - [x] (after v0.1 M3) report.html slice (D6), kept as a developer artifact
@@ -19,6 +19,19 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
 - Tried but didn't work:
 - Next:
 -->
+
+### 2026-12-06 — M1 done (v0.3): browser path, real Claude call, CI
+- Done: M1's "Done when" (requirements section 17) checked on main @ 2548400, which holds M1-a, M1-b, M1-c (PR #32) and PR #33 (PgStoresIT derives the expected Flyway versions from the migration files, so new migrations need no test edit).
+- Evidence:
+  - Browser, offline LLM: `mvn -q -DskipTests package` (exit 0; the web jar serves the frontend), the web jar in the local profile on a throwaway `postgres:17.7` container (generated credentials, not `.env`, not the compose volume), seeded demo organization. A Playwright script (system Chrome) signed in as `staff@example.org`, chose "Library card application (example)" on New packet, filled the applicant form, uploaded `plugin-stub/samples/missing-address/application_form.md` and pressed Start review. About 2 s later the packet page showed "Missing — Proof of address is missing.", Double-checked, Rule LC-01:presence, citation "2 Proof of address", and "1 document request waiting for approval".
+  - Real Claude call: `ENROLLCHECK_LLM_MODEL=claude-opus-5-5 java -jar enrollcheck-cli/target/enrollcheck.jar review plugin-stub/samples/missing-address --llm claude --approver auto_reject` → COMPLETED; 4 LLM calls, 4 tool steps, 6491 in / 676 out tokens, $0.0395; MISSING LC-01 VERIFIED with its citation; reminder REJECTED by policy:auto-reject. The trajectory has 23 events; every LLM_REQUEST records `provider: anthropic` and the model (LM-09).
+  - CLI path: the same command with `--llm fake` (offline) gives the same finding.
+  - CI: the latest main run (2548400) is green: test, integration, docker, frontend, plugin-standalone.
+- Left / known issues:
+  - `.env` has no `ENROLLCHECK_LLM_MODEL` (D18: no pinned model); the real call passed it for that one run. Put it in `.env` for `--llm claude` and `enrollcheck.web.llm=claude`.
+  - M2–M5 continue as parallel lines (DECISIONS "Parallel work after M1"): line A (`m3-approvals`) and line B (`m4-org-knowledge`) are in progress.
+- Tried but didn't work: the first browser run picked the first checklist (childcare) before the list had rendered; the script now waits for the radios and picks by name.
+- Next: line A sub-slice A2, line B sub-slice B3.
 
 ### 2026-12-05 — M1-c: deployment readiness (branch `m1c-deploy-ready`)
 - Done, in six commits plus review fixes:
