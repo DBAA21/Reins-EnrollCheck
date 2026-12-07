@@ -44,18 +44,75 @@ public class PacketRepository {
   private final AuditStore audit;
   private final FileStore files;
   private final Clock clock;
+  /** DR-11: the approval requests reviews hand off. */
+  private final org.enrollcheck.core.approval.ApprovalStore approvals;
+  /** System notices (DR-10) live in the outbox; null where none are kept. */
+  private final org.enrollcheck.core.store.OutboxStore outbox;
   /** While a document request waits: the findings so far, rebuilt from the audit log (see PacketService). */
   private final Map<String, List<Finding>> interim = new ConcurrentHashMap<>();
   /** Page text per packet, read back once from its files (they never change); at most LOADED_MAX packets. */
   private final Map<String, Packet> loaded = new ConcurrentHashMap<>();
   private static final int LOADED_MAX = 64;
 
+  /** For tests without approval requests or notices: an empty in-memory approval store on the same audit log. */
   public PacketRepository(PacketStore packets, ReviewStore reviews, AuditStore audit, FileStore files, Clock clock) {
+    this(packets, reviews, audit, files, clock, new org.enrollcheck.core.approval.InMemoryApprovalStore(audit), null);
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired
+  public PacketRepository(PacketStore packets, ReviewStore reviews, AuditStore audit, FileStore files, Clock clock,
+      org.enrollcheck.core.approval.ApprovalStore approvals, org.enrollcheck.core.store.OutboxStore outbox) {
     this.packets = packets;
     this.reviews = reviews;
     this.audit = audit;
     this.files = files;
     this.clock = clock;
+    this.approvals = approvals;
+    this.outbox = outbox;
+  }
+
+  // ---- approval requests (DR-11), one organization's
+
+  /** The packet's stored approval requests, oldest first; empty for another organization's packet. */
+  public List<org.enrollcheck.core.approval.PendingApproval> approvals(OrgId orgId, String packetId) {
+    return approvals.forPacket(orgId, packetId);
+  }
+
+  /** The organization's approval requests, oldest first. */
+  public List<org.enrollcheck.core.approval.PendingApproval> approvals(OrgId orgId) {
+    return approvals.forOrganization(orgId);
+  }
+
+  public Optional<org.enrollcheck.core.approval.PendingApproval> approval(OrgId orgId, String actionId) {
+    return approvals.find(orgId, actionId);
+  }
+
+  /** Startup reconcile: stores requests for actions a report shows pending but no row holds. */
+  public void storeApprovals(List<org.enrollcheck.core.approval.PendingApproval> rows) {
+    approvals.insert(rows);
+  }
+
+  /**
+   * FR-25, review finding 1: a request whose packet failed ends WITHDRAWN, with an ERROR event in the audit log, in
+   * one store transaction. Answers false when the request had changed meanwhile (nothing written).
+   */
+  public boolean withdraw(org.enrollcheck.core.approval.PendingApproval row, String why) {
+    Map<String, Object> payload = new LinkedHashMap<>();
+    payload.put("step", "approval");
+    payload.put("actionId", row.actionId());
+    payload.put("cause", "request withdrawn: " + why + "; the action is not approved");
+    return approvals.transition(row, row.withdrawn(why), new org.enrollcheck.core.approval.ApprovalStore.AuditEntry(
+        "web", EventType.ERROR, payload, clock.instant())).isPresent();
+  }
+
+  /** DR-10: the organization's system notices (escalations), newest first. */
+  public List<org.enrollcheck.core.store.OutboxMessage> notices(OrgId orgId) {
+    if (outbox == null) {
+      return List.of();
+    }
+    return outbox.messages(orgId).stream()
+        .filter(m -> m.actionType() != null && m.actionType().startsWith(org.enrollcheck.core.notify.OutboxNotifier.TYPE_PREFIX))
+        .toList();
   }
 
   // ---- packets

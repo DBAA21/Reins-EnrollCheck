@@ -112,10 +112,10 @@ class ApprovalApiTest {
   void aRejectionIsRecordedWithItsUserAndReasonAndNothingRuns() throws Exception {
     var dana = signIn("dana", SEED_PASSWORD);
     String id = waitingRequest(dana);
-    // Marks wait until the review has finished (its audit log is still being written).
-    JsonNode early = json(mvc.perform(post("/api/packets/{id}/reveals", id).session(dana).contentType("application/json")
-        .content("{\"field\":\"dob\",\"label\":\"Date of birth\"}")).andExpect(status().isConflict()));
-    assertThat(early.get("message").asText()).isEqualTo("Wait until the review has finished.");
+    // Hand-off mode (review finding 13, owner-approved): the review has finished while its request waits, so a mark
+    // such as a reveal is logged at once.
+    mvc.perform(post("/api/packets/{id}/reveals", id).session(dana).contentType("application/json")
+        .content("{\"field\":\"dob\",\"label\":\"Date of birth\"}")).andExpect(status().isNoContent());
     // Nothing reaches the outbox before a decision.
     assertThat(json(mvc.perform(get("/api/outbox").session(dana))).findValuesAsText("packetId")).doesNotContain(id);
     JsonNode queue = json(mvc.perform(get("/api/approvals").session(dana)).andExpect(status().isOk()));
@@ -134,9 +134,9 @@ class ApprovalApiTest {
     assertThat(Instant.parse(a.get("decidedAt").asText())).isBeforeOrEqualTo(Instant.now());
     assertThat(a.has("outboxFile")).isFalse();
 
-    // A second decision on the same request is refused.
-    JsonNode e = json(decide(dana, actionId, "{\"decision\":\"APPROVE\"}").andExpect(status().isNotFound()));
-    assertThat(e.get("message").asText()).isEqualTo("This document request is not waiting for a decision.");
+    // A second decision on the same request is refused: 409, it was decided (review finding 13, owner-approved).
+    JsonNode e = json(decide(dana, actionId, "{\"decision\":\"APPROVE\"}").andExpect(status().isConflict()));
+    assertThat(e.get("message").asText()).isEqualTo("Someone already decided on this document request.");
   }
 
   @Test
@@ -169,6 +169,70 @@ class ApprovalApiTest {
     assertThat(e.get("message").asText()).isEqualTo("An edited draft can only be approved, not rejected.");
     e = json(decide(dana, "00000000-0000-0000-0000-00000000dead", "{\"decision\":\"APPROVE\"}").andExpect(status().isNotFound()));
     assertThat(e.get("message").asText()).isEqualTo("This document request is not waiting for a decision.");
+  }
+
+  @Autowired org.enrollcheck.core.approval.ApprovalStore approvals;
+  @Autowired org.enrollcheck.core.store.UserStore users;
+
+  /** Escalates the stored request as the ApprovalActor's timer would (row and ESCALATED event together). */
+  private void escalate(String actionId) {
+    var orgId = users.findByEmail("dana@example.org").orElseThrow().orgId();
+    var row = approvals.find(orgId, actionId).orElseThrow();
+    approvals.transition(row, row.escalated(), new org.enrollcheck.core.approval.ApprovalStore.AuditEntry("approval",
+        org.enrollcheck.core.model.EventType.ESCALATED, java.util.Map.of("actionId", actionId, "reminders", 2,
+            "decidedBy", "timer:escalation", "reason", "no decision after 2 reminder(s); the action is not approved"),
+        Instant.now())).orElseThrow();
+  }
+
+  /**
+   * Owner decision Q2 (replaces "an escalated request can no longer be approved"): after escalation Staff get 403,
+   * an Org admin may still decide, and the escalation itself never ran anything.
+   */
+  @Test
+  void anEscalatedRequestIsForOrgAdminsOnly() throws Exception {
+    var dana = signIn("dana", SEED_PASSWORD);
+    var alex = signIn("alex", SEED_PASSWORD);
+    String id = waitingRequest(dana);
+    String actionId = actionId(dana, id);
+    escalate(actionId);
+
+    JsonNode waiting = await(dana, id, Set.of("NEEDS_APPROVAL")).get("actions").get(0);
+    assertThat(waiting.get("status").asText()).isEqualTo("ESCALATED");
+    assertThat(json(mvc.perform(get("/api/outbox").session(dana))).findValuesAsText("actionId")).doesNotContain(actionId);
+    JsonNode e = json(decide(dana, actionId, "{\"decision\":\"APPROVE\"}").andExpect(status().isForbidden()));
+    assertThat(e.get("message").asText()).isEqualTo(ApprovalController.NEEDS_ORG_ADMIN);
+    assertThat(await(dana, id, Set.of("NEEDS_APPROVAL")).get("actions").get(0).get("status").asText())
+        .isEqualTo("ESCALATED");
+
+    decide(alex, actionId, "{\"decision\":\"APPROVE\"}").andExpect(status().isOk());
+    JsonNode done = await(alex, id, Set.of("DONE")).get("actions").get(0);
+    assertThat(done.get("status").asText()).isEqualTo("EXECUTED");
+    assertThat(done.get("decidedBy").asText()).isEqualTo("alex");
+  }
+
+  /** Review finding 14: the organization is checked before the role; another organization's request is 404. */
+  @Test
+  void anotherOrganizationsEscalatedRequestIsNotFoundNotForbidden() throws Exception {
+    var dana = signIn("dana", SEED_PASSWORD);
+    String id = waitingRequest(dana);
+    String actionId = actionId(dana, id);
+    escalate(actionId);
+    var root = signIn("platform-admin", "test-only-platform-admin");
+    String email = "eve-" + java.util.UUID.randomUUID() + "@else.example";
+    mvc.perform(post("/api/platform/organizations").session(root).contentType("application/json").content(
+        "{\"name\":\"Elsewhere " + java.util.UUID.randomUUID() + "\",\"admin\":{\"name\":\"eve\",\"email\":\""
+            + email + "\",\"password\":\"eve-password-12\"}}"))
+        .andExpect(status().isCreated());
+    // The other organization's Org admin: right role, wrong organization.
+    var eve = new MockHttpSession();
+    mvc.perform(post("/api/auth/login").session(eve).contentType("application/json")
+        .content("{\"email\":\"" + email + "\",\"password\":\"eve-password-12\"}")).andExpect(status().isOk());
+    JsonNode e = json(decide(eve, actionId, "{\"decision\":\"APPROVE\"}").andExpect(status().isNotFound()));
+    assertThat(e.get("message").asText()).isEqualTo("This document request is not waiting for a decision.");
+    assertThat(json(mvc.perform(get("/api/approvals").session(eve))).findValuesAsText("actionId"))
+        .doesNotContain(actionId);
+    // Leave no waiting request behind for the other tests' queue.
+    decide(signIn("alex", SEED_PASSWORD), actionId, "{\"decision\":\"REJECT\"}").andExpect(status().isOk());
   }
 
   /** NFR-13: a state-changing request from another origin (even another port on localhost) is refused. */

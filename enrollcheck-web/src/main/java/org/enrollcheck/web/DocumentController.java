@@ -110,7 +110,8 @@ public class DocumentController {
 
   /**
    * The original file, under the name staff gave it. It holds every value unmasked, so opening it is logged in the
-   * audit log as a reveal under the signed-in user (FR-30), and it opens only once the review has finished.
+   * audit log as a reveal under the signed-in user (FR-30), and it opens only once the review has finished (its report
+   * is saved). In hand-off mode that includes a packet whose document requests still wait for a decision.
    */
   @GetMapping("/api/packets/{packetId}/documents/{documentId}")
   public ResponseEntity<byte[]> file(@PathVariable("packetId") String packetId,

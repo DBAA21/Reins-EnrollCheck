@@ -174,6 +174,66 @@ class SessionPersistenceIT {
   }
 
   /**
+   * DR-11 on PostgreSQL: a document request waiting when the app stops is still there after a restart, with its
+   * original request time, and an approval then runs it once (one outbox entry) and finishes the packet.
+   */
+  @Test
+  void pendingApprovalSurvivesRestart() throws Exception {
+    org.enrollcheck.core.store.OrgId orgId;
+    String packetId;
+    org.enrollcheck.core.approval.PendingApproval before;
+    try (var first = app()) {
+      var users = first.getBean(org.enrollcheck.core.store.UserStore.class);
+      var repo = first.getBean(PacketRepository.class);
+      orgId = users.findByEmail("staff@example.org").orElseThrow().orgId();
+      var form = Path.of("..", "plugin-stub", "samples", "missing-address", "application_form.md");
+      packetId = first.getBean(PacketService.class).create(orgId, "library-card",
+          java.util.Map.of("applicantName", "Riley Sample", "residency", "local", "email", "riley@example.org"),
+          java.util.Map.of("application_form.md", "application_form"),
+          java.util.List.of(new PacketService.Upload("application_form.md", java.nio.file.Files.readAllBytes(form))))
+          .packetId();
+      var until = java.time.Instant.now().plusSeconds(30);
+      while (repo.find(orgId, packetId).orElseThrow().status() != PacketStatus.NEEDS_APPROVAL
+          && java.time.Instant.now().isBefore(until)) {
+        Thread.sleep(100);
+      }
+      assertThat(repo.find(orgId, packetId).orElseThrow().status()).isEqualTo(PacketStatus.NEEDS_APPROVAL);
+      before = repo.approvals(orgId, packetId).get(0);
+      assertThat(before.state()).isEqualTo(org.enrollcheck.core.approval.PendingApproval.State.OPEN);
+    }
+
+    try (var second = app()) {
+      var repo = second.getBean(PacketRepository.class);
+      var users = second.getBean(org.enrollcheck.core.store.UserStore.class);
+      assertThat(repo.find(orgId, packetId).orElseThrow().status()).isEqualTo(PacketStatus.NEEDS_APPROVAL);
+      var row = repo.approval(orgId, before.actionId()).orElseThrow();
+      assertThat(row.state()).isEqualTo(org.enrollcheck.core.approval.PendingApproval.State.OPEN);
+      assertThat(row.createdAt()).isEqualTo(before.createdAt());
+
+      String userId = users.findByEmail("staff@example.org").orElseThrow().userId().toString();
+      var reply = second.getBean(ReviewService.class).decide(orgId, before.actionId(),
+              org.enrollcheck.core.approval.Decision.approved("staff").byUser(userId),
+              org.enrollcheck.core.store.Role.STAFF)
+          .toCompletableFuture().get(20, java.util.concurrent.TimeUnit.SECONDS);
+      assertThat(reply).isInstanceOf(org.enrollcheck.core.actors.ApprovalActor.Accepted.class);
+      var until = java.time.Instant.now().plusSeconds(30);
+      while (repo.find(orgId, packetId).orElseThrow().status() != PacketStatus.DONE
+          && java.time.Instant.now().isBefore(until)) {
+        Thread.sleep(100);
+      }
+      assertThat(repo.find(orgId, packetId).orElseThrow().status()).isEqualTo(PacketStatus.DONE);
+      assertThat(repo.approval(orgId, before.actionId()).orElseThrow().state())
+          .isEqualTo(org.enrollcheck.core.approval.PendingApproval.State.EXECUTED);
+      var outbox = second.getBean(org.enrollcheck.core.store.OutboxStore.class);
+      assertThat(outbox.find(orgId, before.actionId())).isPresent();
+      var events = second.getBean(org.enrollcheck.core.store.AuditStore.class).events(orgId, before.sessionId());
+      assertThat(org.enrollcheck.core.report.ApprovalAudit.violations(events)).isEmpty();
+      assertThat(events).filteredOn(e -> e.eventType() == org.enrollcheck.core.model.EventType.ACTION_EXECUTED)
+          .hasSize(1);
+    }
+  }
+
+  /**
    * M1-b on PostgreSQL: a packet of one organization goes through review; its packet row, report, audit log (with
    * provider and model on LLM calls) and files are stored under that organization, and another organization sees
    * none of it.

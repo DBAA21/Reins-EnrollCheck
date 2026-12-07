@@ -143,7 +143,10 @@ public class AuditController {
     store.appendToAudit(orgId, s, EventType.VALUE_REVEALED, payload);
   }
 
-  /** Approved document requests that were saved to the outbox (FR-18): nothing is sent. One organization's (TI-05). */
+  /**
+   * Approved document requests that were saved to the outbox (FR-18): nothing is sent. One organization's (TI-05).
+   * In hand-off mode they are the EXECUTED approval requests; reviews from before it keep their report's copy.
+   */
   @GetMapping("/api/outbox")
   public List<ApiViews.ActionView> outbox(Principal principal) {
     var orgId = CurrentOrg.of(principal);
@@ -152,6 +155,19 @@ public class AuditController {
       var report = store.report(orgId, s.packetId());
       var plugin = reviews.registry().find(s.pluginId());
       if (report.isEmpty() || plugin.isEmpty()) {
+        continue;
+      }
+      var rows = store.approvals(orgId, s.packetId());
+      if (!rows.isEmpty()) {
+        var decisions = store.decisions(orgId, s.packetId());
+        for (var row : rows) {
+          if (row.state() == org.enrollcheck.core.approval.PendingApproval.State.EXECUTED) {
+            out.add(ApiViews.action(row, s, ApiViews.applicantName(s, plugin), ApiViews.email(s, plugin.get()),
+                reviews.settings().approvalTiming().maxReminders(), reviews.settings().approvalTiming(),
+                decisions.get(row.actionId())).addressed(plugin.get(), s)
+                .flagged(store.sensitive(orgId, s.packetId(), plugin.get())));
+          }
+        }
         continue;
       }
       for (var a : report.get().actions()) {
@@ -163,6 +179,19 @@ public class AuditController {
       }
     }
     return out;
+  }
+
+  /** One system notice (DR-10) as the outbox keeps it: never sent. */
+  public record NoticeView(String id, String kind, String packetId, String body, Instant createdAt) {}
+
+  /** DR-10: the organization's system notices (escalations), newest first. One organization's (TI-05). */
+  @GetMapping("/api/outbox/notices")
+  public List<NoticeView> notices(Principal principal) {
+    return store.notices(CurrentOrg.of(principal)).stream()
+        .map(m -> new NoticeView(m.id().toString(),
+            m.actionType().substring(org.enrollcheck.core.notify.OutboxNotifier.TYPE_PREFIX.length()), m.packetId(),
+            m.body(), m.createdAt()))
+        .toList();
   }
 
   /**

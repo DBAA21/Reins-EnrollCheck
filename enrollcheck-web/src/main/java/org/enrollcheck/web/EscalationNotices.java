@@ -18,7 +18,9 @@ import org.springframework.stereotype.Component;
 /**
  * FR-17, DR-10: when a document request is escalated, the organization's active Org admins get a notice through the
  * Notifier (v1: the outbox, never sent). The notice names no applicant and quotes no document; it points to the
- * Approvals screen. Work runs on its own thread, never on the Akka thread that reported the escalation.
+ * Approvals screen. Work runs on its own thread, never on the Akka thread that reported the escalation. After a restart
+ * the ApprovalActor reports every still-escalated request again; the notice key {@code escalation:<actionId>} keeps
+ * that to one notice per request (review finding 10).
  */
 @Component
 public class EscalationNotices implements DisposableBean {
@@ -52,8 +54,8 @@ public class EscalationNotices implements DisposableBean {
       }
       notifier.send(new Notice(orgId, "escalation:" + action.actionId(), "escalation", admins, SUBJECT,
           "A document request waited for a decision and nobody approved or rejected it in time, so it was "
-              + "escalated and will not be sent.\n\nOpen EnrollCheck, go to Approvals, and decide what to do next.\n\n"
-              + "Packet: " + packetId, packetId));
+              + "escalated. It is not sent unless an Org admin approves it.\n\nOpen EnrollCheck, go to Approvals, "
+              + "and approve or reject it.\n\nPacket: " + packetId, packetId));
     } catch (RuntimeException e) {
       log.error("Could not record the escalation notice for packet {}: {}", packetId, e.getClass().getSimpleName());
     } finally {

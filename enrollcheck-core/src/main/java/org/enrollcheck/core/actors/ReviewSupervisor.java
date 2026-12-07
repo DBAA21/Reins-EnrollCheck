@@ -76,19 +76,37 @@ public final class ReviewSupervisor {
   public record Rejected(String reason) implements SubmitResult {}
 
   public static Behavior<Command> create(PluginRegistry registry, SessionDeps deps, Approver approver) {
+    return create(registry, deps, approver, null, null);
+  }
+
+  /**
+   * With hand-off mode (DR-11) when {@code approvalDeps} says HAND_OFF: FULL sessions store their approval requests
+   * and end, and a COMPLETED session's pending requests are announced to {@code durableApprovals} ({@link
+   * ApprovalActor.Open}) before its caller is answered. Null {@code approvalDeps}, or WAIT: as {@link #create(
+   * PluginRegistry, SessionDeps, Approver)}.
+   */
+  public static Behavior<Command> create(PluginRegistry registry, SessionDeps deps, Approver approver,
+      ApprovalDeps approvalDeps, ActorRef<ApprovalActor.Command> durableApprovals) {
+    boolean handOff = approvalDeps != null && approvalDeps.handOff();
+    if (handOff) {
+      java.util.Objects.requireNonNull(durableApprovals, "durableApprovals");
+    }
     return Behaviors.setup(ctx -> {
       backstopWarning(deps.settings()).ifPresent(w -> ctx.getLog().warn(w));
       var approvals = ctx.spawn(ApprovalActor.create(approver, deps.clock(), deps.settings().approvalTiming()),
           "approvals");
       var finishedAdapter = ctx.messageAdapter(SessionActor.Finished.class, SessionFinished::new);
-      return running(ctx, registry, deps, approvals, finishedAdapter, new HashMap<>());
+      return running(ctx, registry, deps, approvals, finishedAdapter, new HashMap<>(),
+          handOff ? approvalDeps : null, durableApprovals);
     });
   }
 
   private static Behavior<Command> running(
       ActorContext<Command> ctx, PluginRegistry registry, SessionDeps deps,
       ActorRef<ApprovalActor.Command> approvals, ActorRef<SessionActor.Finished> finishedAdapter,
-      Map<String, ActorRef<SubmitResult>> waiting) {
+      Map<String, ActorRef<SubmitResult>> waiting, ApprovalDeps approvalDeps,
+      ActorRef<ApprovalActor.Command> durableApprovals) {
+    Map<String, org.enrollcheck.core.store.OrgId> orgs = new HashMap<>();
     // FR-07: at most max-concurrent sessions run; validated packets beyond that wait here, in order.
     int limit = Math.max(1, deps.settings().maxConcurrentSessions());
     java.util.ArrayDeque<SubmitPacket> queue = new java.util.ArrayDeque<>();
@@ -101,10 +119,11 @@ public final class ReviewSupervisor {
         String sessionId = UUID.randomUUID().toString();
         var session = ctx.spawn(
             SessionActor.create(next.orgId(), sessionId, next.packet(), next.config(), plugin, deps, approvals,
-                finishedAdapter, next.progress()),
+                finishedAdapter, next.progress(), approvalDeps),
             "session-" + sessionId);
         ctx.watchWith(session, new SessionEnded(sessionId));
         waiting.put(sessionId, next.replyTo());
+        orgs.put(sessionId, next.orgId());
         active[0]++;
       }
     };
@@ -136,6 +155,18 @@ public final class ReviewSupervisor {
           return Behaviors.same();
         })
         .onMessage(SessionFinished.class, m -> {
+          var sessionOrg = orgs.remove(m.finished().sessionId());
+          var report = m.finished().report();
+          if (approvalDeps != null && sessionOrg != null
+              && report.status() == org.enrollcheck.core.model.SessionStatus.COMPLETED) {
+            var pending = report.actions().stream()
+                .filter(a -> a.status() == org.enrollcheck.core.model.ActionStatus.PENDING_APPROVAL)
+                .map(org.enrollcheck.core.model.Action::actionId).toList();
+            if (!pending.isEmpty()) {
+              // The rows are already stored by the session; this only wakes the durable ApprovalActor.
+              durableApprovals.tell(new ApprovalActor.Open(sessionOrg, pending));
+            }
+          }
           var caller = waiting.remove(m.finished().sessionId());
           if (caller != null) {
             caller.tell(new ReviewDone(m.finished().report()));
@@ -143,6 +174,7 @@ public final class ReviewSupervisor {
           return Behaviors.same();
         })
         .onMessage(SessionEnded.class, m -> {
+          orgs.remove(m.sessionId());
           active[0]--;
           drain.run();
           var caller = waiting.remove(m.sessionId());
