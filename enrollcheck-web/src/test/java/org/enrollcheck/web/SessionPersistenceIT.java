@@ -170,7 +170,7 @@ class SessionPersistenceIT {
       var body = Json.mapper().readTree(me.body());
       assertThat(body.get("name").asText()).isEqualTo(firstName);
       assertThat(body.get("organization").get("name").asText()).isEqualTo("Demo organization");
-      assertThat(second.getBean(org.enrollcheck.core.store.OrganizationStore.class).all()).hasSize(1);
+      assertThat(second.getBean(org.enrollcheck.core.store.OrganizationStore.class).all()).hasSize(2);
     }
   }
 

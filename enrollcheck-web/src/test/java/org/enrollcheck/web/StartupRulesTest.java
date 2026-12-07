@@ -81,13 +81,16 @@ class StartupRulesTest {
   }
 
   @Test
-  void theTestProfileSeedsOneOrganization() {
+  void theTestProfileSeedsTwoOrganizations() {
     try (var ctx = start("test")) {
       var orgs = ctx.getBean(OrganizationStore.class).all();
-      assertThat(orgs).singleElement().satisfies(o -> assertThat(o.name()).isEqualTo("Test organization"));
-      assertThat(ctx.getBean(UserStore.class).list(orgs.get(0).orgId())).hasSize(2);
-      assertThat(ctx.getBean(OrganizationStore.class).enabledPlugins(orgs.get(0).orgId()))
-          .contains("library-card", "daycare-ma", "onboarding-ma");
+      assertThat(orgs).extracting(o -> o.name()).containsExactlyInAnyOrder("Test organization",
+          "Second test organization");
+      for (var o : orgs) {
+        assertThat(ctx.getBean(UserStore.class).list(o.orgId())).hasSize(2);
+        assertThat(ctx.getBean(OrganizationStore.class).enabledPlugins(o.orgId()))
+            .contains("library-card", "daycare-ma", "onboarding-ma");
+      }
     }
   }
 
