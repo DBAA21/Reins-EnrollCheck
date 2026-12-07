@@ -29,8 +29,11 @@ public class PacketController {
   private final PacketProgress progress;
   private final ApprovalController approvals;
 
+  private final KnowledgeRepository knowledge;
+
   public PacketController(PacketService packets, PacketRepository store, ReviewService reviews, PacketProgress progress,
-      ApprovalController approvals) {
+      ApprovalController approvals, KnowledgeRepository knowledge) {
+    this.knowledge = knowledge;
     this.packets = packets;
     this.store = store;
     this.reviews = reviews;
@@ -86,7 +89,8 @@ public class PacketController {
         .orElseThrow(() -> new NotFoundException("The checklist of packet " + packetId + " is no longer installed."));
     return ApiViews.packet(s, store.report(orgId, packetId), plugin, reviews.settings().approvalTiming().maxReminders(),
         progress.phase(packetId), approvals.waitingFor(orgId, packetId), store.interim(orgId, packetId),
-        store.annotations(orgId, packetId), store.decisions(orgId, packetId), store.sensitive(orgId, packetId, plugin));
+        store.annotations(orgId, packetId), store.decisions(orgId, packetId), store.sensitive(orgId, packetId, plugin),
+        knowledge.citations(orgId, plugin.id()));
   }
 
   /**

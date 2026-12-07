@@ -108,9 +108,10 @@ public final class RetrieverActor {
     return Behaviors.setup(ctx -> {
       Executor blocking = ctx.getSystem().dispatchers()
           .lookup(DispatcherSelector.fromConfig(EnrollCheckSettings.BLOCKING_DISPATCHER));
+      int policyK = policyPassages(ctx.getSystem().settings().config());
       return Behaviors.receive(Command.class)
           .onMessage(Retrieve.class, m -> run(ctx, blocking, "requirements:" + String.join(",", m.requirementIds()),
-              () -> retrieve(scope, pluginId, store, m.requirementIds()), m.replyTo()))
+              () -> retrieve(scope, pluginId, store, m.requirementIds(), policyK), m.replyTo()))
           .onMessage(Search.class, m -> run(ctx, blocking, m.query(),
               () -> inScope(scope, scope.hasPolicies() ? store.search(scope, pluginId, m.query(), m.k())
                   : store.search(pluginId, m.query(), m.k())), m.replyTo()))
@@ -159,21 +160,29 @@ public final class RetrieverActor {
     });
   }
 
-  /** Organization policy passages a review's retrieval step adds (KL-03; plan: top 4 + the search tool). */
+  /**
+   * Organization policy passages a review's retrieval step adds (KL-03; plan: top 4 + the search tool), unless the
+   * actor system's config sets {@code enrollcheck.knowledge.policy-passages-per-review}.
+   */
   public static final int POLICY_PASSAGES = 4;
+
+  static int policyPassages(com.typesafe.config.Config config) {
+    String path = "enrollcheck.knowledge.policy-passages-per-review";
+    return config.hasPath(path) ? Math.max(0, config.getInt(path)) : POLICY_PASSAGES;
+  }
 
   /** The requirements' cited regulation passages, then, with policies in scope, the top policy passages for them. */
   private static List<ScoredPassage> retrieve(KnowledgeScope scope, String pluginId, KnowledgeStore store,
-      Set<String> requirementIds) {
+      Set<String> requirementIds, int policyK) {
     List<ScoredPassage> cited = store.passagesFor(pluginId, requirementIds);
-    if (!scope.hasPolicies()) {
+    if (!scope.hasPolicies() || policyK == 0) {
       return inScope(scope, cited);
     }
     List<ScoredPassage> out = new java.util.ArrayList<>(cited);
-    out.addAll(store.policiesFor(scope, pluginId, requirementIds, POLICY_PASSAGES).stream()
+    out.addAll(store.policiesFor(scope, pluginId, requirementIds, policyK).stream()
         .filter(h -> org.enrollcheck.core.knowledge.PassageScope.of(h.passage().chunkId())
             == org.enrollcheck.core.knowledge.PassageScope.ORG)
-        .limit(POLICY_PASSAGES).toList());
+        .limit(policyK).toList());
     return inScope(scope, out);
   }
 

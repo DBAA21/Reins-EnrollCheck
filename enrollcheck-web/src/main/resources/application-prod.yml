@@ -20,6 +20,9 @@ enrollcheck:
   web:
     store: postgres
     llm: claude
+    # Review finding 13: Neo4j when NEO4J_URI is set (it must be, for organization knowledge); in memory otherwise,
+    # with a warning at start. ENROLLCHECK_WEB_KNOWLEDGE=memory|neo4j forces one.
+    knowledge: ${ENROLLCHECK_WEB_KNOWLEDGE:auto}
     # DR-08: the served frontend loads only its own scripts, fonts and data; nothing may frame it. Inline style
     # attributes stay allowed for the UI components; inline and remote scripts do not.
     content-security-policy: >-

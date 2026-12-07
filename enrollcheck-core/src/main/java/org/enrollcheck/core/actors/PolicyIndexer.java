@@ -57,6 +57,12 @@ public final class PolicyIndexer extends AbstractBehavior<PolicyIndexer.Command>
   /** Look for work now (an upload or removal happened). */
   public record Wake() implements Command {}
 
+  /**
+   * Stops the indexer (server shutdown). A job it was working on stays claimed and is claimed again once stale, so
+   * nothing is lost.
+   */
+  public record Stop() implements Command {}
+
   private record Tick() implements Command {}
 
   private record Claimed(UUID epoch, Optional<PolicyJobs.Job> job, Throwable error) implements Command {}
@@ -134,6 +140,7 @@ public final class PolicyIndexer extends AbstractBehavior<PolicyIndexer.Command>
   @Override
   public Receive<Command> createReceive() {
     return newReceiveBuilder()
+        .onMessage(Stop.class, m -> Behaviors.stopped())
         .onMessage(Wake.class, m -> poll())
         .onMessage(Tick.class, m -> poll())
         .onMessage(Claimed.class, this::onClaimed)
@@ -231,11 +238,22 @@ public final class PolicyIndexer extends AbstractBehavior<PolicyIndexer.Command>
       case Failed f -> () -> jobs.recordFailed(id, token, f.error(), clock.instant());
     };
     if (outcome instanceof Failed f) {
-      getContext().getLog().warn("policy document {} failed: orgId={} documentId={} attempt={} retry={} reason={}",
+      withOrg(d, () -> getContext().getLog().warn(
+          "policy document {} failed: orgId={} documentId={} attempt={} retry={} reason={}",
           job.kind() == PolicyJobs.Kind.INDEX ? "indexing" : "removal", d.orgId(), id, d.attempts(), f.retry(),
-          f.error());
+          f.error()));
     }
     run(write, (applied, err) -> new Recorded(token, Boolean.TRUE.equals(applied), err));
+  }
+
+  /** DR-07: a log line about one document names its organization in the MDC, like a request's lines. */
+  private static void withOrg(PolicyDocument d, Runnable log) {
+    org.slf4j.MDC.put("orgId", d.orgId().toString());
+    try {
+      log.run();
+    } finally {
+      org.slf4j.MDC.remove("orgId");
+    }
   }
 
   private Duration backoff(int attempts) {
@@ -250,16 +268,18 @@ public final class PolicyIndexer extends AbstractBehavior<PolicyIndexer.Command>
       Throwable cause = unwrap(m.error());
       if (cause instanceof StoreUnavailableException) {
         // The row keeps our claim; it is claimed again once stale.
-        getContext().getLog().warn("policy indexer could not record documentId={}: store unavailable",
-            current.document().id());
+        PolicyDocument d = current.document();
+        withOrg(d, () -> getContext().getLog().warn("policy indexer could not record documentId={}: store unavailable",
+            d.id()));
         idle();
         return this;
       }
       throw new IllegalStateException("recording a policy indexing result failed", cause);
     }
     if (!m.applied()) {
-      getContext().getLog().info("policy indexing result discarded (claim moved on): documentId={}",
-          current.document().id());
+      PolicyDocument d = current.document();
+      withOrg(d, () -> getContext().getLog().info("policy indexing result discarded (claim moved on): documentId={}",
+          d.id()));
     }
     claim();
     return this;

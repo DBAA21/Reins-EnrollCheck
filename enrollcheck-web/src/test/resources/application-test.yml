@@ -7,6 +7,7 @@ enrollcheck:
   web:
     store: memory
     llm: fake
+    knowledge: memory
   seed:
     organization: Test organization
     users:

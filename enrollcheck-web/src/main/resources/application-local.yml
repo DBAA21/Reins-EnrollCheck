@@ -4,6 +4,9 @@
 enrollcheck:
   web:
     store: postgres
+    # Review finding 13: Neo4j (the ingested shared regulations and organization policy chunks) when NEO4J_URI is set,
+    # otherwise in memory. ENROLLCHECK_WEB_KNOWLEDGE=memory|neo4j forces one.
+    knowledge: ${ENROLLCHECK_WEB_KNOWLEDGE:auto}
   seed:
     organization: Demo organization
     users:

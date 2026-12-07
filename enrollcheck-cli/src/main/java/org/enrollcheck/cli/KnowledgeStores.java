@@ -44,14 +44,14 @@ final class KnowledgeStores implements AutoCloseable {
       throw new Unavailable("Cannot connect to Neo4j: " + e.getMessage());
     }
     var graph = new Neo4jGraph(driver);
-    java.util.List<org.enrollcheck.core.knowledge.GraphRow> rows;
+    org.enrollcheck.core.knowledge.IngestStatus status;
     try {
-      rows = graph.read(NamedQuery.COUNT_REGULATION_CHUNKS, Map.of("pluginId", pluginId));
+      status = org.enrollcheck.core.knowledge.IngestStatus.of(graph, pluginId);
     } catch (RuntimeException e) {
       driver.close();
       throw new Unavailable("Cannot read from Neo4j: " + e.getMessage());
     }
-    if (rows.isEmpty() || ((Number) rows.get(0).values().get("chunks")).longValue() == 0) {
+    if (!status.ingested()) {
       driver.close();
       throw new Unavailable("No regulation chunks for " + pluginId + " in Neo4j. Run `enrollcheck ingest "
           + pluginId + "` first.");

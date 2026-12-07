@@ -64,6 +64,18 @@ public class StoreConfig {
     org.enrollcheck.store.PgPacketData packetData(PgDatabase db) {
       return new org.enrollcheck.store.PgPacketData(db.dataSource());
     }
+
+    /** KL-01, KL-02: an organization's policy documents, for the org-scoped KnowledgeRepository. */
+    @Bean
+    org.enrollcheck.core.store.PolicyStore policyStore(PgDatabase db) {
+      return new org.enrollcheck.store.PgPolicyStore(db.dataSource());
+    }
+
+    /** DR-12: the indexing queue across organizations, for the policy indexer only (review finding 11). */
+    @Bean
+    org.enrollcheck.core.store.PolicyJobs policyJobs(PgDatabase db) {
+      return new org.enrollcheck.store.PgPolicyJobs(db.dataSource());
+    }
   }
 
   @Configuration
@@ -83,6 +95,12 @@ public class StoreConfig {
     @Bean
     org.enrollcheck.core.store.InMemoryPacketData packetData() {
       return new org.enrollcheck.core.store.InMemoryPacketData();
+    }
+
+    /** Policy documents and the indexing queue in one in-memory object (it is both PolicyStore and PolicyJobs). */
+    @Bean
+    org.enrollcheck.core.store.InMemoryPolicyData policyData() {
+      return new org.enrollcheck.core.store.InMemoryPolicyData();
     }
   }
 

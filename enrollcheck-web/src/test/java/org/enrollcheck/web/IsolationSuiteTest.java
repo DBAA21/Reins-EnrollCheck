@@ -1,6 +1,7 @@
 package org.enrollcheck.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -47,15 +48,18 @@ class IsolationSuiteTest {
    * {@link #attempt}: the suite checks both that every mapped endpoint is listed and that every listed one ran.
    */
   static final Set<String> COVERED = Set.of(
-      // Not organization data: sign-in, and the installed plugins' shared regulations.
-      "POST /api/auth/login", "POST /api/auth/logout", "GET /api/me", "GET /api/plugins/{pluginId}/passages/{chunkId}",
+      // Not organization data: sign-in, and the installed checklists with their shared regulations (TI-07).
+      "POST /api/auth/login", "POST /api/auth/logout", "GET /api/me", "GET /api/platform/plugins",
       // Lists: never show the other organization's rows.
       "GET /api/plugins", "GET /api/packets", "GET /api/approvals", "GET /api/outbox", "GET /api/admin/users",
-      "GET /api/admin/plugins", "GET /api/platform/organizations",
+      "GET /api/admin/plugins", "GET /api/platform/organizations", "GET /api/admin/knowledge",
+      "GET /api/admin/knowledge/passages",
       // One organization's own writes; checked for where they land and what they leave alone.
       "POST /api/packets", "POST /api/admin/users", "PUT /api/admin/plugins/{pluginId}",
-      "POST /api/platform/organizations",
-      // By id: 404 for the other organization.
+      "POST /api/platform/organizations", "POST /api/admin/knowledge",
+      // By id: 404 for the other organization. A passage id may be an organization's own policy (KL-03), so the
+      // passage endpoint is by id too (review finding 6).
+      "GET /api/plugins/{pluginId}/passages/{chunkId}", "DELETE /api/admin/knowledge/{documentId}",
       "GET /api/packets/{packetId}", "GET /api/packets/{packetId}/events", "POST /api/packets/{packetId}/rerun",
       "GET /api/packets/{packetId}/audit", "GET /api/packets/{packetId}/documents/{documentId}",
       "GET /api/packets/{packetId}/documents/{documentId}/pages",
@@ -174,6 +178,67 @@ class IsolationSuiteTest {
     return new Reviewed(id, action, done.get("findings").get(0).get("findingId").asText());
   }
 
+  /** Uploads one policy for library-card and waits until it is READY; answers its first passage's chunkId. */
+  private String policy(MockHttpSession admin, String text) throws Exception {
+    String id = json(attempt("POST /api/admin/knowledge", admin, multipart("/api/admin/knowledge")
+            .file(new MockMultipartFile("files", "rules.md", "text/markdown", text.getBytes()))
+            .param("pluginId", "library-card"))
+        .andExpect(status().isAccepted())).get(0).get("documentId").asText();
+    Instant until = Instant.now().plus(Duration.ofSeconds(20));
+    while (Instant.now().isBefore(until)) {
+      for (JsonNode d : json(attempt("GET /api/admin/knowledge", admin, get("/api/admin/knowledge")))) {
+        if (d.get("documentId").asText().equals(id) && d.get("status").asText().equals("READY")) {
+          return json(attempt("GET /api/admin/knowledge/passages", admin,
+              get("/api/admin/knowledge/passages").param("pluginId", "library-card"))).findValuesAsText("chunkId")
+              .stream().filter(c -> c.contains(id)).findFirst().orElseThrow();
+        }
+      }
+      Thread.sleep(50);
+    }
+    throw new AssertionError("policy " + id + " did not become READY");
+  }
+
+  private static String documentOf(String chunkId) {
+    return chunkId.substring("policy:".length(), chunkId.indexOf('#'));
+  }
+
+  /**
+   * KL-01..KL-03, TI-04 (review finding 6): {@code others} (the other organization's Org admin and Staff) can't see,
+   * read or remove {@code owner}'s policy; the owner's own Staff can read its passage.
+   */
+  private void cannotReachPolicy(MockHttpSession ownerAdmin, MockHttpSession ownerStaff, String chunk,
+      MockHttpSession otherAdmin, MockHttpSession otherStaff) throws Exception {
+    String doc = documentOf(chunk);
+    assertThat(json(attempt("GET /api/admin/knowledge", otherAdmin, get("/api/admin/knowledge")))
+        .findValuesAsText("documentId")).doesNotContain(doc);
+    assertThat(json(attempt("GET /api/admin/knowledge/passages", otherAdmin,
+        get("/api/admin/knowledge/passages").param("pluginId", "library-card"))).findValuesAsText("chunkId"))
+        .doesNotContain(chunk);
+    attempt("DELETE /api/admin/knowledge/{documentId}", otherAdmin, delete("/api/admin/knowledge/" + doc))
+        .andExpect(status().isNotFound());
+    String passage = "/api/plugins/{pluginId}/passages/{chunkId}";
+    String unknown = "This checklist has no rule passage " + chunk + ".";
+    for (var other : List.of(otherAdmin, otherStaff)) {
+      assertThat(json(attempt("GET " + passage, other, get(passage, "library-card", chunk)).andExpect(status().isNotFound()))
+          .get("message").asText()).isEqualTo(unknown);
+    }
+    attempt("GET " + passage, ownerStaff, get(passage, "library-card", chunk)).andExpect(status().isOk());
+    assertThat(json(attempt("GET /api/admin/knowledge", ownerAdmin, get("/api/admin/knowledge")))
+        .findValuesAsText("documentId")).as("still there after the other's delete").contains(doc);
+  }
+
+  /** Staff and the platform admin never reach an organization's knowledge screens (AC-04, TI-07). */
+  private void cannotManageKnowledge(MockHttpSession s) throws Exception {
+    attempt("GET /api/admin/knowledge", s, get("/api/admin/knowledge")).andExpect(status().isForbidden());
+    attempt("GET /api/admin/knowledge/passages", s, get("/api/admin/knowledge/passages").param("pluginId",
+        "library-card")).andExpect(status().isForbidden());
+    attempt("POST /api/admin/knowledge", s, multipart("/api/admin/knowledge")
+        .file(new MockMultipartFile("files", "x.md", "text/markdown", "x".getBytes())).param("pluginId", "library-card"))
+        .andExpect(status().isForbidden());
+    attempt("DELETE /api/admin/knowledge/{documentId}", s,
+        delete("/api/admin/knowledge/00000000-0000-0000-0000-000000000001")).andExpect(status().isForbidden());
+  }
+
   /** All mapped API endpoints; a mapping without an HTTP method counts as "ANY", which is never listed. */
   private Set<String> endpoints() {
     Set<String> out = new TreeSet<>();
@@ -260,6 +325,25 @@ class IsolationSuiteTest {
     signIn("dana@example.org", SEED);
     signIn("ben@other.example", "ben-password-12");
 
+    // Organization knowledge (KL-01..KL-03, review finding 6): each organization's policies stay its own.
+    String aPolicy = policy(alex, "# A rules\nProof of a local address carries a stamp.");
+    String bPolicy = policy(bea, "# B rules\nProof of a local address is witnessed.");
+    cannotReachPolicy(alex, dana, aPolicy, bea, ben);
+    cannotReachPolicy(bea, ben, bPolicy, alex, dana);
+    for (var s : List.of(dana, ben, root)) {
+      cannotManageKnowledge(s);
+    }
+    // The platform admin sees installed checklists and shared regulations only: no organization's counts (TI-07).
+    JsonNode platformPlugins = json(attempt("GET /api/platform/plugins", root, get("/api/platform/plugins"))
+        .andExpect(status().isOk()));
+    for (JsonNode p : platformPlugins) {
+      List<String> fields = new ArrayList<>();
+      p.fieldNames().forEachRemaining(fields::add);
+      assertThat(fields).containsExactlyInAnyOrder("pluginId", "displayName", "version", "sharedPassageCount",
+          "ingest");
+    }
+    attempt("GET /api/platform/plugins", bea, get("/api/platform/plugins")).andExpect(status().isForbidden());
+
     // Shared regulations are not organization data: the same answer for both organizations.
     int aPassage = attempt("GET /api/plugins/{pluginId}/passages/{chunkId}", dana,
         get("/api/plugins/library-card/passages/no-such-chunk")).andReturn().getResponse().getStatus();
@@ -282,6 +366,10 @@ class IsolationSuiteTest {
     // UI copy says "checklist", never "domain" or "plugin" (DESIGN.md glossary).
     assertThat(refused.get("message").asText()).isEqualTo(
         "That checklist isn't turned on for your organization. Ask an Org admin to turn it on in Admin → Checklists.");
+    // ...and B can't add knowledge for a checklist it turned off.
+    assertThat(json(attempt("POST /api/admin/knowledge", bea, multipart("/api/admin/knowledge")
+            .file(new MockMultipartFile("files", "x.md", "text/markdown", "x".getBytes())).param("pluginId", "library-card"))
+        .andExpect(status().isBadRequest())).get("message").asText()).isEqualTo(refused.get("message").asText());
     assertThat(json(attempt("GET /api/admin/plugins", alex, get("/api/admin/plugins"))).toString())
         .contains("\"pluginId\":\"library-card\",\"displayName\":\"Library card application (example)\",\"enabled\":true");
     assertThat(json(attempt("GET /api/admin/plugins", bea, get("/api/admin/plugins"))).toString())

@@ -20,7 +20,6 @@ import org.enrollcheck.core.actors.ReviewSystem;
 import org.enrollcheck.core.actors.SessionDeps;
 import org.enrollcheck.core.approval.Approver;
 import org.enrollcheck.core.config.EnrollCheckSettings;
-import org.enrollcheck.core.knowledge.InMemoryKnowledgeStore;
 import org.enrollcheck.core.llm.LlmClients;
 import org.enrollcheck.core.llm.LlmClient;
 import org.enrollcheck.core.llm.OfflineLlmClient;
@@ -37,22 +36,38 @@ import org.springframework.stereotype.Component;
  * submits packets to it with AskPattern from outside the actors. Nothing here blocks: a submission returns a
  * CompletionStage that completes when the session's report is ready.
  *
- * <p>Retrieval uses the in-memory store. Each session writes its audit log to the audit store and approved emails to
+ * <p>Retrieval uses the knowledge backend (memory or Neo4j) with the organization's policy snapshot (KL-03). Each
+ * session writes its audit log to the audit store and approved emails to
  * the outbox store, under the packet's organization (TI-01, TI-05, DS-02).
  */
 @Component
 public class ReviewService implements DisposableBean {
 
+  private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ReviewService.class);
+
+  /** Why a review didn't start when its organization's knowledge or the shared regulations couldn't be read. */
+  static final String KNOWLEDGE_UNAVAILABLE = "the organization's knowledge could not be loaded";
+  static final String NOT_INGESTED = "the checklist's shared regulations are not in the knowledge store; run the "
+      + "ingest command for it";
+
   private final PluginRegistry registry;
   private final EnrollCheckSettings settings;
+  private final Config config;
   private final ReviewSystem system;
   private final Approver approver;
+  private final KnowledgeBackend knowledge;
+  private final org.enrollcheck.core.store.PolicyStore policies;
 
-  /** Decisions come from signed-in people through the web approver (FR-16, UI-08). */
+  /**
+   * Decisions come from signed-in people through the web approver (FR-16, UI-08). {@code llm}: a client bean, if one
+   * exists (only tests define one); otherwise the client {@code enrollcheck.web.llm} names.
+   */
   @Autowired
   public ReviewService(WebSettings web, WebApprover approver, org.enrollcheck.core.store.AuditStore audit,
-      org.enrollcheck.core.store.OutboxStore outbox) {
-    this(web, PluginRegistry.fromClasspath(), null, approver, audit, outbox);
+      org.enrollcheck.core.store.OutboxStore outbox, KnowledgeBackend knowledge,
+      org.enrollcheck.core.store.PolicyStore policies,
+      org.springframework.beans.factory.ObjectProvider<LlmClient> llm) {
+    this(web, PluginRegistry.fromClasspath(), llm.getIfAvailable(), approver, audit, outbox, knowledge, policies);
   }
 
   /** For tests: a given LLM client (null: from {@code enrollcheck.web.llm}) and approver, with in-memory stores. */
@@ -68,6 +83,21 @@ public class ReviewService implements DisposableBean {
 
   ReviewService(WebSettings web, PluginRegistry registry, LlmClient llm, Approver approver,
       org.enrollcheck.core.store.AuditStore audit, org.enrollcheck.core.store.OutboxStore outbox) {
+    this(web, registry, llm, approver, audit, outbox, KnowledgeBackend.memory(),
+        new org.enrollcheck.core.store.InMemoryPolicyData());
+  }
+
+  /** For tests: a given policy store (for example one that fails), with in-memory knowledge. */
+  ReviewService(WebSettings web, PluginRegistry registry, LlmClient llm, Approver approver,
+      org.enrollcheck.core.store.InMemoryPacketData data, org.enrollcheck.core.store.PolicyStore policies) {
+    this(web, registry, llm, approver, data, data, KnowledgeBackend.memory(), policies);
+  }
+
+  ReviewService(WebSettings web, PluginRegistry registry, LlmClient llm, Approver approver,
+      org.enrollcheck.core.store.AuditStore audit, org.enrollcheck.core.store.OutboxStore outbox,
+      KnowledgeBackend knowledge, org.enrollcheck.core.store.PolicyStore policies) {
+    this.knowledge = knowledge;
+    this.policies = policies;
     // Sessions write their audit log, report and outbox through the stores, never to files (DS-07).
     // DR-06: Spring drives the shutdown order (PacketService refuses new reviews and marks running ones Failed, then
     // destroy() below stops the actor system). Akka's own JVM hook would race with Spring's on SIGTERM.
@@ -76,10 +106,11 @@ public class ReviewService implements DisposableBean {
     this.approver = approver;
     this.registry = registry;
     this.settings = EnrollCheckSettings.from(config);
+    this.config = config;
     LlmClient client = llm != null ? llm : client(web.llm(), settings);
     Clock clock = Clock.systemUTC();
     // The web app records the report itself when the review ends (PacketService), so the report sink only names it.
-    var deps = new SessionDeps(client, client, InMemoryKnowledgeStore::new, settings, clock, Duration.ofMillis(200),
+    var deps = new SessionDeps(client, client, knowledge.stores(), settings, clock, Duration.ofMillis(200),
         SessionDeps.realJudge(client, settings, Duration.ofMillis(200)),
         new org.enrollcheck.core.store.OutboxStoreExecutor(outbox, clock), audit,
         (orgId, report) -> "report:" + report.sessionId());
@@ -111,6 +142,40 @@ public class ReviewService implements DisposableBean {
     return settings;
   }
 
+  /** DR-12, KL-03: the organization knowledge settings ({@code enrollcheck.knowledge}). */
+  public org.enrollcheck.core.config.KnowledgeSettings knowledgeSettings() {
+    return org.enrollcheck.core.config.KnowledgeSettings.from(config);
+  }
+
+  /** The actor system the reviews run in; background work such as policy indexing runs in it too. */
+  public akka.actor.typed.ActorSystem<?> actorSystem() {
+    return system.system();
+  }
+
+  /**
+   * KL-03, review finding 2: the organization's policy snapshot for the packet's checklist, and (Neo4j) a check that
+   * the checklist's shared regulations are there. Empty when the review must not start; the reason goes to the log.
+   * Runs on the caller's thread, never an actor's.
+   */
+  private java.util.Optional<org.enrollcheck.core.knowledge.OrgKnowledge> knowledgeFor(
+      org.enrollcheck.core.store.OrgId orgId, Packet packet) {
+    try {
+      var plugin = registry.find(packet.pluginId());
+      if (plugin.isEmpty()) {
+        return java.util.Optional.of(org.enrollcheck.core.knowledge.OrgKnowledge.NONE); // the supervisor rejects it
+      }
+      if (!knowledge.ingest().apply(plugin.get()).ingested()) {
+        log.warn("Review of {} not started: {} ({})", packet.packetId(), NOT_INGESTED, plugin.get().id());
+        return java.util.Optional.empty();
+      }
+      return java.util.Optional.of(policies.snapshot(orgId, plugin.get().id()));
+    } catch (RuntimeException e) {
+      log.warn("Review of {} not started: {}: {}", packet.packetId(), KNOWLEDGE_UNAVAILABLE,
+          e.getClass().getSimpleName());
+      return java.util.Optional.empty();
+    }
+  }
+
   /** Starts a full review (config 3). The stage completes with the report, or a rejection before any LLM call. */
   public CompletionStage<ReviewSupervisor.SubmitResult> submit(org.enrollcheck.core.store.OrgId orgId, Packet packet) {
     return submit(orgId, packet, e -> { });
@@ -122,6 +187,11 @@ public class ReviewService implements DisposableBean {
    */
   public CompletionStage<ReviewSupervisor.SubmitResult> submit(org.enrollcheck.core.store.OrgId orgId, Packet packet,
       Consumer<TrajectoryEvent> onEvent) {
+    var snapshot = knowledgeFor(orgId, packet);
+    if (snapshot.isEmpty()) {
+      // Answered like a rejection, so the packet ends Failed with "The review could not start. Try again."
+      return CompletableFuture.completedFuture(new ReviewSupervisor.Rejected(KNOWLEDGE_UNAVAILABLE));
+    }
     if (approver instanceof WebApprover web) {
       web.track(orgId, packet.packetId());
     }
@@ -137,7 +207,8 @@ public class ReviewService implements DisposableBean {
       return CompletableFuture.failedFuture(e);
     }
     return AskPattern.<ReviewSupervisor.Command, ReviewSupervisor.SubmitResult>ask(system.supervisor(),
-            replyTo -> new ReviewSupervisor.SubmitPacket(orgId, packet, ReviewConfig.FULL, replyTo, events),
+            replyTo -> new ReviewSupervisor.SubmitPacket(orgId, packet, ReviewConfig.FULL, replyTo, events,
+                snapshot.get()),
             reviewWait(packet), system.system().scheduler())
         .whenComplete((r, e) -> listener.tell(new Progress.Stop()));
   }
