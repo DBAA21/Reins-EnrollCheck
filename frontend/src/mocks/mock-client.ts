@@ -411,6 +411,12 @@ export class MockApiClient implements ApiClient {
     await wait(600);
     this.adminOnly();
     const problems: string[] = [];
+    const saved = this.models.roles.find((x) => x.role === _role)?.connection;
+    const same = saved && saved.provider === c.provider && (saved.baseUrl ?? "") === (c.baseUrl ?? "");
+    if (!c.apiKey && !(saved?.keySet && same))
+      throw new ApiError(400, saved?.keySet ? "Enter the API key again: the provider or base URL changed." : "Enter the API key.");
+    if (c.provider === "ANTHROPIC" && c.baseUrl)
+      throw new ApiError(400, "An Anthropic connection uses Anthropic's own address. Leave the base URL empty.");
     if (c.provider === "OPENAI_COMPATIBLE") {
       if (!c.baseUrl?.startsWith("https://")) problems.push("Use an https:// address.");
       else if (/\/\/(localhost|127\.|10\.|192\.168\.)/.test(c.baseUrl)) problems.push("This address is on a private network. A platform admin has to approve it.");
@@ -427,7 +433,7 @@ export class MockApiClient implements ApiClient {
     const r = this.models.roles.find((x) => x.role === role)!;
     const keySet = Boolean(c.apiKey) || Boolean(r.connection?.keySet);
     const saved: ModelConnection = {
-      provider: c.provider, baseUrl: c.provider === "OPENAI_COMPATIBLE" ? c.baseUrl : undefined, modelId: c.modelId.trim(),
+      provider: c.provider, baseUrl: c.provider === "OPENAI_COMPATIBLE" ? c.baseUrl : null, modelId: c.modelId.trim(),
       keySet, capabilities: t.capabilities, testedAt: new Date().toISOString(),
     };
     r.connection = saved;
