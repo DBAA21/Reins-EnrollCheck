@@ -268,6 +268,37 @@ class PgStoresIT {
     }
   }
 
+  // ---- usage (V7, DR-15)
+
+  @Test
+  void usageIsCountedPerOrganizationAndUtcMonth() {
+    var orgs = new PgOrganizationStore(db.dataSource(), Clock.systemUTC());
+    var data = new PgPacketData(db.dataSource());
+    var usage = new PgUsageStore(db.dataSource());
+    var a = orgs.create("Usage A " + UUID.randomUUID()).orgId();
+    var b = orgs.create("Usage B " + UUID.randomUUID()).orgId();
+    String s1 = UUID.randomUUID().toString();
+    // 23:30 on Nov 30 in UTC is November, whatever the server's zone.
+    Instant nov = Instant.parse("2031-11-30T23:30:00Z");
+    Instant dec = Instant.parse("2031-12-01T00:30:00Z");
+    data.append(a, new org.enrollcheck.core.model.TrajectoryEvent(s1, 1, nov, "session",
+        org.enrollcheck.core.model.EventType.SESSION_STARTED, java.util.Map.of(), null, null, null));
+    data.append(a, new org.enrollcheck.core.model.TrajectoryEvent(s1, 2, nov, "reviewer",
+        org.enrollcheck.core.model.EventType.LLM_RESPONSE, java.util.Map.of(), 10L, 100L, 20L));
+    data.append(a, new org.enrollcheck.core.model.TrajectoryEvent(s1, 3, dec, "judge",
+        org.enrollcheck.core.model.EventType.LLM_RESPONSE, java.util.Map.of(), 10L, 7L, 3L));
+    data.append(a, new org.enrollcheck.core.model.TrajectoryEvent(s1, 4, dec, "session",
+        org.enrollcheck.core.model.EventType.SESSION_COMPLETED, java.util.Map.of(), null, null, null));
+
+    var months = usage.monthly(a, java.time.YearMonth.of(2031, 10), java.time.YearMonth.of(2031, 12));
+    assertThat(months).containsExactly(
+        new org.enrollcheck.core.store.UsageStore.MonthUsage(java.time.YearMonth.of(2031, 11), 1, 1, 100, 20),
+        new org.enrollcheck.core.store.UsageStore.MonthUsage(java.time.YearMonth.of(2031, 12), 0, 1, 7, 3));
+    assertThat(usage.monthly(b, java.time.YearMonth.of(2031, 10), java.time.YearMonth.of(2031, 12))).isEmpty();
+    var byOrg = usage.byOrganization(java.time.YearMonth.of(2031, 11));
+    assertThat(byOrg).containsKey(a).doesNotContainKey(b);
+  }
+
   // ---- sign-in attempts (V6, DR-14)
 
   @Test

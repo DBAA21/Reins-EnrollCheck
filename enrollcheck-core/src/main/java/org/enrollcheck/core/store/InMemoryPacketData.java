@@ -16,7 +16,7 @@ import org.enrollcheck.core.model.TrajectoryEvent;
  * Packets, reviews, audit events and outboxes in memory, for unit tests and the CLI (DS-03). Every org-scoped read
  * checks the organization, like the PostgreSQL stores. Thread-safe; the audit log is append-only.
  */
-public final class InMemoryPacketData implements PacketStore, ReviewStore, AuditStore, OutboxStore {
+public final class InMemoryPacketData implements PacketStore, ReviewStore, AuditStore, OutboxStore, UsageStore {
 
   private record Key(OrgId orgId, UUID id) {}
 
@@ -120,6 +120,49 @@ public final class InMemoryPacketData implements PacketStore, ReviewStore, Audit
     }
     return events.getOrDefault(sessionId, List.of()).stream().sorted(Comparator.comparingLong(TrajectoryEvent::seq))
         .toList();
+  }
+
+  // ---- UsageStore (DR-15)
+
+  @Override
+  public synchronized List<MonthUsage> monthly(OrgId orgId, java.time.YearMonth from, java.time.YearMonth to) {
+    return usage(orgId).values().stream()
+        .filter(u -> !u.month().isBefore(from) && !u.month().isAfter(to))
+        .sorted(Comparator.comparing(MonthUsage::month)).toList();
+  }
+
+  @Override
+  public synchronized Map<OrgId, MonthUsage> byOrganization(java.time.YearMonth month) {
+    Map<OrgId, MonthUsage> out = new java.util.HashMap<>();
+    for (OrgId org : new java.util.HashSet<>(sessionOrg.values())) {
+      MonthUsage u = usage(org).get(month);
+      if (u != null) {
+        out.put(org, u);
+      }
+    }
+    return out;
+  }
+
+  private Map<java.time.YearMonth, MonthUsage> usage(OrgId orgId) {
+    Map<java.time.YearMonth, MonthUsage> out = new java.util.HashMap<>();
+    for (var e : events.entrySet()) {
+      if (!orgId.equals(sessionOrg.get(e.getKey()))) {
+        continue;
+      }
+      for (TrajectoryEvent ev : e.getValue()) {
+        boolean review = ev.eventType() == EventType.SESSION_STARTED;
+        boolean call = ev.eventType() == EventType.LLM_RESPONSE;
+        if (!review && !call) {
+          continue;
+        }
+        var month = java.time.YearMonth.from(ev.timestamp().atZone(java.time.ZoneOffset.UTC));
+        MonthUsage u = out.getOrDefault(month, MonthUsage.none(month));
+        out.put(month, new MonthUsage(month, u.reviews() + (review ? 1 : 0), u.llmCalls() + (call ? 1 : 0),
+            u.inputTokens() + (call && ev.inputTokens() != null ? ev.inputTokens() : 0),
+            u.outputTokens() + (call && ev.outputTokens() != null ? ev.outputTokens() : 0)));
+      }
+    }
+    return out;
   }
 
   // ---- OutboxStore

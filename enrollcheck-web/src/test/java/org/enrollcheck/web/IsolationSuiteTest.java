@@ -52,7 +52,7 @@ class IsolationSuiteTest {
       "POST /api/auth/login", "POST /api/auth/logout", "GET /api/me", "GET /api/platform/plugins",
       // Lists: never show the other organization's rows.
       "GET /api/plugins", "GET /api/packets", "GET /api/approvals", "GET /api/outbox", "GET /api/outbox/notices",
-      "GET /api/admin/users",
+      "GET /api/admin/users", "GET /api/admin/usage", "GET /api/platform/usage",
       "GET /api/admin/plugins", "GET /api/platform/organizations", "GET /api/admin/knowledge",
       "GET /api/admin/knowledge/passages",
       // One organization's own writes; checked for where they land and what they leave alone.
@@ -329,6 +329,15 @@ class IsolationSuiteTest {
         .contains(a.actionId()).doesNotContain(b.actionId());
     assertThat(json(attempt("GET /api/outbox", ben, get("/api/outbox"))).findValuesAsText("actionId"))
         .contains(b.actionId()).doesNotContain(a.actionId());
+    // DR-15: each Org admin's usage counts only their organization; B reviewed exactly one packet in this test.
+    JsonNode bUsage = json(attempt("GET /api/admin/usage", bea, get("/api/admin/usage")));
+    assertThat(bUsage.get(0).get("reviews").asLong()).isEqualTo(1);
+    attempt("GET /api/admin/usage", ben, get("/api/admin/usage")).andExpect(status().isForbidden());
+    // Usage across organizations is the platform admin's only (TI-07); an Org admin is refused.
+    attempt("GET /api/platform/usage", bea, get("/api/platform/usage")).andExpect(status().isForbidden());
+    assertThat(json(attempt("GET /api/platform/usage", root, get("/api/platform/usage"))).findValuesAsText("name"))
+        .contains("Test organization", "Other organization");
+
     // System notices (DR-10) too: each organization lists only its own (review finding 14).
     notifier.send(new org.enrollcheck.core.notify.Notice(org.enrollcheck.core.store.OrgId.of(aOrg),
         "escalation:" + a.actionId(), "escalation", List.of("alex@example.org"), "A notice", "Open Approvals.",
