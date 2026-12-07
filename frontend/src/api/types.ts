@@ -376,7 +376,8 @@ export interface ModelCapabilities {
 /** A saved connection. The key is never sent to the browser, only whether one is saved (LM-07). */
 export interface ModelConnection {
   provider: ModelProvider;
-  baseUrl?: string;
+  /** Null for an Anthropic connection, which always uses Anthropic's own address. */
+  baseUrl?: string | null;
   modelId: string;
   keySet: boolean;
   capabilities: ModelCapabilities;
@@ -392,7 +393,7 @@ export interface ConnectionInput {
   provider: ModelProvider;
   baseUrl?: string;
   modelId: string;
-  /** Omitted to keep the saved key. */
+  /** Omitted to keep the saved key, which works only while provider and base URL are unchanged. */
   apiKey?: string;
 }
 

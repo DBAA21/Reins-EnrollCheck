@@ -92,6 +92,11 @@ function ConnectDialog({ role, saved, onDone }: { role: ModelRole; saved: ModelC
   const [busy, setBusy] = useState<"test" | "save" | null>(null);
   const key = JSON.stringify(v);
   const passed = test?.result.ok && test.of === key;
+  // The saved key can be reused only for the same provider and address; otherwise the server asks for it again.
+  const sameTarget = !!saved && saved.provider === v.provider &&
+    (v.provider !== "OPENAI_COMPATIBLE" || (saved.baseUrl ?? "") === (v.baseUrl ?? "").trim());
+  const keyKept = !!saved?.keySet && sameTarget;
+  const keyMissing = !keyKept && !v.apiKey;
   const input = (): ConnectionInput => ({
     provider: v.provider,
     modelId: v.modelId.trim(),
@@ -99,6 +104,7 @@ function ConnectDialog({ role, saved, onDone }: { role: ModelRole; saved: ModelC
     ...(v.apiKey ? { apiKey: v.apiKey } : {}),
   });
   const set = (patch: Partial<ConnectionInput>) => { setV((x) => ({ ...x, ...patch })); setNeedTest(false); };
+  const keyHelp = saved?.keySet ? "Enter the API key again: the provider or base URL changed." : "Enter the API key.";
 
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) { setV(blank()); setTest(null); setNeedTest(false); setServer([]); } }}>
@@ -117,6 +123,7 @@ function ConnectDialog({ role, saved, onDone }: { role: ModelRole; saved: ModelC
           onSubmit={async (ev) => {
             ev.preventDefault();
             if (busy) return;
+            if (keyMissing) { setNeedTest(false); setServer([keyHelp]); document.getElementById(`${id}-key`)?.focus(); return; }
             if (!passed) { setNeedTest(true); return; }
             setBusy("save");
             setServer([]);
@@ -159,7 +166,11 @@ function ConnectDialog({ role, saved, onDone }: { role: ModelRole; saved: ModelC
             <Label htmlFor={`${id}-key`}>API key</Label>
             <Input id={`${id}-key`} type="password" value={v.apiKey ?? ""} autoComplete="off"
               aria-describedby={saved?.keySet ? `${id}-key-help` : undefined} onChange={(e) => set({ apiKey: e.target.value })} />
-            {saved?.keySet && <p id={`${id}-key-help`} className="text-body-sm text-ink-muted">Leave empty to keep the saved key.</p>}
+            {saved?.keySet && (
+              <p id={`${id}-key-help`} className="text-body-sm text-ink-muted">
+                {keyKept ? "Leave empty to keep the saved key." : keyHelp}
+              </p>
+            )}
           </div>
           <div aria-live="polite">
             {test && test.of === key && (test.result.ok ? (
@@ -174,6 +185,8 @@ function ConnectDialog({ role, saved, onDone }: { role: ModelRole; saved: ModelC
             {needTest && !passed && <p className="mr-auto text-body-sm text-danger-fg" role="alert">Test the connection first.</p>}
             <Button variant="secondary" type="button" aria-busy={busy === "test"} onClick={async () => {
               if (busy) return;
+              if (keyMissing) { setServer([keyHelp]); document.getElementById(`${id}-key`)?.focus(); return; }
+              setServer([]);
               setBusy("test");
               setNeedTest(false);
               try {
