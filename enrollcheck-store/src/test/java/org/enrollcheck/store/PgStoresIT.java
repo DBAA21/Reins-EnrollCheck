@@ -434,4 +434,35 @@ class PgStoresIT {
     data.add(message);
     assertThat(data.messages(a)).filteredOn(m -> m.id().equals(message.id())).hasSize(1);
   }
+
+  /** LM-03, TI-01: one connection per organization and role, scoped by organization; removing one restores the default. */
+  @Test
+  void modelConnectionsArePerOrganizationAndRole() {
+    var orgs = new PgOrganizationStore(db.dataSource(), Clock.systemUTC());
+    var store = new PgModelConnectionStore(db.dataSource());
+    var a = orgs.create("Models A " + UUID.randomUUID()).orgId();
+    var b = orgs.create("Models B " + UUID.randomUUID()).orgId();
+    Instant t = Instant.parse("2026-12-05T12:00:00Z");
+    var caps = new org.enrollcheck.core.llm.ModelConnection.Capabilities(true, true, java.util.Set.of("temperature"));
+    store.save(new org.enrollcheck.core.store.OrgModelConnection(UUID.randomUUID(), a,
+        org.enrollcheck.core.llm.ModelRole.REVIEWER, "openai-compatible", "https://models.example.org/v1", "m1",
+        "v1:sealed", caps, t, t));
+    // Saving again replaces the organization's connection for that role.
+    store.save(new org.enrollcheck.core.store.OrgModelConnection(UUID.randomUUID(), a,
+        org.enrollcheck.core.llm.ModelRole.REVIEWER, "openai-compatible", "https://models.example.org/v1", "m2",
+        null, caps, t, t.plusSeconds(5)));
+
+    assertThat(store.find(a, org.enrollcheck.core.llm.ModelRole.REVIEWER)).hasValueSatisfying(c -> {
+      assertThat(c.modelId()).isEqualTo("m2");
+      assertThat(c.encryptedKey()).isNull();
+      assertThat(c.capabilities()).isEqualTo(caps);
+      assertThat(c.updatedAt()).isEqualTo(t.plusSeconds(5));
+    });
+    assertThat(store.list(a)).hasSize(1);
+    assertThat(store.find(b, org.enrollcheck.core.llm.ModelRole.REVIEWER)).isEmpty();
+    assertThat(store.list(b)).isEmpty();
+    assertThat(store.delete(b, org.enrollcheck.core.llm.ModelRole.REVIEWER)).as("not B's to delete").isFalse();
+    assertThat(store.delete(a, org.enrollcheck.core.llm.ModelRole.REVIEWER)).isTrue();
+    assertThat(store.find(a, org.enrollcheck.core.llm.ModelRole.REVIEWER)).isEmpty();
+  }
 }

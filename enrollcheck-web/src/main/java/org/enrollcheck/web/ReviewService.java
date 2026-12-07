@@ -48,6 +48,8 @@ import org.springframework.stereotype.Component;
 @Component
 public class ReviewService implements DisposableBean {
 
+  private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ReviewService.class);
+
   private final PluginRegistry registry;
   private final EnrollCheckSettings settings;
   private final ReviewSystem system;
@@ -55,6 +57,10 @@ public class ReviewService implements DisposableBean {
   /** Hand-off mode: the approval store requests are written to; null in wait mode. */
   private final org.enrollcheck.core.approval.ApprovalStore approvals;
   private final Clock clock;
+  /** The platform default model's client (LM-02). */
+  private final LlmClient platformClient;
+  /** Organizations' own connections (LM-03); null in tests that don't use them. */
+  private final org.enrollcheck.core.llm.ModelResolver models;
 
   /**
    * Production (hand-off): decisions come from signed-in people through {@link #decide} (FR-16, UI-08); {@code
@@ -62,14 +68,15 @@ public class ReviewService implements DisposableBean {
    */
   @Autowired
   public ReviewService(WebSettings web, WebApprover listener, org.enrollcheck.core.store.AuditStore audit,
-      org.enrollcheck.core.store.OutboxStore outbox, org.enrollcheck.core.approval.ApprovalStore approvals) {
-    this(web, PluginRegistry.fromClasspath(), null, null, audit, outbox, approvals, listener);
+      org.enrollcheck.core.store.OutboxStore outbox, org.enrollcheck.core.approval.ApprovalStore approvals,
+      org.enrollcheck.core.llm.ModelResolver models) {
+    this(web, PluginRegistry.fromClasspath(), null, null, audit, outbox, approvals, listener, models);
   }
 
   /** For tests, hand-off mode on shared in-memory stores (a simulated restart keeps both). */
   ReviewService(WebSettings web, PluginRegistry registry, LlmClient llm, org.enrollcheck.core.store.InMemoryPacketData data,
       org.enrollcheck.core.approval.ApprovalStore approvals, org.enrollcheck.core.approval.ApprovalListener listener) {
-    this(web, registry, llm, null, data, data, approvals, listener);
+    this(web, registry, llm, null, data, data, approvals, listener, null);
   }
 
   /** For tests: a given LLM client (null: from {@code enrollcheck.web.llm}) and approver, with in-memory stores. */
@@ -86,12 +93,14 @@ public class ReviewService implements DisposableBean {
   /** Wait mode: {@code approver} decides while the session waits (the CLI's way; tests). */
   ReviewService(WebSettings web, PluginRegistry registry, LlmClient llm, Approver approver,
       org.enrollcheck.core.store.AuditStore audit, org.enrollcheck.core.store.OutboxStore outbox) {
-    this(web, registry, llm, approver, audit, outbox, null, null);
+    this(web, registry, llm, approver, audit, outbox, null, null, null);
   }
 
   private ReviewService(WebSettings web, PluginRegistry registry, LlmClient llm, Approver approver,
       org.enrollcheck.core.store.AuditStore audit, org.enrollcheck.core.store.OutboxStore outbox,
-      org.enrollcheck.core.approval.ApprovalStore approvals, org.enrollcheck.core.approval.ApprovalListener listener) {
+      org.enrollcheck.core.approval.ApprovalStore approvals, org.enrollcheck.core.approval.ApprovalListener listener,
+      org.enrollcheck.core.llm.ModelResolver models) {
+    this.models = models;
     // Sessions write their audit log, report and outbox through the stores, never to files (DS-07).
     // DR-06: Spring drives the shutdown order (PacketService refuses new reviews and marks running ones Failed, then
     // destroy() below stops the actor system). Akka's own JVM hook would race with Spring's on SIGTERM.
@@ -103,6 +112,7 @@ public class ReviewService implements DisposableBean {
     this.registry = registry;
     this.settings = EnrollCheckSettings.from(config);
     LlmClient client = llm != null ? llm : client(web.llm(), settings);
+    this.platformClient = client;
     Clock clock = Clock.systemUTC();
     this.clock = clock;
     // The web app records the report itself when the review ends (PacketService), so the report sink only names it.
@@ -116,6 +126,18 @@ public class ReviewService implements DisposableBean {
           clock, settings);
     }
     this.system = ReviewSystem.start("enrollcheck-web", config, registry, deps, this.approver, approvalDeps);
+  }
+
+  /** Null when the organization uses the platform default for both roles; each role falls back on its own. */
+  private ReviewSupervisor.Models organizationModels(org.enrollcheck.core.store.OrgId orgId) {
+    if (models == null) {
+      return null;
+    }
+    var own = models.forOrg(orgId);
+    if (!own.any()) {
+      return null;
+    }
+    return new ReviewSupervisor.Models(own.reviewer().orElse(platformClient), own.judge().orElse(platformClient));
   }
 
   private static LlmClient client(String choice, EnrollCheckSettings settings) {
@@ -154,6 +176,15 @@ public class ReviewService implements DisposableBean {
    */
   public CompletionStage<ReviewSupervisor.SubmitResult> submit(org.enrollcheck.core.store.OrgId orgId, Packet packet,
       Consumer<TrajectoryEvent> onEvent) {
+    // LM-03, LM-09: the organization's own models, resolved here (store and DNS reads stay off the actors).
+    ReviewSupervisor.Models orgModels;
+    try {
+      orgModels = organizationModels(orgId);
+    } catch (RuntimeException e) {
+      log.warn("The review of {} can't use its organization's model connection: {}", packet.packetId(),
+          e.getMessage());
+      return CompletableFuture.failedFuture(e);
+    }
     var adapter = new CompletableFuture<ActorRef<TrajectoryEvent>>();
     ActorRef<Progress> listener = system.system().systemActorOf(progress(onEvent, adapter),
         "progress-" + UUID.randomUUID(), Props.empty());
@@ -166,7 +197,8 @@ public class ReviewService implements DisposableBean {
       return CompletableFuture.failedFuture(e);
     }
     return AskPattern.<ReviewSupervisor.Command, ReviewSupervisor.SubmitResult>ask(system.supervisor(),
-            replyTo -> new ReviewSupervisor.SubmitPacket(orgId, packet, ReviewConfig.FULL, replyTo, events),
+            replyTo -> new ReviewSupervisor.SubmitPacket(orgId, packet, ReviewConfig.FULL, replyTo, events,
+                orgModels),
             reviewWait(packet), system.system().scheduler())
         .whenComplete((r, e) -> listener.tell(new Progress.Stop()));
   }
