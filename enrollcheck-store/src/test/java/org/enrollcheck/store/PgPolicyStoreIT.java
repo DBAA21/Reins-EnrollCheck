@@ -118,7 +118,7 @@ class PgPolicyStoreIT {
       while (rs.next()) {
         versions.add(rs.getString(1));
       }
-      assertThat(versions).contains("5");
+      assertThat(versions).contains("7");
       // DR-02 on the new tables: uuid primary key id, timestamptz for every *_at column and not_before.
       var cols = c.createStatement().executeQuery("""
           select table_name, column_name, data_type from information_schema.columns
