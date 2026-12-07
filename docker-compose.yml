@@ -68,6 +68,7 @@ services:
       - ENROLLCHECK_LLM_EFFORT
       - ANTHROPIC_API_KEY
       - ENROLLCHECK_ENCRYPTION_KEY
+      - ENROLLCHECK_SIGN_IN_KEY
     volumes:
       - app-data:/var/lib/enrollcheck/data
     # DR-06: time for running requests to finish and cut-off reviews to be marked Failed.

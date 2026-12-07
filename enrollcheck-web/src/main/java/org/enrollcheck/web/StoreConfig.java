@@ -77,6 +77,18 @@ public class StoreConfig {
       return new org.enrollcheck.store.PgPolicyJobs(db.dataSource());
     }
 
+    /** DR-15: usage counts from the audit log (the org_usage_monthly view). */
+    @Bean
+    org.enrollcheck.core.store.UsageStore usageStore(PgDatabase db) {
+      return new org.enrollcheck.store.PgUsageStore(db.dataSource());
+    }
+
+    /** DR-14: sign-in attempts, by pseudonymous keys only. */
+    @Bean
+    org.enrollcheck.core.store.SignInAttemptStore signInAttemptStore(PgDatabase db) {
+      return new org.enrollcheck.store.PgSignInAttemptStore(db.dataSource());
+    }
+
     /** DR-11: approval requests, changed together with their audit events on the same pool. */
     @Bean
     org.enrollcheck.core.approval.ApprovalStore approvalStore(PgDatabase db) {
@@ -113,6 +125,11 @@ public class StoreConfig {
     @Bean
     org.enrollcheck.core.store.InMemoryPolicyData policyData() {
       return new org.enrollcheck.core.store.InMemoryPolicyData();
+    }
+
+    @Bean
+    org.enrollcheck.core.store.SignInAttemptStore signInAttemptStore() {
+      return new org.enrollcheck.core.store.InMemorySignInAttemptStore();
     }
 
     @Bean

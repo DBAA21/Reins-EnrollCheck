@@ -99,6 +99,32 @@ class LogHygieneTest {
         .allSatisfy(j -> assertThat(j.path("orgId").asText()).isNotBlank());
   }
 
+  /** DR-14: a locked-out sign-in logs neither the email nor the client address. */
+  @Test
+  void aSignInLockoutLogsNoEmailOrAddress(CapturedOutput output) throws Exception {
+    String email = "lockmarker-" + UUID.randomUUID().toString().replace("-", "") + "@example.org";
+    String address = "198.51.100.231";
+    String json = jsonLogsOf(() -> {
+      for (int i = 0; i < 6; i++) {
+        mvc.perform(post("/api/auth/login").contentType("application/json")
+            .content("{\"email\":\"" + email + "\",\"password\":\"wrong\"}")
+            .with(r -> {
+              r.setRemoteAddr(address);
+              return r;
+            }));
+      }
+      mvc.perform(post("/api/auth/login").contentType("application/json")
+              .content("{\"email\":\"" + email + "\",\"password\":\"wrong\"}")
+              .with(r -> {
+                r.setRemoteAddr(address);
+                return r;
+              }))
+          .andExpect(status().isTooManyRequests());
+    });
+    String all = output.getAll() + json;
+    assertThat(all).doesNotContain(email).doesNotContain(email.substring(0, 20)).doesNotContain(address);
+  }
+
   /** Signs in (once wrongly), uploads a packet with the marker in its text, waits for the review, reads it back. */
   private String review(String docMarker, String wrongPassword) throws Exception {
 

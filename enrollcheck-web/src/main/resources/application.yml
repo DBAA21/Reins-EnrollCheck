@@ -60,6 +60,13 @@ management:
 enrollcheck:
   web:
     data-dir: ${ENROLLCHECK_DATA_DIR:data}       # DS-07: the same root as LocalFileStore
+    # DR-14: sign-in limits. The key makes the stored HMAC pseudonyms of emails and addresses; prod requires it.
+    sign-in:
+      key: ${ENROLLCHECK_SIGN_IN_KEY:}
+      account-limit: ${ENROLLCHECK_SIGN_IN_ACCOUNT_LIMIT:5}
+      ip-limit: ${ENROLLCHECK_SIGN_IN_IP_LIMIT:100}
+      window: 15m
+      retention: 24h
     llm: fake
     store: memory
     knowledge: memory                            # memory | neo4j | auto (neo4j when NEO4J_URI is set)

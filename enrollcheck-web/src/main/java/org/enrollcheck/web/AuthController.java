@@ -47,9 +47,10 @@ public class AuthController {
   private final UserStore users;
   private final OrganizationStore orgs;
   private final Clock clock;
+  private final SignInLimiter limiter;
 
   public AuthController(UserDetailsService accounts, PasswordEncoder encoder, SecurityContextRepository contexts,
-      UserStore users, OrganizationStore orgs, Clock clock) {
+      UserStore users, OrganizationStore orgs, Clock clock, SignInLimiter limiter) {
     var provider = new DaoAuthenticationProvider(accounts);
     provider.setPasswordEncoder(encoder);
     // The password is checked first and "active" after it, so a disabled account answers as slowly as a wrong
@@ -65,6 +66,7 @@ public class AuthController {
     this.users = users;
     this.orgs = orgs;
     this.clock = clock;
+    this.limiter = limiter;
   }
 
   @PostMapping("/api/auth/login")
@@ -73,12 +75,22 @@ public class AuthController {
     if (login == null || login.email() == null || login.password() == null) {
       return error(BAD_SIGN_IN);
     }
+    // DR-14: recorded first, then counted; while locked the password is not checked. Unknown emails count the same.
+    var start = limiter.begin(login.email(), req.getRemoteAddr());
+    if (start instanceof SignInLimiter.Locked locked) {
+      return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+          .header(org.springframework.http.HttpHeaders.RETRY_AFTER, String.valueOf(locked.retryAfter().toSeconds()))
+          .body(new ApiErrors.ErrorBody(SignInLimiter.LOCKED, List.of(SignInLimiter.LOCKED)));
+    }
+    var allowed = (SignInLimiter.Allowed) start;
     Authentication auth;
     try {
       auth = authentication.authenticate(new UsernamePasswordAuthenticationToken(login.email(), login.password()));
     } catch (AuthenticationException e) {
+      limiter.failed(allowed);
       return error(BAD_SIGN_IN);
     }
+    limiter.succeeded(allowed);
     // A new session id at sign-in (session fixation), then the security context in it.
     req.getSession(true);
     req.changeSessionId();

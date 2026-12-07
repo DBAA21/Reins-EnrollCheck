@@ -16,6 +16,7 @@ ENROLLCHECK_ADMIN_EMAIL=you@example.org  # the first platform admin, created at 
 ENROLLCHECK_ADMIN_PASSWORD=...           # at least 12 characters
 ENROLLCHECK_SEED_PASSWORD=...            # optional: seeds a demo organization (local profile only)
 ENROLLCHECK_ENCRYPTION_KEY=...           # 32 bytes, base64 (openssl rand -base64 32); required in prod (DR-09)
+ENROLLCHECK_SIGN_IN_KEY=...              # key of the sign-in attempts' pseudonyms (openssl rand -hex 32); required in prod (DR-14)
 ```
 
 ```sh
