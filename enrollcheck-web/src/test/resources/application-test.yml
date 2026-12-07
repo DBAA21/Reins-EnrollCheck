@@ -7,8 +7,15 @@ enrollcheck:
   web:
     store: memory
     llm: fake
+    knowledge: memory
+  # Two organizations (DR-18, M4); no sample policies in test.
   seed:
-    organization: Test organization
-    users:
-      - { name: alex, email: alex@example.org, role: ORG_ADMIN }
-      - { name: dana, email: dana@example.org, role: STAFF }
+    organizations:
+      - name: Test organization
+        users:
+          - { name: alex, email: alex@example.org, role: ORG_ADMIN }
+          - { name: dana, email: dana@example.org, role: STAFF }
+      - name: Second test organization
+        users:
+          - { name: sam, email: sam@second-test.example, role: ORG_ADMIN }
+          - { name: sky, email: sky@second-test.example, role: STAFF }

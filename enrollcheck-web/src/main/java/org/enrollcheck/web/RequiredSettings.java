@@ -23,6 +23,9 @@ public class RequiredSettings implements BeanFactoryPostProcessor, EnvironmentAw
       "POSTGRES_URL", "POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_MIGRATION_USER", "POSTGRES_MIGRATION_PASSWORD",
       "ENROLLCHECK_DATA_DIR", "ENROLLCHECK_LLM_MODEL", "ANTHROPIC_API_KEY", "ENROLLCHECK_ENCRYPTION_KEY");
 
+  /** Also required when organization knowledge lives in Neo4j ({@code enrollcheck.web.knowledge=neo4j}, prod's). */
+  static final List<String> NEO4J = List.of("NEO4J_URI", "NEO4J_USER", "NEO4J_PASSWORD");
+
   private Environment env;
 
   @Override
@@ -42,7 +45,11 @@ public class RequiredSettings implements BeanFactoryPostProcessor, EnvironmentAw
           + "enrollcheck.web.store must be postgres.");
     }
     List<String> missing = new ArrayList<>();
-    for (String k : REQUIRED) {
+    List<String> required = new ArrayList<>(REQUIRED);
+    if ("neo4j".equals(env.getProperty("enrollcheck.web.knowledge"))) {
+      required.addAll(NEO4J);
+    }
+    for (String k : required) {
       String v = env.getProperty(k);
       if (v == null || v.isBlank()) {
         missing.add(k);

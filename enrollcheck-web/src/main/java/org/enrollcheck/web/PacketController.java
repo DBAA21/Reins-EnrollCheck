@@ -29,8 +29,11 @@ public class PacketController {
   private final PacketProgress progress;
   private final ApprovalController approvals;
 
+  private final KnowledgeRepository knowledge;
+
   public PacketController(PacketService packets, PacketRepository store, ReviewService reviews, PacketProgress progress,
-      ApprovalController approvals) {
+      ApprovalController approvals, KnowledgeRepository knowledge) {
+    this.knowledge = knowledge;
     this.packets = packets;
     this.store = store;
     this.reviews = reviews;
@@ -88,7 +91,7 @@ public class PacketController {
     return ApiViews.packet(s, store.report(orgId, packetId), plugin, reviews.settings().approvalTiming().maxReminders(),
         progress.phase(packetId), List.of(), store.interim(orgId, packetId),
         store.annotations(orgId, packetId), store.decisions(orgId, packetId), store.sensitive(orgId, packetId, plugin),
-        approvals.stored(orgId, s, plugin));
+        knowledge.citations(orgId, plugin.id()), approvals.stored(orgId, s, plugin));
   }
 
   /**

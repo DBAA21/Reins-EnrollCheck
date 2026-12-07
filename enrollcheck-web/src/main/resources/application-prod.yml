@@ -20,6 +20,9 @@ enrollcheck:
   web:
     store: postgres
     llm: claude
+    # Owner decision (review finding 13): prod searches and indexes organization knowledge in Neo4j; RequiredSettings
+    # refuses to start without NEO4J_URI, NEO4J_USER and NEO4J_PASSWORD.
+    knowledge: neo4j
     # DR-08: the served frontend loads only its own scripts, fonts and data; nothing may frame it. Inline style
     # attributes stay allowed for the UI components; inline and remote scripts do not.
     content-security-policy: >-

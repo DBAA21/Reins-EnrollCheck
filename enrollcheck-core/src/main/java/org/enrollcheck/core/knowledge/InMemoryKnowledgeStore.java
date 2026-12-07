@@ -14,11 +14,13 @@ import org.enrollcheck.api.DocumentTypeDef;
 import org.enrollcheck.api.EnrollCheckPlugin;
 import org.enrollcheck.api.Passage;
 import org.enrollcheck.api.Requirement;
+import org.enrollcheck.core.plugin.ScopedPlugin;
 
 /**
  * Keeps one plugin's corpus and the loaded packets in memory, answering the same named queries as
  * the Neo4j store. Search scores passages by the share of query terms they contain. Used without
- * Neo4j (unit tests, {@code --store memory}).
+ * Neo4j (unit tests, {@code --store memory}). Organization policies come from the session's
+ * {@link ScopedPlugin} snapshot, and only for the organization and ids of the scope (KL-03).
  */
 public final class InMemoryKnowledgeStore implements KnowledgeStore {
 
@@ -56,7 +58,7 @@ public final class InMemoryKnowledgeStore implements KnowledgeStore {
     if (terms.isEmpty()) {
       return List.of();
     }
-    return plugin.corpus().passages().stream()
+    return regulations().stream()
         .map(p -> new ScoredPassage(p, score(terms, p)))
         .filter(sp -> sp.score() > 0)
         .sorted(Comparator.comparingDouble(ScoredPassage::score).reversed()
@@ -66,11 +68,45 @@ public final class InMemoryKnowledgeStore implements KnowledgeStore {
   }
 
   @Override
+  public List<ScoredPassage> searchPolicies(KnowledgeScope scope, String pluginId, String text, int k) {
+    if (!plugin.id().equals(pluginId) || k <= 0 || !scope.hasPolicies() || text == null) {
+      return List.of();
+    }
+    OrgKnowledge own = ScopedPlugin.knowledgeOf(plugin);
+    if (own.isEmpty() || !own.orgId().equals(scope.orgId())) {
+      return List.of();
+    }
+    Set<String> terms = terms(text);
+    if (terms.isEmpty()) {
+      return List.of();
+    }
+    return own.passages().stream()
+        .filter(p -> scope.allowedPolicyIds().contains(p.chunkId()))
+        .map(p -> new ScoredPassage(p, score(terms, p)))
+        .filter(sp -> sp.score() > 0)
+        .sorted(Comparator.comparingDouble(ScoredPassage::score).reversed()
+            .thenComparing(sp -> sp.passage().chunkId()))
+        .limit(k)
+        .toList();
+  }
+
+  @Override
+  public List<ScoredPassage> policiesFor(KnowledgeScope scope, String pluginId, Set<String> requirementIds, int k) {
+    return searchPolicies(scope, pluginId, KnowledgeStore.requirementsText(plugin, requirementIds), k);
+  }
+
+  /** The shared regulation passages: a session's plugin also carries its organization's policies (ScopedPlugin). */
+  private List<Passage> regulations() {
+    return plugin.corpus().passages().stream()
+        .filter(p -> PassageScope.of(p.chunkId()) == PassageScope.SHARED).toList();
+  }
+
+  @Override
   public List<ScoredPassage> neighbors(String pluginId, String chunkId) {
     if (!plugin.id().equals(pluginId)) {
       return List.of();
     }
-    List<Passage> all = plugin.corpus().passages();
+    List<Passage> all = regulations();
     for (int i = 0; i < all.size(); i++) {
       if (!all.get(i).chunkId().equals(chunkId)) {
         continue;

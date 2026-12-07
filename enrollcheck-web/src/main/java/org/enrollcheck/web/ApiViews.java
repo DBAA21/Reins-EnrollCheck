@@ -13,6 +13,7 @@ import org.enrollcheck.api.EnrollCheckPlugin;
 import org.enrollcheck.api.Requirement;
 import org.enrollcheck.api.model.Evidence;
 import org.enrollcheck.api.model.FindingType;
+import org.enrollcheck.core.knowledge.PassageScope;
 import org.enrollcheck.core.knowledge.PluginGraph;
 import org.enrollcheck.core.model.Action;
 import org.enrollcheck.core.model.Citation;
@@ -109,7 +110,20 @@ public final class ApiViews {
 
   public record PacketDocument(String documentId, String typeId, String label, String fileName, int pages) {}
 
-  public record CitationView(String ruleId, String ruleName, String chunkId, String sectionLabel, boolean resolves) {}
+  /** UI-14: {@code scope} SHARED (the checklist's regulation) or ORG (the organization's own policy). */
+  public record CitationView(String ruleId, String ruleName, String chunkId, String sectionLabel, boolean resolves,
+      String scope) {}
+
+  /**
+   * Which organization policy chunkIds resolve in the signed-in organization's views (review finding 4); built by
+   * KnowledgeRepository. {@link #NONE}: none do.
+   */
+  @FunctionalInterface
+  public interface PolicyCitations {
+    PolicyCitations NONE = chunkId -> false;
+
+    boolean owns(String chunkId);
+  }
 
   @JsonInclude(JsonInclude.Include.NON_NULL)
   public record EvidenceView(
@@ -197,7 +211,16 @@ public final class ApiViews {
   public static PacketView packet(StoredPacket s, Optional<ReviewReport> report, EnrollCheckPlugin p,
       int maxReminders, Optional<String> livePhase, List<ActionView> waiting, List<Finding> interim,
       List<Annotation> marks, Map<String, PacketRepository.Decided> decisions, SensitiveValues sv) {
-    return packet(s, report, p, maxReminders, livePhase, waiting, interim, marks, decisions, sv, List.of());
+    return packet(s, report, p, maxReminders, livePhase, waiting, interim, marks, decisions, sv, PolicyCitations.NONE,
+        List.of());
+  }
+
+  /** {@code own}: which organization policy citations resolve for the signed-in organization (KL-03, UI-14). */
+  public static PacketView packet(StoredPacket s, Optional<ReviewReport> report, EnrollCheckPlugin p,
+      int maxReminders, Optional<String> livePhase, List<ActionView> waiting, List<Finding> interim,
+      List<Annotation> marks, Map<String, PacketRepository.Decided> decisions, SensitiveValues sv,
+      PolicyCitations own) {
+    return packet(s, report, p, maxReminders, livePhase, waiting, interim, marks, decisions, sv, own, List.of());
   }
 
   /**
@@ -208,6 +231,15 @@ public final class ApiViews {
       int maxReminders, Optional<String> livePhase, List<ActionView> waiting, List<Finding> interim,
       List<Annotation> marks, Map<String, PacketRepository.Decided> decisions, SensitiveValues sv,
       List<ActionView> stored) {
+    return packet(s, report, p, maxReminders, livePhase, waiting, interim, marks, decisions, sv, PolicyCitations.NONE,
+        stored);
+  }
+
+  /** Both: the organization's own policy citations and the stored approval requests. */
+  public static PacketView packet(StoredPacket s, Optional<ReviewReport> report, EnrollCheckPlugin p,
+      int maxReminders, Optional<String> livePhase, List<ActionView> waiting, List<Finding> interim,
+      List<Annotation> marks, Map<String, PacketRepository.Decided> decisions, SensitiveValues sv,
+      PolicyCitations own, List<ActionView> stored) {
     List<Finding> findings = report.map(ReviewReport::findings).orElse(interim);
     List<Finding> counted = notDismissed(findings, marks);
     PacketSummary sum = summary(s, counted, Optional.of(p));
@@ -221,7 +253,7 @@ public final class ApiViews {
     }
     List<PacketDocument> docs = s.documents().stream().map(d -> new PacketDocument(d.documentId(), d.typeId(),
         set.documentType(d.typeId()).map(t -> t.label()).orElse(null), d.fileName(), d.pages())).toList();
-    List<FindingView> findingViews = findings.stream().map(f -> finding(f, p, marks, sv)).toList();
+    List<FindingView> findingViews = findings.stream().map(f -> finding(f, p, marks, sv, own)).toList();
     List<RequirementResult> reqs = set.requirements().stream().map(r -> requirement(r, s, counted)).toList();
     String email = set.applicantFields().stream().filter(f -> f.type() == ApplicantField.Type.EMAIL).findFirst()
         .map(f -> s.applicant().getOrDefault(f.id(), "")).orElse("");
@@ -253,29 +285,44 @@ public final class ApiViews {
    * passage is in the plugin's corpus, as in the core's code pre-check.
    */
   static boolean resolves(Citation c, Finding f, EnrollCheckPlugin p) {
+    return resolves(c, f, p, PolicyCitations.NONE);
+  }
+
+  /**
+   * As above; an organization policy passage (KL-03) resolves when it is the signed-in organization's own ({@code
+   * own}), since the plugin's corpus never holds one.
+   */
+  static boolean resolves(Citation c, Finding f, EnrollCheckPlugin p, PolicyCitations own) {
     var req = p.requirements().requirement(f.requirementId());
     boolean rule = req.isPresent() && (c.ruleId().equals("llm:" + f.requirementId())
         || PluginGraph.ruleIds(p, req.get()).contains(c.ruleId()));
-    return rule && p.corpus().passage(c.chunkId()).isPresent();
+    boolean passage = PassageScope.isPolicy(c.chunkId()) ? own.owns(c.chunkId())
+        : p.corpus().passage(c.chunkId()).isPresent();
+    return rule && passage;
   }
 
   /** Every citation resolves, and there is at least one (FR-10, FR-28). */
   static boolean supported(Finding f, EnrollCheckPlugin p) {
-    return !f.citations().isEmpty() && f.citations().stream().allMatch(c -> resolves(c, f, p));
+    return supported(f, p, PolicyCitations.NONE);
   }
 
-  private static FindingView finding(Finding f, EnrollCheckPlugin p, List<Annotation> marks, SensitiveValues sv) {
+  static boolean supported(Finding f, EnrollCheckPlugin p, PolicyCitations own) {
+    return !f.citations().isEmpty() && f.citations().stream().allMatch(c -> resolves(c, f, p, own));
+  }
+
+  private static FindingView finding(Finding f, EnrollCheckPlugin p, List<Annotation> marks, SensitiveValues sv,
+      PolicyCitations own) {
     String ruleName = p.requirements().requirement(f.requirementId()).map(Requirement::description)
         .orElse(f.requirementId());
     List<CitationView> citations = f.citations().stream().map(c -> new CitationView(c.ruleId(), ruleName,
-        c.chunkId(), c.section(), resolves(c, f, p))).toList();
+        c.chunkId(), c.section(), resolves(c, f, p, own), PassageScope.of(c.chunkId()).name())).toList();
     Annotation reviewed = mark(marks, Annotation.Kind.REVIEWED, f.findingId());
     Annotation dismissed = mark(marks, Annotation.Kind.DISMISSED, f.findingId());
     List<EvidenceView> evidence = f.evidence().stream().map(e -> evidence(e, p, sv)).toList();
     String documentId = f.evidence().stream().map(Evidence::documentId).filter(d -> d != null).findFirst()
         .orElse(null);
     return new FindingView(f.findingId(), f.requirementId(), f.type(), f.status(), sv.mask(f.summary()), documentId,
-        citations, evidence, sv.mask(f.verdictReason()), supported(f, p), reviewed == null ? null : reviewed.user(),
+        citations, evidence, sv.mask(f.verdictReason()), supported(f, p, own), reviewed == null ? null : reviewed.user(),
         dismissed == null ? null : dismissed.user(), dismissed == null ? null : dismissed.reason());
   }
 

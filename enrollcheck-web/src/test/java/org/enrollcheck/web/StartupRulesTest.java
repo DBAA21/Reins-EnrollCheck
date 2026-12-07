@@ -64,7 +64,7 @@ class StartupRulesTest {
         // Blank on purpose: a developer's shell may export the real key.
         "--ANTHROPIC_API_KEY="))
         .satisfies(e -> assertThat(root(e).getMessage())
-            .isEqualTo("The prod profile can't start: set ANTHROPIC_API_KEY."));
+            .isEqualTo("The prod profile can't start: set ANTHROPIC_API_KEY, NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD."));
   }
 
   @Test
@@ -81,13 +81,16 @@ class StartupRulesTest {
   }
 
   @Test
-  void theTestProfileSeedsOneOrganization() {
+  void theTestProfileSeedsTwoOrganizations() {
     try (var ctx = start("test")) {
       var orgs = ctx.getBean(OrganizationStore.class).all();
-      assertThat(orgs).singleElement().satisfies(o -> assertThat(o.name()).isEqualTo("Test organization"));
-      assertThat(ctx.getBean(UserStore.class).list(orgs.get(0).orgId())).hasSize(2);
-      assertThat(ctx.getBean(OrganizationStore.class).enabledPlugins(orgs.get(0).orgId()))
-          .contains("library-card", "daycare-ma", "onboarding-ma");
+      assertThat(orgs).extracting(o -> o.name()).containsExactlyInAnyOrder("Test organization",
+          "Second test organization");
+      for (var o : orgs) {
+        assertThat(ctx.getBean(UserStore.class).list(o.orgId())).hasSize(2);
+        assertThat(ctx.getBean(OrganizationStore.class).enabledPlugins(o.orgId()))
+            .contains("library-card", "daycare-ma", "onboarding-ma");
+      }
     }
   }
 

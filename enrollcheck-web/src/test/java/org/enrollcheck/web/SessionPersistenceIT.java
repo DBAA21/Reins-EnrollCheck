@@ -118,6 +118,7 @@ class SessionPersistenceIT {
   private static String[] prodArgs(String url, String... extra) {
     var args = new java.util.ArrayList<>(java.util.List.of(
         "--spring.profiles.active=prod", "--server.port=0", "--enrollcheck.web.llm=fake",
+        "--enrollcheck.web.knowledge=memory",
         "--POSTGRES_URL=" + url, "--POSTGRES_USER=enrollcheck_app", "--POSTGRES_PASSWORD=app-test-only",
         "--POSTGRES_MIGRATION_USER=" + pg.getUsername(), "--POSTGRES_MIGRATION_PASSWORD=" + pg.getPassword(),
         "--ENROLLCHECK_DATA_DIR=" + data, "--ENROLLCHECK_LLM_MODEL=model-under-test",
@@ -169,7 +170,7 @@ class SessionPersistenceIT {
       var body = Json.mapper().readTree(me.body());
       assertThat(body.get("name").asText()).isEqualTo(firstName);
       assertThat(body.get("organization").get("name").asText()).isEqualTo("Demo organization");
-      assertThat(second.getBean(org.enrollcheck.core.store.OrganizationStore.class).all()).hasSize(1);
+      assertThat(second.getBean(org.enrollcheck.core.store.OrganizationStore.class).all()).hasSize(2);
     }
   }
 

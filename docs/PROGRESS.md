@@ -20,6 +20,26 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
 - Next:
 -->
 
+### 2026-12-06 — Line B: organization knowledge and a second organization (M4 part; branch `m4-org-knowledge`)
+- Done, in four sub-slices (plan line B, the staff review and the owner's decisions; DECISIONS "Organization knowledge (line B)"):
+  - **B1 core scope:** `OrgKnowledge` snapshot taken at submit; `ScopedPlugin` (the plugin's corpus plus the snapshot; every method delegated, `calendar()` included); `KnowledgeScope` fixed in `RetrieverActor`; `PolicyChunker`; `:PolicyChunk` in Neo4j through POLICY named queries; the reserved `policy:` prefix; policy passages in their own delimited section of the prompts, which are byte-identical without policies.
+  - **B2 store and indexer:** `policy_documents` and `policy_passages` (V7; line A has V5, line C V6); `PgPolicyStore` (org-scoped) and `PgPolicyJobs` (the indexer's queue, `FOR UPDATE SKIP LOCKED`, claim tokens); the `PolicyIndexer` actor on its own dispatcher (stale results ignored, timeout ends FAILED without retry, transient retries, REMOVING wins, REMOVED tombstones).
+  - **B3 web:** the knowledge API, upload checks, the snapshot in `ReviewService`, a citation resolver (scope on citations and passages; "This policy document was removed."), `GET /api/platform/plugins`, the knowledge backend per profile (prod requires Neo4j), the isolation suite extended.
+  - **B4:** two seeded organizations in local and test; sample policies from `samples/` in local through the normal upload path; docs.
+- Approved test changes (old → new):
+  - `IsolationSuiteTest`: the passages endpoint moved from "not organization data" to the by-id group; five knowledge and platform endpoints added with cross-organization cases.
+  - `StartupRulesTest`: the prod missing-variable message gains `NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD`; `theTestProfileSeedsOneOrganization` → `theTestProfileSeedsTwoOrganizations`.
+  - `SessionPersistenceIT`: prod runs with `--enrollcheck.web.knowledge=memory`; the local seed gives 2 organizations instead of 1.
+  - `WebBoundaryTest`: two rules added (controllers never reach the indexing queue or policy stores directly; the web never ingests shared regulations).
+- Tests (new): `PromptByteIdentityTest`, `PolicyPromptTest`, `RetrieverActorTest`, `SessionOrgKnowledgeTest`, `ScopedPluginTest`, `PluginRegistryPolicyPrefixTest`, `PolicyChunkerTest`, `CorpusIngestorPolicyTest`, `PolicyNamedQueryTest`, `InMemoryPolicySearchTest`, `Neo4jPolicyIndexIT`, `PolicyIndexerTest`, `InMemoryPolicyDataTest`, `PgPolicyStoreIT`, `OrgPolicyCitationTest`, `KnowledgeApiTest`, `PassageApiTest`, `PlatformPluginsApiTest`, `ReviewKnowledgeStartTest`, `KnowledgeLogHygieneTest`, `SeedDataTest`.
+- Evidence (on the branch after merging origin/main e70f61b, which brings line A's V5 and line C's V6; policy documents are V7):
+  - `mvn -q test`, exit 0: 715 tests, 0 failures, 1 skipped.
+  - `mvn -q verify -Pintegration -pl enrollcheck-store,enrollcheck-core,enrollcheck-web -am`, exit 0: `PgStoresIT` 14/14, `PgPolicyStoreIT` 9/9, `Neo4jPolicyIndexIT` 7/7, `Neo4jKnowledgeStoreIT` 10/10, `HealthIT` 1/1, `SessionPersistenceIT` 4/4; `AnthropicLlmClientIT` skipped (no key).
+  - `git diff origin/main -- frontend`: empty.
+  - Browser (the web jar, local profile, a throwaway `postgres:17.7` container, the offline model, Chrome through Playwright): the Demo organization's Org admin sees its seeded sample policy Ready, adds `front-desk-rules.md` on the Knowledge screen and it turns Ready (1 passage); the Second demo organization's Org admin sees only its own sample policy; the platform admin's Organizations screen lists both organizations and the installed checklists with their shared regulations Ready; Staff send a daycare packet (missing exam) through the New packet form and its report shows the Missing finding with its regulation citation.
+- Left / known issues: UI-14's "Your policy" label in the browser needs a model that cites a policy (the offline model never does; `OrgPolicyCitationTest` is the evidence for now); orphan policy chunks after a late timed-out attempt need a cleanup job; no prompt-version mechanism yet (NFR-07); M4's three-way evaluation (line D) and KL-04/KL-05 are separate.
+- Next: PR review; line D's paid evaluation runs when approved.
+
 ### 2026-12-06 — Line C: model connections (branch `m5-model-connections`)
 - Done:
   - **Core:**

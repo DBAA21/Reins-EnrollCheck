@@ -194,7 +194,7 @@ public final class JudgeActor extends AbstractBehavior<JudgeActor.Command> {
         return;
       }
     }
-    var request = new LlmRequest(Purpose.JUDGE, JudgePrompts.SYSTEM, job.messages, List.of(job.tool), settings.maxTokens());
+    var request = new LlmRequest(Purpose.JUDGE, JudgePrompts.system(plugin), job.messages, List.of(job.tool), settings.maxTokens());
     trajectory.log(EventType.LLM_REQUEST, Map.of(
         "purpose", Purpose.JUDGE.name(), "provider", llm.provider(), "model", llm.model(), "messages", job.messages.size(),
         "tools", List.of(job.tool.name()), "round", job.request.round()));

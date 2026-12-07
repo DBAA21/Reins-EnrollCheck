@@ -66,6 +66,27 @@ class WebBoundaryTest {
         .check(WEB);
   }
 
+  /**
+   * Review finding 11, TI-01: controllers reach organization knowledge only through the org-scoped KnowledgeRepository
+   * and KnowledgeService, never the indexer's cross-organization queue, a store implementation or the files.
+   */
+  @Test
+  void controllersNeverReachTheIndexingQueueOrPolicyStoresDirectly() {
+    noClasses().that().areAnnotatedWith(org.springframework.web.bind.annotation.RestController.class)
+        .should().dependOnClassesThat().belongToAnyOf(org.enrollcheck.core.store.PolicyJobs.class,
+            org.enrollcheck.store.PgPolicyJobs.class, org.enrollcheck.store.PgPolicyStore.class,
+            org.enrollcheck.core.store.InMemoryPolicyData.class, org.enrollcheck.core.store.PolicyStore.class,
+            org.enrollcheck.core.files.FileStore.class, org.enrollcheck.core.knowledge.PolicyIndex.class)
+        .check(WEB);
+  }
+
+  /** KR-05, review finding 15: the web app never writes the shared regulations; only the ingest command does. */
+  @Test
+  void webNeverIngestsSharedRegulations() {
+    noClasses().should().dependOnClassesThat().belongToAnyOf(org.enrollcheck.core.knowledge.CorpusIngestor.class)
+        .check(WEB);
+  }
+
   /** DS-07: web code reaches files only through the FileStore; only its settings name the data folder. */
   /** DR-09, DR-10: web code holds no cipher and sends no mail; those go through EncryptionService and Notifier. */
   @Test

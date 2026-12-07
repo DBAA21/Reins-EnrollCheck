@@ -37,7 +37,10 @@ public class AuditController {
   private final PacketRepository store;
   private final ReviewService reviews;
 
-  public AuditController(PacketRepository store, ReviewService reviews) {
+  private final KnowledgeRepository knowledge;
+
+  public AuditController(PacketRepository store, ReviewService reviews, KnowledgeRepository knowledge) {
+    this.knowledge = knowledge;
     this.store = store;
     this.reviews = reviews;
   }
@@ -123,7 +126,7 @@ public class AuditController {
     var orgId = CurrentOrg.of(principal);
     Finding f = finding(orgId, packetId, findingId);
     var plugin = reviews.registry().find(packet(orgId, packetId).pluginId()).orElseThrow();
-    if (ApiViews.supported(f, plugin)) {
+    if (ApiViews.supported(f, plugin, knowledge.citations(orgId, plugin.id()))) {
       throw new ConflictException("This issue's sources check out, so there is nothing to mark as reviewed.");
     }
     String reason = note == null || note.reason() == null ? null : note.reason().strip();

@@ -198,7 +198,8 @@ public final class SessionActor {
         "trajectory", blockingSelector);
     this.trajectory = new Trajectory(logger, "session");
     this.retriever = ctx.spawn(
-        RetrieverActor.create(orgId, plugin.id(), deps.knowledge().apply(plugin), trajectory.as("retriever")),
+        RetrieverActor.create(org.enrollcheck.core.plugin.ScopedPlugin.scopeOf(orgId, plugin), plugin.id(),
+            deps.knowledge().apply(plugin), trajectory.as("retriever")),
         "retriever");
     this.reviewer = ctx.spawn(ReviewerActor.supervised(
         plugin, deps.llm(), retriever, settings, trajectory.as("reviewer"), deps.workerMinBackoff()), "reviewer");

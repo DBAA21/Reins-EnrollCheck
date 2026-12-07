@@ -215,13 +215,14 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
     var docIds = m.packet().documentIds();
     List<ToolDef> tools = new ArrayList<>();
     tools.add(ReviewerTools.checkRequirement(m.requirementIds()));
-    tools.add(ReviewerTools.search());
+    tools.add(ReviewerTools.search(plugin));
     if (m.graphTools()) {
       tools.addAll(ReviewerTools.graphTools(plugin, m.requirementIds()));
     }
     tools.add(ReviewerTools.submit(plugin, docIds, m.requirementIds()));
     String system = m.graphTools() ? ReviewerPrompts.PROPOSE_SYSTEM + "\n" + ReviewerPrompts.GRAPH_TOOLS_NOTE
         : ReviewerPrompts.PROPOSE_SYSTEM;
+    system = withPolicyNote(system);
     loop = new Loop(Purpose.REVIEWER_PROPOSE, system, tools, m.budget(), m.usedSoFar(), m.packet(),
         result -> {
           List<Finding> all = new ArrayList<>(result.ruleFindings);
@@ -256,11 +257,12 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
     }
     var docIds = m.packet().documentIds();
     List<ToolDef> tools = new ArrayList<>();
-    tools.add(ReviewerTools.search());
+    tools.add(ReviewerTools.search(plugin));
     tools.addAll(ReviewerTools.graphTools(plugin, m.requirementIds()));
     tools.add(ReviewerTools.submitRevisions(plugin, docIds, m.requirementIds(),
         m.rejected().stream().map(Finding::findingId).toList()));
-    loop = new Loop(Purpose.REVIEWER_REVISE, ReviewerPrompts.REVISE_SYSTEM + "\n" + ReviewerPrompts.GRAPH_TOOLS_NOTE,
+    loop = new Loop(Purpose.REVIEWER_REVISE,
+        withPolicyNote(ReviewerPrompts.REVISE_SYSTEM + "\n" + ReviewerPrompts.GRAPH_TOOLS_NOTE),
         tools, m.budget(), m.usedSoFar(), m.packet(),
         result -> m.replyTo().tell(StatusReply.success(new Proposals(result.findings, result.usage))),
         err -> m.replyTo().tell(StatusReply.error(err)));
@@ -546,9 +548,30 @@ public final class ReviewerActor extends AbstractBehavior<ReviewerActor.Command>
     return this;
   }
 
+  /** KL-03: the policy note joins the system prompt only when the session has organization policies. */
+  private String withPolicyNote(String system) {
+    return org.enrollcheck.core.plugin.ScopedPlugin.hasPolicies(plugin) ? system + "\n" + ReviewerPrompts.POLICY_NOTE
+        : system;
+  }
+
+  /**
+   * A regulation hit is chunkId, section and text, as before; an organization policy hit also says scope ORG, and its
+   * text is escaped, delimited and capped like in the prompts (KL-03).
+   */
   private static String searchResult(RetrieverActor.Passages res) {
-    return toJson(res.hits().stream().map(h -> Map.of(
-        "chunkId", h.passage().chunkId(), "section", h.passage().section(), "text", h.passage().text())).toList());
+    return toJson(res.hits().stream().map(h -> {
+      var p = h.passage();
+      if (org.enrollcheck.core.knowledge.PassageScope.of(p.chunkId())
+          == org.enrollcheck.core.knowledge.PassageScope.SHARED) {
+        return Map.<String, Object>of("chunkId", p.chunkId(), "section", p.section(), "text", p.text());
+      }
+      Map<String, Object> policy = new LinkedHashMap<>();
+      policy.put("chunkId", p.chunkId());
+      policy.put("scope", "ORG");
+      policy.put("section", ReviewerPrompts.escape(p.section()));
+      policy.put("text", ReviewerPrompts.policyBlock(p.chunkId(), p.section(), p.text()));
+      return policy;
+    }).toList());
   }
 
   /** After a turn: finish, retry once with a correction, fail, or call the model again. */
