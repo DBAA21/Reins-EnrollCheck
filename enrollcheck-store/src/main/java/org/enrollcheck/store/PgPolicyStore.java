@@ -13,7 +13,7 @@ import org.enrollcheck.core.store.PolicyPassage;
 import org.enrollcheck.core.store.PolicyStore;
 
 /**
- * An organization's policy documents and passages on PostgreSQL (V5). Every statement filters by {@code org_id}
+ * An organization's policy documents and passages on PostgreSQL (V7). Every statement filters by {@code org_id}
  * (TI-01). The indexer's cross-organization queue is {@link PgPolicyJobs}, a separate class controllers never get.
  */
 public final class PgPolicyStore implements PolicyStore {

@@ -2,77 +2,69 @@ package org.enrollcheck.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
+import org.enrollcheck.core.approval.ApprovalTiming;
 import org.enrollcheck.core.approval.Decision;
+import org.enrollcheck.core.approval.PendingApproval;
 import org.enrollcheck.core.model.Action;
 import org.enrollcheck.core.model.ActionStatus;
+import org.enrollcheck.core.store.OrgId;
 import org.junit.jupiter.api.Test;
 
-/** FR-17 and UI-09 in the web approver: reminders are counted, and an escalated request can't be approved. */
+/**
+ * Hand-off mode (DR-11): the web approver keeps no requests; it is the ApprovalActor's listener and passes each
+ * stored change on, with the organization taken from the stored request. (Reminder counts, escalation and decisions
+ * are the durable actor's now: DurableApprovalTimersTest, DurableApprovalTest, ApprovalApiTest, ApprovalTimerApiTest.)
+ */
 class WebApproverTest {
 
-  /** DR-02: action ids are UUIDs, unique across packets; this fixed one stands for "the action". */
-  static final String A1 = "6f1c1d1e-0000-4000-8000-0000000000a1";
-
-  private static Action action() {
-    return action(A1);
-  }
-
-  private static Action action(String id) {
-    return new Action(id, "reminder_email", "applicant", "draft", List.of("f1"), ActionStatus.PENDING_APPROVAL,
-        null, null);
+  private static PendingApproval row(OrgId org) {
+    var a = new Action(UUID.randomUUID().toString(), "reminder_email", "applicant", "draft", List.of("f1"),
+        ActionStatus.PROPOSED, null);
+    return PendingApproval.open(org, UUID.randomUUID().toString(), UUID.randomUUID().toString(), "library-card", a,
+        Instant.parse("2026-12-05T10:00:00Z"), ApprovalTiming.DEFAULT);
   }
 
   @Test
-  void remindersAreCountedAndADecisionCompletesTheRequest() {
+  void everyStoredChangeIsPassedOnInOrder() {
     var approver = new WebApprover();
-    var answer = approver.decide("p-1", action()).toCompletableFuture();
-    approver.remind("p-1", action(), 1);
-    approver.remind("p-1", action(), 2);
-    assertThat(approver.find(A1)).hasValueSatisfying(w -> assertThat(w.reminders()).isEqualTo(2));
-
-    assertThat(approver.answer(A1, Decision.approved("dana"))).isEmpty();
-    assertThat(answer.join().decidedBy()).isEqualTo("dana");
-    assertThat(approver.waiting()).isEmpty();
-    assertThat(approver.answer(A1, Decision.approved("dana"))).contains(WebApprover.Refusal.UNKNOWN);
+    List<String> seen = new ArrayList<>();
+    approver.onChange(r -> seen.add(r.state() + " " + r.reminders()));
+    var r = row(OrgId.random());
+    approver.opened(r);
+    approver.reminded(r.reminded(ApprovalTiming.DEFAULT));
+    approver.decided(r.decided(Decision.approved("dana"), Instant.now()));
+    assertThat(seen).containsExactly("OPEN 0", "OPEN 1", "APPROVED 0");
   }
 
-  /** UI-09: an escalated request stays listed as escalated until its review ends, and can't be approved. */
+  /** The actor may report while the app starts (its reload): nothing is lost before the listeners are there. */
   @Test
-  void anEscalatedRequestCanNoLongerBeApproved() {
+  void changesAndEscalationsBeforeTheListenersAreHeldThenPassedOn() {
     var approver = new WebApprover();
-    var answer = approver.decide("p-2", action()).toCompletableFuture();
-    approver.escalated("p-2", action());
-    assertThat(approver.waiting()).singleElement().satisfies(w -> assertThat(w.escalated()).isTrue());
-    assertThat(approver.answer(A1, Decision.approved("dana"))).contains(WebApprover.Refusal.ESCALATED);
-    assertThat(answer).isNotDone();
-    approver.forget("p-2");
-    assertThat(approver.waiting()).isEmpty();
+    var r = row(OrgId.random());
+    approver.escalated(r.escalated());
+    List<String> changes = new ArrayList<>();
+    List<OrgId> escalations = new ArrayList<>();
+    approver.onChange(x -> changes.add(x.actionId() + " " + x.state()));
+    approver.onEscalation((org, packet, action) -> escalations.add(org));
+    assertThat(changes).containsExactly(r.actionId() + " ESCALATED");
+    assertThat(escalations).containsExactly(r.orgId());
   }
 
-  /** The session's backstop withdrew the request: it leaves the queue and can't be answered. */
+  /** The escalation names the request's own organization and packet (no in-memory map of organizations). */
   @Test
-  void aCancelledRequestLeavesTheQueue() {
+  void anEscalationCarriesTheRequestsOrganizationAndPacket() {
     var approver = new WebApprover();
-    approver.decide("p-3", action());
-    approver.cancelled("p-3", action());
-    assertThat(approver.waiting()).isEmpty();
-    assertThat(approver.answer(A1, Decision.approved("dana"))).contains(WebApprover.Refusal.UNKNOWN);
-  }
-
-  /**
-   * Two packets' requests are two requests, each answered on its own. (Before DR-02 action ids repeated across
-   * packets, so the key had to include the packet; now each action's UUID is its key.)
-   */
-  @Test
-  void twoPacketsRequestsAreSeparate() {
-    var approver = new WebApprover();
-    String other = "6f1c1d1e-0000-4000-8000-0000000000b2";
-    var first = approver.decide("p-a", action()).toCompletableFuture();
-    var second = approver.decide("p-b", action(other)).toCompletableFuture();
-    assertThat(approver.waiting()).extracting(WebApprover.Waiting::key).containsExactlyInAnyOrder(A1, other);
-    assertThat(approver.answer(other, Decision.approved("dana"))).isEmpty();
-    assertThat(second.join().decidedBy()).isEqualTo("dana");
-    assertThat(first).isNotDone();
+    List<String> told = new ArrayList<>();
+    approver.onEscalation((org, packet, action) -> told.add(org + " " + packet + " " + action.actionId()));
+    var a = row(OrgId.random());
+    var b = row(OrgId.random());
+    approver.escalated(a.escalated());
+    approver.escalated(b.escalated());
+    assertThat(told).containsExactly(a.orgId() + " " + a.packetId() + " " + a.actionId(),
+        b.orgId() + " " + b.packetId() + " " + b.actionId());
   }
 }

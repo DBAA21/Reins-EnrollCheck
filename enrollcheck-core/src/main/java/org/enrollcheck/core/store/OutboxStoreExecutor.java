@@ -23,4 +23,10 @@ public final class OutboxStoreExecutor implements ActionExecutor {
     outbox.add(message);
     return message.reference();
   }
+
+  /** The action's entry already in this organization's outbox: a re-run answers it instead of adding another. */
+  @Override
+  public java.util.Optional<String> existing(OrgId orgId, String actionId) {
+    return outbox.find(orgId, actionId).map(OutboxMessage::reference);
+  }
 }

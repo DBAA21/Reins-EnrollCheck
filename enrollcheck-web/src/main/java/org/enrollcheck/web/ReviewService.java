@@ -39,6 +39,11 @@ import org.springframework.stereotype.Component;
  * <p>Retrieval uses the knowledge backend (memory or Neo4j) with the organization's policy snapshot (KL-03). Each
  * session writes its audit log to the audit store and approved emails to
  * the outbox store, under the packet's organization (TI-01, TI-05, DS-02).
+ *
+ * <p>Approval mode (DR-11, review finding 17): the Spring constructor and the test constructor that takes an {@link
+ * org.enrollcheck.core.approval.ApprovalStore} run HAND_OFF: a review stores its document requests and ends, and the
+ * durable ApprovalActor (the "approvals" singleton) owns them; decisions go through {@link #decide}. The test
+ * constructors that take an {@link Approver} keep WAIT mode, where the session asks that approver and waits.
  */
 @Component
 public class ReviewService implements DisposableBean {
@@ -57,17 +62,29 @@ public class ReviewService implements DisposableBean {
   private final Approver approver;
   private final KnowledgeBackend knowledge;
   private final org.enrollcheck.core.store.PolicyStore policies;
+  /** Hand-off mode: the approval store requests are written to; null in wait mode. */
+  private final org.enrollcheck.core.approval.ApprovalStore approvals;
+  private final Clock clock;
 
   /**
-   * Decisions come from signed-in people through the web approver (FR-16, UI-08). {@code llm}: a client bean, if one
-   * exists (only tests define one); otherwise the client {@code enrollcheck.web.llm} names.
+   * Production (hand-off): decisions come from signed-in people through {@link #decide} (FR-16, UI-08); {@code
+   * listener} hears every stored change of a request. {@code llm}: a client bean, if one exists (only tests define
+   * one); otherwise the client {@code enrollcheck.web.llm} names.
    */
   @Autowired
-  public ReviewService(WebSettings web, WebApprover approver, org.enrollcheck.core.store.AuditStore audit,
-      org.enrollcheck.core.store.OutboxStore outbox, KnowledgeBackend knowledge,
-      org.enrollcheck.core.store.PolicyStore policies,
+  public ReviewService(WebSettings web, WebApprover listener, org.enrollcheck.core.store.AuditStore audit,
+      org.enrollcheck.core.store.OutboxStore outbox, org.enrollcheck.core.approval.ApprovalStore approvals,
+      KnowledgeBackend knowledge, org.enrollcheck.core.store.PolicyStore policies,
       org.springframework.beans.factory.ObjectProvider<LlmClient> llm) {
-    this(web, PluginRegistry.fromClasspath(), llm.getIfAvailable(), approver, audit, outbox, knowledge, policies);
+    this(web, PluginRegistry.fromClasspath(), llm.getIfAvailable(), null, audit, outbox, knowledge, policies,
+        approvals, listener);
+  }
+
+  /** For tests, hand-off mode on shared in-memory stores (a simulated restart keeps both). */
+  ReviewService(WebSettings web, PluginRegistry registry, LlmClient llm, org.enrollcheck.core.store.InMemoryPacketData data,
+      org.enrollcheck.core.approval.ApprovalStore approvals, org.enrollcheck.core.approval.ApprovalListener listener) {
+    this(web, registry, llm, null, data, data, KnowledgeBackend.memory(),
+        new org.enrollcheck.core.store.InMemoryPolicyData(), approvals, listener);
   }
 
   /** For tests: a given LLM client (null: from {@code enrollcheck.web.llm}) and approver, with in-memory stores. */
@@ -81,6 +98,7 @@ public class ReviewService implements DisposableBean {
     this(web, registry, llm, approver, data, data);
   }
 
+  /** Wait mode: {@code approver} decides while the session waits (the CLI's way; tests). */
   ReviewService(WebSettings web, PluginRegistry registry, LlmClient llm, Approver approver,
       org.enrollcheck.core.store.AuditStore audit, org.enrollcheck.core.store.OutboxStore outbox) {
     this(web, registry, llm, approver, audit, outbox, KnowledgeBackend.memory(),
@@ -93,9 +111,17 @@ public class ReviewService implements DisposableBean {
     this(web, registry, llm, approver, data, data, KnowledgeBackend.memory(), policies);
   }
 
+  /** Wait mode with a given knowledge backend and policy store. */
   ReviewService(WebSettings web, PluginRegistry registry, LlmClient llm, Approver approver,
       org.enrollcheck.core.store.AuditStore audit, org.enrollcheck.core.store.OutboxStore outbox,
       KnowledgeBackend knowledge, org.enrollcheck.core.store.PolicyStore policies) {
+    this(web, registry, llm, approver, audit, outbox, knowledge, policies, null, null);
+  }
+
+  private ReviewService(WebSettings web, PluginRegistry registry, LlmClient llm, Approver approver,
+      org.enrollcheck.core.store.AuditStore audit, org.enrollcheck.core.store.OutboxStore outbox,
+      KnowledgeBackend knowledge, org.enrollcheck.core.store.PolicyStore policies,
+      org.enrollcheck.core.approval.ApprovalStore approvals, org.enrollcheck.core.approval.ApprovalListener listener) {
     this.knowledge = knowledge;
     this.policies = policies;
     // Sessions write their audit log, report and outbox through the stores, never to files (DS-07).
@@ -103,18 +129,26 @@ public class ReviewService implements DisposableBean {
     // destroy() below stops the actor system). Akka's own JVM hook would race with Spring's on SIGTERM.
     Config config = ConfigFactory.parseString("akka.coordinated-shutdown.run-by-jvm-shutdown-hook = off")
         .withFallback(ConfigFactory.load());
-    this.approver = approver;
+    // In hand-off mode the wait-mode approver is never asked; it is there only because the supervisor always has one.
+    this.approver = approver != null ? approver : new org.enrollcheck.core.approval.AutoRejectApprover();
+    this.approvals = approvals;
     this.registry = registry;
     this.settings = EnrollCheckSettings.from(config);
     this.config = config;
     LlmClient client = llm != null ? llm : client(web.llm(), settings);
     Clock clock = Clock.systemUTC();
+    this.clock = clock;
     // The web app records the report itself when the review ends (PacketService), so the report sink only names it.
+    var executor = new org.enrollcheck.core.store.OutboxStoreExecutor(outbox, clock);
     var deps = new SessionDeps(client, client, knowledge.stores(), settings, clock, Duration.ofMillis(200),
-        SessionDeps.realJudge(client, settings, Duration.ofMillis(200)),
-        new org.enrollcheck.core.store.OutboxStoreExecutor(outbox, clock), audit,
+        SessionDeps.realJudge(client, settings, Duration.ofMillis(200)), executor, audit,
         (orgId, report) -> "report:" + report.sessionId());
-    this.system = ReviewSystem.start("enrollcheck-web", config, registry, deps, approver);
+    org.enrollcheck.core.actors.ApprovalDeps approvalDeps = null;
+    if (approvals != null) {
+      approvalDeps = org.enrollcheck.core.actors.ApprovalDeps.handOff(approvals, audit, executor, listener, registry,
+          clock, settings);
+    }
+    this.system = ReviewSystem.start("enrollcheck-web", config, registry, deps, this.approver, approvalDeps);
   }
 
   private static LlmClient client(String choice, EnrollCheckSettings settings) {
@@ -192,9 +226,6 @@ public class ReviewService implements DisposableBean {
       // Answered like a rejection, so the packet ends Failed with "The review could not start. Try again."
       return CompletableFuture.completedFuture(new ReviewSupervisor.Rejected(KNOWLEDGE_UNAVAILABLE));
     }
-    if (approver instanceof WebApprover web) {
-      web.track(orgId, packet.packetId());
-    }
     var adapter = new CompletableFuture<ActorRef<TrajectoryEvent>>();
     ActorRef<Progress> listener = system.system().systemActorOf(progress(onEvent, adapter),
         "progress-" + UUID.randomUUID(), Props.empty());
@@ -242,6 +273,37 @@ public class ReviewService implements DisposableBean {
         .plus(settings.judgeTimeout().multipliedBy(rounds + 1))
         .plus(settings.approvalTimeout().plus(settings.executionTimeout()).multipliedBy(Math.max(1, approvals)))
         .plusSeconds(30);
+  }
+
+  /** Whether reviews hand their document requests off to the durable ApprovalActor (DR-11). */
+  public boolean handOff() {
+    return approvals != null;
+  }
+
+  /**
+   * A signed-in user's decision (FR-16), recorded by the durable ApprovalActor. The stage completes with its reply,
+   * or fails with a timeout after {@code timeouts.decision}: the decision may or may not have been saved then. A
+   * decision whose deadline passed before the actor started writing it is never applied (TOO_LATE).
+   */
+  public CompletionStage<org.enrollcheck.core.actors.ApprovalActor.DecideReply> decide(
+      org.enrollcheck.core.store.OrgId orgId, String actionId, org.enrollcheck.core.approval.Decision decision,
+      org.enrollcheck.core.store.Role role) {
+    var ref = system.approvals();
+    if (ref.isEmpty()) {
+      return CompletableFuture.completedFuture(new org.enrollcheck.core.actors.ApprovalActor.Refused(
+          org.enrollcheck.core.actors.ApprovalActor.Refusal.NOT_FOUND));
+    }
+    Duration wait = settings.decisionTimeout();
+    java.time.Instant deadline = clock.instant().plus(wait);
+    return AskPattern.<org.enrollcheck.core.actors.ApprovalActor.Command,
+            org.enrollcheck.core.actors.ApprovalActor.DecideReply>ask(ref.get(),
+        r -> new org.enrollcheck.core.actors.ApprovalActor.Decide(orgId, actionId, decision, role, deadline, r), wait,
+        system.system().scheduler());
+  }
+
+  /** Wakes the ApprovalActor for requests stored outside a review (startup reconcile). */
+  public void open(org.enrollcheck.core.store.OrgId orgId, java.util.List<String> actionIds) {
+    system.approvals().ifPresent(a -> a.tell(new org.enrollcheck.core.actors.ApprovalActor.Open(orgId, actionIds)));
   }
 
   /** DR-06: whether Akka runs its own JVM shutdown hook (it must not; Spring's hook drives the order). */

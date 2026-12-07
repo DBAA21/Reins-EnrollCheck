@@ -87,10 +87,11 @@ public class PacketController {
     var s = store.find(orgId, packetId).orElseThrow(() -> new NotFoundException("There is no packet " + packetId + "."));
     var plugin = reviews.registry().find(s.pluginId())
         .orElseThrow(() -> new NotFoundException("The checklist of packet " + packetId + " is no longer installed."));
+    // Review finding 7: actions as their stored requests show them now, not the report's frozen copy.
     return ApiViews.packet(s, store.report(orgId, packetId), plugin, reviews.settings().approvalTiming().maxReminders(),
-        progress.phase(packetId), approvals.waitingFor(orgId, packetId), store.interim(orgId, packetId),
+        progress.phase(packetId), List.of(), store.interim(orgId, packetId),
         store.annotations(orgId, packetId), store.decisions(orgId, packetId), store.sensitive(orgId, packetId, plugin),
-        knowledge.citations(orgId, plugin.id()));
+        knowledge.citations(orgId, plugin.id()), approvals.stored(orgId, s, plugin));
   }
 
   /**

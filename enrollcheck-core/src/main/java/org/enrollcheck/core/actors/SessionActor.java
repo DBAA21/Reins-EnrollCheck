@@ -91,6 +91,10 @@ public final class SessionActor {
 
   private record FinalReport(ReviewReport report) implements Command {}
 
+  private record HandedOff(Throwable error) implements Command {}
+
+  private record HandOffTimedOut() implements Command {}
+
   /** How long the session waits for the audit log to confirm what it has written so far. */
   private static final java.time.Duration FLUSH_TIMEOUT = java.time.Duration.ofSeconds(5);
 
@@ -122,9 +126,20 @@ public final class SessionActor {
       OrgId orgId, String sessionId, Packet packet, ReviewConfig config, EnrollCheckPlugin plugin, SessionDeps deps,
       ActorRef<ApprovalActor.Command> approvals, ActorRef<Finished> replyTo,
       ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress) {
+    return create(orgId, sessionId, packet, config, plugin, deps, approvals, replyTo, progress, null);
+  }
+
+  /**
+   * {@code approvalDeps} in hand-off mode: a FULL session stores its proposed actions as approval requests and ends
+   * ({@code handingOff}) instead of waiting for decisions. Null, or wait mode: the session waits as before.
+   */
+  public static Behavior<Command> create(
+      OrgId orgId, String sessionId, Packet packet, ReviewConfig config, EnrollCheckPlugin plugin, SessionDeps deps,
+      ActorRef<ApprovalActor.Command> approvals, ActorRef<Finished> replyTo,
+      ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress, ApprovalDeps approvalDeps) {
     return Behaviors.setup(ctx -> Behaviors.withTimers(timers ->
-        new SessionActor(ctx, timers, orgId, sessionId, packet, config, plugin, deps, approvals, replyTo, progress)
-            .start()));
+        new SessionActor(ctx, timers, orgId, sessionId, packet, config, plugin, deps, approvals, replyTo, progress,
+            approvalDeps).start()));
   }
 
   private final ActorContext<Command> ctx;
@@ -137,6 +152,8 @@ public final class SessionActor {
   private final SessionDeps deps;
   private final EnrollCheckSettings settings;
   private final ActorRef<ApprovalActor.Command> approvals;
+  /** Hand-off mode when set (and its mode is HAND_OFF); null in wait mode. */
+  private final ApprovalDeps approvalDeps;
   private final ActorRef<Finished> replyTo;
   private final Instant startedAt;
   private final String auditLocation;
@@ -159,8 +176,10 @@ public final class SessionActor {
       ActorContext<Command> ctx, TimerScheduler<Command> timers, OrgId orgId, String sessionId, Packet packet,
       ReviewConfig config,
       EnrollCheckPlugin plugin, SessionDeps deps, ActorRef<ApprovalActor.Command> approvals,
-      ActorRef<Finished> replyTo, ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress) {
+      ActorRef<Finished> replyTo, ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress,
+      ApprovalDeps approvalDeps) {
     this.ctx = ctx;
+    this.approvalDeps = approvalDeps != null && approvalDeps.handOff() ? approvalDeps : null;
     this.timers = timers;
     this.orgId = orgId;
     this.sessionId = sessionId;
@@ -445,7 +464,7 @@ public final class SessionActor {
           }
           State judged = next.withFindings(merge(next.findings(), forced));
           if (rejected.isEmpty()) {
-            return approving(judged.withActions(proposeActions(judged.findings())), 0);
+            return afterJudging(judged.withActions(proposeActions(judged.findings())));
           }
           rejected.forEach(f -> openRejections.add(f.findingId()));
           int nextRound = round + 1;
@@ -475,7 +494,7 @@ public final class SessionActor {
           }
           State next = s.plusUsage(m.revisions().usage()).withFindings(merge(s.findings(), m.revisions().findings()));
           if (revised.isEmpty()) {
-            return approving(next.withActions(proposeActions(next.findings())), 0);
+            return afterJudging(next.withActions(proposeActions(next.findings())));
           }
           askJudge(revised, round, next);
           return judging(next, round);
@@ -526,6 +545,58 @@ public final class SessionActor {
       out.add(a);
     }
     return out;
+  }
+
+  /** Wait mode: ask for each decision in turn. Hand-off mode: store the requests and end. */
+  private Behavior<Command> afterJudging(State s) {
+    return approvalDeps != null ? handingOff(s) : approving(s, 0);
+  }
+
+  /**
+   * Hand-off mode (DR-11, review finding 1): the session itself stores one approval request per proposed action, on
+   * the blocking dispatcher, before SESSION_COMPLETED. Only once they are stored does it log APPROVAL_REQUESTED and
+   * complete with the actions PENDING_APPROVAL; the durable ApprovalActor then owns them. A failed (or timed-out)
+   * write ends the session FAILED, and no action is pending anywhere.
+   */
+  private Behavior<Command> handingOff(State s) {
+    if (s.actions().isEmpty()) {
+      return reporting(s, SessionStatus.COMPLETED, null);
+    }
+    Instant now = approvalDeps.clock().instant();
+    List<org.enrollcheck.core.approval.PendingApproval> rows = s.actions().stream()
+        .map(a -> org.enrollcheck.core.approval.PendingApproval.open(orgId, sessionId, packet.packetId(), plugin.id(),
+            a, now, approvalDeps.timing()))
+        .toList();
+    var store = approvalDeps.store();
+    ctx.pipeToSelf(CompletableFuture.runAsync(() -> store.insert(rows), blocking), (done, err) -> new HandedOff(err));
+    timers.startSingleTimer("hand-off", new HandOffTimedOut(), settings.executionTimeout());
+    return Behaviors.receive(Command.class)
+        .onMessage(HandedOff.class, m -> {
+          timers.cancel("hand-off");
+          if (m.error() != null) {
+            Throwable cause = m.error() instanceof java.util.concurrent.CompletionException ce && ce.getCause() != null
+                ? ce.getCause() : m.error();
+            String why = "the approval requests could not be stored: " + cause.getClass().getSimpleName();
+            trajectory.log(EventType.ERROR, Map.of("step", "approval", "cause", why));
+            return reporting(s, SessionStatus.FAILED, "approval: " + why);
+          }
+          List<Action> pending = new ArrayList<>();
+          for (var row : rows) {
+            Action a = row.action();
+            trajectory.as("approval").log(EventType.APPROVAL_REQUESTED, Map.of(
+                "actionId", a.actionId(), "actionType", a.actionType(), "recipientRole", a.recipientRole(),
+                "findingIds", a.findingIds(), "draft", a.draft()));
+            pending.add(a);
+          }
+          return reporting(s.withActions(pending), SessionStatus.COMPLETED, null);
+        })
+        .onMessage(HandOffTimedOut.class, m -> {
+          // FR-23: no hang. Requests stored after this belong to a FAILED packet; the FR-25 sweep withdraws them.
+          String why = "the approval requests were not stored within " + settings.executionTimeout();
+          trajectory.log(EventType.ERROR, Map.of("step", "approval", "cause", why));
+          return reporting(s, SessionStatus.FAILED, "approval: " + why);
+        })
+        .build();
   }
 
   private Behavior<Command> approving(State s, int index) {
@@ -601,7 +672,8 @@ public final class SessionActor {
             throw new java.util.concurrent.CancellationException("execution deadline passed before it started");
           }
           try {
-            return deps.executor().execute(orgId, sessionId, packet.packetId(), approved);
+            return org.enrollcheck.core.action.ExecutionGate.execute(deps.executor(), orgId, sessionId,
+                packet.packetId(), approved, listedTypes());
           } catch (java.io.IOException e) {
             throw new java.io.UncheckedIOException(e);
           }
@@ -632,6 +704,10 @@ public final class SessionActor {
           return approving(replaceAction(s, index, approved.executed(m.outboxRef())), index + 1);
         })
         .build();
+  }
+
+  private Set<String> listedTypes() {
+    return plugin.actionsRequiringApproval().stream().map(ActionType::id).collect(Collectors.toUnmodifiableSet());
   }
 
   private static State replaceAction(State s, int index, Action a) {

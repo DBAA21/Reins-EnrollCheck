@@ -268,6 +268,152 @@ class PgStoresIT {
     }
   }
 
+  // ---- approval requests (V5, DR-11)
+
+  private record Seeded(OrgId org, UUID packet, String session) {}
+
+  private Seeded packetOf(String name) {
+    var orgs = new PgOrganizationStore(db.dataSource(), Clock.systemUTC());
+    var data = new PgPacketData(db.dataSource());
+    var org = orgs.create(name + " " + UUID.randomUUID()).orgId();
+    UUID packet = UUID.randomUUID();
+    data.save(new org.enrollcheck.core.store.PacketRow(org, packet, "library-card", "REVIEWING",
+        Instant.parse("2026-12-05T10:00:00Z"), "{}"));
+    return new Seeded(org, packet, UUID.randomUUID().toString());
+  }
+
+  private static org.enrollcheck.core.approval.PendingApproval request(Seeded s) {
+    var action = new org.enrollcheck.core.model.Action(UUID.randomUUID().toString(), "reminder_email", "applicant",
+        "Hello", List.of("f1"), org.enrollcheck.core.model.ActionStatus.PROPOSED, null);
+    return org.enrollcheck.core.approval.PendingApproval.open(s.org(), s.session(), s.packet().toString(),
+        "library-card", action, Instant.parse("2026-12-05T10:00:00Z"),
+        org.enrollcheck.core.approval.ApprovalTiming.DEFAULT);
+  }
+
+  private static org.enrollcheck.core.approval.ApprovalStore.AuditEntry decidedEvent(
+      org.enrollcheck.core.approval.PendingApproval r) {
+    return new org.enrollcheck.core.approval.ApprovalStore.AuditEntry("approval",
+        org.enrollcheck.core.model.EventType.APPROVAL_DECIDED,
+        java.util.Map.of("actionId", r.actionId(), "outcome", "APPROVED", "decidedBy", "dana"),
+        Instant.parse("2026-12-05T10:01:00Z"));
+  }
+
+  @Test
+  void approvalRequestsAreStoredPerOrganizationAndReloadable() {
+    var store = new PgApprovalStore(db.dataSource());
+    Seeded a = packetOf("Approvals A");
+    Seeded b = packetOf("Approvals B");
+    var r1 = request(a);
+    var r2 = request(a);
+    store.insert(List.of(r1, r2));
+    store.insert(List.of(r1));   // a retried insert of the same session's rows changes nothing
+
+    assertThat(store.find(a.org(), r1.actionId())).contains(r1);
+    assertThat(store.find(b.org(), r1.actionId())).isEmpty();
+    assertThat(store.find(a.org(), "not-a-uuid")).isEmpty();
+    assertThat(store.forPacket(a.org(), a.packet().toString())).containsExactlyInAnyOrder(r1, r2);
+    assertThat(store.forPacket(b.org(), a.packet().toString())).isEmpty();
+    assertThat(store.forOrganization(b.org())).isEmpty();
+    assertThat(store.unfinished()).contains(r1, r2);
+
+    // Another session can't claim an action id; the whole batch is refused.
+    var r3 = request(a);
+    var thief = new org.enrollcheck.core.approval.PendingApproval(a.org(), r1.actionId(), UUID.randomUUID().toString(),
+        r1.packetId(), r1.pluginId(), r1.action(), r1.state(), r1.createdAt(), 0, r1.nextDueAt(), null, null, null,
+        null, 0, null, 0);
+    assertThatThrownBy(() -> store.insert(List.of(r3, thief))).isInstanceOf(IllegalStateException.class);
+    assertThat(store.find(a.org(), r3.actionId())).as("all or none").isEmpty();
+    // A request must point at a packet of its own organization (TI-01).
+    var foreign = request(new Seeded(b.org(), a.packet(), a.session()));
+    assertThatThrownBy(() -> store.insert(List.of(foreign))).isInstanceOf(RuntimeException.class);
+  }
+
+  /** Owner decision Q1: the row change and its audit event are one transaction; a stale version writes nothing. */
+  @Test
+  void aTransitionWritesTheRowAndItsAuditEventTogether() throws Exception {
+    var store = new PgApprovalStore(db.dataSource());
+    var data = new PgPacketData(db.dataSource());
+    Seeded s = packetOf("Transition");
+    var r = request(s);
+    store.insert(List.of(r));
+    data.appendNext(s.org(), s.session(), "session", org.enrollcheck.core.model.EventType.SESSION_STARTED,
+        java.util.Map.of(), Instant.parse("2026-12-05T10:00:00Z"));
+
+    var next = r.decided(org.enrollcheck.core.approval.Decision.approved("dana").byUser("u-1"),
+        Instant.parse("2026-12-05T10:01:00Z"));
+    var stored = store.transition(r, next, decidedEvent(r)).orElseThrow();
+    assertThat(stored.state()).isEqualTo(org.enrollcheck.core.approval.PendingApproval.State.APPROVED);
+    assertThat(stored.version()).isEqualTo(1);
+    assertThat(store.find(s.org(), r.actionId())).contains(stored);
+    assertThat(data.events(s.org(), s.session())).extracting(e -> e.eventType().name())
+        .containsExactly("SESSION_STARTED", "APPROVAL_DECIDED");
+
+    // The same transition again (a retry after a commit whose answer was lost) finds its own write: no second event.
+    assertThat(store.transition(r, next, decidedEvent(r))).contains(stored);
+    // A different change from the old version is refused and writes nothing.
+    var rejected = r.decided(org.enrollcheck.core.approval.Decision.rejected("sam", "no"), Instant.now());
+    assertThat(store.transition(r, rejected, decidedEvent(r))).isEmpty();
+    assertThat(data.events(s.org(), s.session())).hasSize(2);
+    // Another organization can't move the row.
+    var asOther = new org.enrollcheck.core.approval.PendingApproval(OrgId.random(), stored.actionId(),
+        stored.sessionId(), stored.packetId(), stored.pluginId(), stored.action(), stored.state(), stored.createdAt(),
+        0, stored.nextDueAt(), null, null, null, null, 0, null, stored.version());
+    assertThat(store.transition(asOther, asOther.failed("x"), null)).isEmpty();
+  }
+
+  @Test
+  void whenTheRowUpdateFailsTheAuditEventIsRolledBack() throws Exception {
+    var store = new PgApprovalStore(db.dataSource());
+    var data = new PgPacketData(db.dataSource());
+    Seeded s = packetOf("Rollback");
+    var r = request(s);
+    store.insert(List.of(r));
+    try (Connection c = DriverManager.getConnection(pg.getJdbcUrl(), pg.getUsername(), pg.getPassword())) {
+      c.createStatement().execute("""
+          create or replace function test_refuse_boom() returns trigger language plpgsql as $$
+          begin if new.reason = 'boom' then raise exception 'test: refused'; end if; return new; end $$""");
+      c.createStatement().execute("create trigger test_refuse_boom before update on approval_requests "
+          + "for each row execute function test_refuse_boom()");
+    }
+    try {
+      assertThatThrownBy(() -> store.transition(r, r.failed("boom"), decidedEvent(r)))
+          .isInstanceOf(org.enrollcheck.core.store.StoreUnavailableException.class);
+      assertThat(data.events(s.org(), s.session())).isEmpty();
+      assertThat(store.find(s.org(), r.actionId())).contains(r);
+    } finally {
+      try (Connection c = DriverManager.getConnection(pg.getJdbcUrl(), pg.getUsername(), pg.getPassword())) {
+        c.createStatement().execute("drop trigger test_refuse_boom on approval_requests");
+      }
+    }
+  }
+
+  /** DS-02 spirit: requests end WITHDRAWN, never deleted; the app role can't delete them. */
+  @Test
+  void theAppRoleCantDeleteApprovalRequests() throws Exception {
+    try (Connection c = db.dataSource().getConnection()) {
+      assertThatThrownBy(() -> c.createStatement().executeUpdate("delete from approval_requests"))
+          .isInstanceOf(java.sql.SQLException.class).hasMessageContaining("permission denied");
+    }
+  }
+
+  /** Review finding 3: an action's outbox entry is found by its organization only, so a re-run can reuse it. */
+  @Test
+  void anOutboxEntryIsFoundByItsOrganizationAndActionId() {
+    var orgs = new PgOrganizationStore(db.dataSource(), Clock.systemUTC());
+    var data = new PgPacketData(db.dataSource());
+    var a = orgs.create("Outbox find " + UUID.randomUUID()).orgId();
+    var executor = new org.enrollcheck.core.store.OutboxStoreExecutor(data, Clock.systemUTC());
+    var action = new org.enrollcheck.core.model.Action(UUID.randomUUID().toString(), "reminder_email", "applicant",
+        "Hello", java.util.List.of("f1"), org.enrollcheck.core.model.ActionStatus.APPROVED, "dana");
+    assertThat(executor.existing(a, action.actionId())).isEmpty();
+    String ref = executor.execute(a, UUID.randomUUID().toString(), "p", action);
+
+    assertThat(data.find(a, action.actionId())).hasValueSatisfying(m -> assertThat(m.reference()).isEqualTo(ref));
+    assertThat(executor.existing(a, action.actionId())).contains(ref);
+    assertThat(data.find(org.enrollcheck.core.store.OrgId.random(), action.actionId())).isEmpty();
+    assertThat(data.find(a, UUID.randomUUID().toString())).isEmpty();
+  }
+
   @Test
   void theOutboxIsPerOrganizationAndAnActionRunsOnce() {
     var orgs = new PgOrganizationStore(db.dataSource(), Clock.systemUTC());

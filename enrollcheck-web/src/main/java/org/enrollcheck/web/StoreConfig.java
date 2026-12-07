@@ -76,6 +76,12 @@ public class StoreConfig {
     org.enrollcheck.core.store.PolicyJobs policyJobs(PgDatabase db) {
       return new org.enrollcheck.store.PgPolicyJobs(db.dataSource());
     }
+
+    /** DR-11: approval requests, changed together with their audit events on the same pool. */
+    @Bean
+    org.enrollcheck.core.approval.ApprovalStore approvalStore(PgDatabase db) {
+      return new org.enrollcheck.store.PgApprovalStore(db.dataSource());
+    }
   }
 
   @Configuration
@@ -101,6 +107,11 @@ public class StoreConfig {
     @Bean
     org.enrollcheck.core.store.InMemoryPolicyData policyData() {
       return new org.enrollcheck.core.store.InMemoryPolicyData();
+    }
+
+    @Bean
+    org.enrollcheck.core.approval.ApprovalStore approvalStore(org.enrollcheck.core.store.InMemoryPacketData data) {
+      return new org.enrollcheck.core.approval.InMemoryApprovalStore(data);
     }
   }
 

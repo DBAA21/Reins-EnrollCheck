@@ -13,7 +13,7 @@ import org.enrollcheck.core.store.PolicyDocument;
 import org.enrollcheck.core.store.PolicyJobs;
 
 /**
- * The policy indexing queue on PostgreSQL (V5), across organizations: for the PolicyIndexer only (review finding 11).
+ * The policy indexing queue on PostgreSQL (V7), across organizations: for the PolicyIndexer only (review finding 11).
  * A claim takes one row with {@code FOR UPDATE SKIP LOCKED}, so two indexers never claim the same job, and gives it
  * a fresh token. Every record applies only under that token and the claimed status, in one transaction.
  */

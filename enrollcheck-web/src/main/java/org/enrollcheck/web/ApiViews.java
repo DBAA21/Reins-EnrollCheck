@@ -211,7 +211,8 @@ public final class ApiViews {
   public static PacketView packet(StoredPacket s, Optional<ReviewReport> report, EnrollCheckPlugin p,
       int maxReminders, Optional<String> livePhase, List<ActionView> waiting, List<Finding> interim,
       List<Annotation> marks, Map<String, PacketRepository.Decided> decisions, SensitiveValues sv) {
-    return packet(s, report, p, maxReminders, livePhase, waiting, interim, marks, decisions, sv, PolicyCitations.NONE);
+    return packet(s, report, p, maxReminders, livePhase, waiting, interim, marks, decisions, sv, PolicyCitations.NONE,
+        List.of());
   }
 
   /** {@code own}: which organization policy citations resolve for the signed-in organization (KL-03, UI-14). */
@@ -219,6 +220,26 @@ public final class ApiViews {
       int maxReminders, Optional<String> livePhase, List<ActionView> waiting, List<Finding> interim,
       List<Annotation> marks, Map<String, PacketRepository.Decided> decisions, SensitiveValues sv,
       PolicyCitations own) {
+    return packet(s, report, p, maxReminders, livePhase, waiting, interim, marks, decisions, sv, own, List.of());
+  }
+
+  /**
+   * {@code stored}: the packet's actions as its stored approval requests show them now (hand-off mode, review
+   * finding 7); when there are any, they replace the report's frozen copy.
+   */
+  public static PacketView packet(StoredPacket s, Optional<ReviewReport> report, EnrollCheckPlugin p,
+      int maxReminders, Optional<String> livePhase, List<ActionView> waiting, List<Finding> interim,
+      List<Annotation> marks, Map<String, PacketRepository.Decided> decisions, SensitiveValues sv,
+      List<ActionView> stored) {
+    return packet(s, report, p, maxReminders, livePhase, waiting, interim, marks, decisions, sv, PolicyCitations.NONE,
+        stored);
+  }
+
+  /** Both: the organization's own policy citations and the stored approval requests. */
+  public static PacketView packet(StoredPacket s, Optional<ReviewReport> report, EnrollCheckPlugin p,
+      int maxReminders, Optional<String> livePhase, List<ActionView> waiting, List<Finding> interim,
+      List<Annotation> marks, Map<String, PacketRepository.Decided> decisions, SensitiveValues sv,
+      PolicyCitations own, List<ActionView> stored) {
     List<Finding> findings = report.map(ReviewReport::findings).orElse(interim);
     List<Finding> counted = notDismissed(findings, marks);
     PacketSummary sum = summary(s, counted, Optional.of(p));
@@ -237,7 +258,9 @@ public final class ApiViews {
     String email = set.applicantFields().stream().filter(f -> f.type() == ApplicantField.Type.EMAIL).findFirst()
         .map(f -> s.applicant().getOrDefault(f.id(), "")).orElse("");
     Instant created = report.map(ReviewReport::finishedAt).orElse(s.createdAt());
-    List<ActionView> actions = report.isPresent()
+    List<ActionView> actions = report.isPresent() && !stored.isEmpty()
+        ? stored.stream().map(a -> a.addressed(p, s).flagged(sv)).toList()
+        : report.isPresent()
         ? report.get().actions().stream().map(a -> action(a, s, sum.applicantName(), email, created, 0, maxReminders,
             null, decisions.get(a.actionId())).addressed(p, s).flagged(sv)).toList()
         : waiting.stream().map(a -> a.addressed(p, s).flagged(sv)).toList();
@@ -376,10 +399,32 @@ public final class ApiViews {
    */
   static ActionView action(Action a, StoredPacket s, String applicantName, String email, Instant created,
       int reminders, int maxReminders, Instant escalatesAt, PacketRepository.Decided decided) {
-    return new ActionView(WebApprover.key(s.packetId(), a.actionId()), s.packetId(), s.pluginId(), applicantName,
+    return new ActionView(a.actionId(), s.packetId(), s.pluginId(), applicantName,
         a.actionType(), a.recipientRole(), "", email, "", a.draft(), a.findingIds(), a.status().name(), created,
         reminders, maxReminders, escalatesAt, a.decidedBy(), decided == null ? null : decided.at(),
         decided == null ? null : decided.reason(), a.outboxFile(), null,
+        decided != null && decided.edited() ? a.decidedBy() : null);
+  }
+
+  /**
+   * An action as its stored approval request shows it (hand-off mode, UI-08, UI-09): status, requested time, reminders
+   * and escalation time come from the row, so they survive a restart. {@code decided}: the APPROVAL_DECIDED or
+   * ESCALATED event of the audit log, for when, why and whether the draft was edited.
+   */
+  static ActionView action(org.enrollcheck.core.approval.PendingApproval row, StoredPacket s, String applicantName,
+      String email, int maxReminders, org.enrollcheck.core.approval.ApprovalTiming timing,
+      PacketRepository.Decided decided) {
+    var a = row.action();
+    var state = row.state();
+    boolean waiting = state == org.enrollcheck.core.approval.PendingApproval.State.OPEN;
+    String decidedBy = state == org.enrollcheck.core.approval.PendingApproval.State.ESCALATED
+        ? org.enrollcheck.core.actors.ApprovalActor.ESCALATED_BY : a.decidedBy();
+    Instant decidedAt = row.decidedAt() != null ? row.decidedAt() : decided == null ? null : decided.at();
+    // A person's reason, or the escalation's; never a failure's technical cause (UI-12).
+    String reason = decided != null ? decided.reason() : null;
+    return new ActionView(a.actionId(), s.packetId(), s.pluginId(), applicantName, a.actionType(), a.recipientRole(),
+        "", email, "", a.draft(), a.findingIds(), a.status().name(), row.createdAt(), row.reminders(), maxReminders,
+        waiting ? row.escalatesAt(timing) : null, decidedBy, decidedAt, reason, row.outboxRef(), null,
         decided != null && decided.edited() ? a.decidedBy() : null);
   }
 
