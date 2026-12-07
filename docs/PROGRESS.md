@@ -20,6 +20,29 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
 - Next:
 -->
 
+### 2026-12-06 — M3 line A: approvals and accounts (branch `m3-approvals`)
+- Done, one commit per sub-slice (plan, staff review and owner decisions: DECISIONS "M3 line A"):
+  - **A1 (core):** durable ApprovalActor (hand-off mode): stored requests, reload and timer re-arm from due times, decisions with a deadline, a write-in-flight marker per request, incarnation and op ids on completions, in-actor load retry, audit-confirmed execution with capped attempts. `ExecutionGate` is the one caller of the executor; the session's `handingOff` phase stores requests before SESSION_COMPLETED; the `approvals` cluster singleton.
+  - **A2 (store and web):** V5 `approval_requests` and `PgApprovalStore` (row change and audit event in one transaction). The web app runs hand-off. Approvals, packet view and outbox read the rows; the organization is checked before the role. `WebApprover` is the actor's listener. Packet status comes from the rows. Startup reconcile and FR-25 withdrawals. `GET /api/outbox/notices`. Follow-up: the original file opens while a request waits (owner decision).
+  - **A3 (DR-14):** V8 `sign_in_attempts` with HMAC pseudonyms; 5 failures per account and 100 per address in 15 minutes, then 429 with Retry-After; recorded before counting; unknown emails alike; `ENROLLCHECK_SIGN_IN_KEY` required in prod.
+  - **A4 (DR-15):** V9 index and `org_usage_monthly` view; `GET /api/admin/usage`, `GET /api/platform/usage` (counts only).
+  - **A5:** this entry, DECISIONS "M3 line A" (and "Action execution (FR-18)", "Approval races" rewritten), docs/core-changes.md.
+- Tests:
+  - New: `DurableApprovalTimersTest` (M3 timer test in hand-off: REMINDER, REMINDER, ESCALATED, never executed), `ApprovalReloadTest`, `DurableApprovalTest`, core `ApprovalRestartTest`, `SessionHandOffTest`, `ReviewSystemHandOffTest`, `ExecutionGateRuleTest`, `ApprovalStoreRuleTest`, `InMemoryApprovalStoreTest`, `ApprovalAuditDecisionsTest`, `PseudonymizerTest`; web `ApprovalRestartTest`, `ApprovalTimerApiTest`, `ApprovalReconcileTest`, `ApprovalAuditNamesUserTest` (M3 "every approval names its user"), `ApprovalBoundaryTest`, `SignInLimitTest`, `UsageApiTest`; added cases in `ApprovalApiTest`, `IsolationSuiteTest`, `LogHygieneTest`, `SessionPersistenceIT`, `PgStoresIT`.
+  - Changed with the owner's approval: `ApprovalApiTest` (a reveal while a request waits is allowed; a second decision is 409); `WebApproverTest` and `EscalationNoticesTest` rewritten for the new wiring; `DocumentApiTest` (the original file opens while a request waits); `StartupRulesTest`'s missing-variable message names `ENROLLCHECK_SIGN_IN_KEY`. `SessionPersistenceIT`'s prod arguments include the new key (approved by the owner on 2026-12-06).
+- Evidence (after A4; A5 is docs only):
+  - `mvn -q test`, exit 0: core 290, web 138, all modules 0 failures.
+  - `mvn -q verify -Pintegration -pl enrollcheck-store,enrollcheck-web -am`, exit 0: `PgStoresIT` 15/15, `SessionPersistenceIT` 4/4 (incl. `pendingApprovalSurvivesRestart`), `HealthIT` 1/1, `Neo4jKnowledgeStoreIT` 10/10; `AnthropicLlmClientIT` skipped (no key).
+- Left / known issues:
+  - M3 is not ticked: its "Done when" also needs all three configs run on daycare-ma (line D, paid, owner approval).
+  - The reconcile at start reads every FAILED packet (O(failed packets)).
+  - A request reconciled from an old report keeps its original request time, so its reminders catch up and it escalates at once: the first hand-off deploy can send a burst of escalation notices.
+  - One node only (two cluster singletons); DR-17 time zones (months and due times in UTC); DR-06 graceful shutdown doesn't wait for an execution in flight (a re-run after restart is idempotent).
+  - Frontend follow-ups (frontend session): Approve/Reject on ESCALATED cards for Org admins; the 429 and 503 copy; client methods for notices and usage.
+  - `PluginExtractionTest` (onboarding) once failed with NoSuchFileException while walking `target/surefire-reports` during a full run; it passed on rerun (it walks build output while surefire writes it).
+- Rebased on origin/main 2437d73 (lines B and C merged first): A3's and A4's migrations renumbered V6 → V8 (`sign_in_attempts`) and V7 → V9 (usage view); conflicts in `StoreConfig` (every bean kept), `IsolationSuiteTest` (all endpoint lists and blocks kept), `application-test.yml` (B's knowledge setting and seed list, A's sign-in block), `StartupRulesTest` (the message names `ANTHROPIC_API_KEY, ENROLLCHECK_SIGN_IN_KEY, NEO4J_URI, NEO4J_USER, NEO4J_PASSWORD`, as `RequiredSettings` lists them; approved) and the docs (appended).
+- Next: the PR (coordinator).
+
 ### 2026-12-06 — Line B: organization knowledge and a second organization (M4 part; branch `m4-org-knowledge`)
 - Done, in four sub-slices (plan line B, the staff review and the owner's decisions; DECISIONS "Organization knowledge (line B)"):
   - **B1 core scope:** `OrgKnowledge` snapshot taken at submit; `ScopedPlugin` (the plugin's corpus plus the snapshot; every method delegated, `calendar()` included); `KnowledgeScope` fixed in `RetrieverActor`; `PolicyChunker`; `:PolicyChunk` in Neo4j through POLICY named queries; the reserved `policy:` prefix; policy passages in their own delimited section of the prompts, which are byte-identical without policies.
@@ -82,6 +105,7 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
   - M2–M5 continue as parallel lines (DECISIONS "Parallel work after M1"): line A (`m3-approvals`) and line B (`m4-org-knowledge`) are in progress.
 - Tried but didn't work: the first browser run picked the first checklist (childcare) before the list had rendered; the script now waits for the radios and picks by name.
 - Next: line A sub-slice A2, line B sub-slice B3.
+
 
 ### 2026-12-05 — M1-c: deployment readiness (branch `m1c-deploy-ready`)
 - Done, in six commits plus review fixes:

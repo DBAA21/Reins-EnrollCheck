@@ -40,3 +40,23 @@ enrollcheck-plugin-api is unchanged (1.4.0). Both plugins use it the same way.
 | `enrollcheck-cli`: `KnowledgeStores` reads `IngestStatus` | Changed | Shared with the web's ingest status | — |
 
 `frontend`: no change (`git diff --stat origin/main -- frontend` is empty on the line B branch).
+
+## M3 line A: approvals and accounts (2026-12-05/06, branch `m3-approvals`)
+
+Core changes after M4, made for requirements v0.3 (none for a domain; the deny-list check passes). Not part of the M4
+portability measurement.
+
+| Path | Change | Reason |
+|---|---|---|
+| `core.approval`: `ApprovalMode`, `PendingApproval`, `ApprovalStore` (+ `InMemoryApprovalStore`), `ApprovalListener` | New | DR-11: approval requests are stored rows; each row change is one atomic transition with its audit event |
+| `core.actors.ApprovalActor` | New durable path (`durable`, `supervisedDurable`, `Open`, `Decide`, replies `Accepted` / `Refused`); attached (wait) path unchanged | Hand-off mode: the actor reloads, re-arms timers from stored due times, records decisions and runs approved actions |
+| `core.actors.ApprovalDeps` | New | Hand-off wiring kept apart from `SessionDeps` (line B also edits `SessionDeps`) |
+| `core.actors.SessionActor` | `handingOff` phase and a `create` overload with `ApprovalDeps`; execution goes through `ExecutionGate` | The session stores its requests before SESSION_COMPLETED |
+| `core.actors.ReviewSupervisor`, `ReviewSystem` | Overloads with `ApprovalDeps`; the `approvals` cluster singleton (restart with backoff); `Open` after a hand-off | |
+| `core.action.ExecutionGate`; `ActionExecutor.existing` (default empty) | New | One call site of `execute` (ArchUnit), idempotent re-runs |
+| `core.store.OutboxStore.find`, `OutboxStoreExecutor.existing` | New method | Review finding 3 |
+| `core.report.ApprovalAudit` | One APPROVAL_DECIDED per action; `unnamedDecisions` | M3 "every approval names its user" |
+| `core.config.EnrollCheckSettings`, `reference.conf` | `approval.retry-delay`, `approval.executor-max-attempts`, `timeouts.decision` | |
+| `core.secrets.Pseudonymizer` | New (HMAC-SHA256) | DR-14 stores emails and addresses only as keyed pseudonyms; crypto stays in `core.secrets` |
+| `core.store.SignInAttemptStore` (+ in-memory) | New | DR-14 |
+| `core.store.UsageStore`; `InMemoryPacketData` implements it | New | DR-15 |

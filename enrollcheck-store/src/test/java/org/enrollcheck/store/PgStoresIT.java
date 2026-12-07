@@ -268,7 +268,7 @@ class PgStoresIT {
     }
   }
 
-  // ---- usage (V7, DR-15)
+  // ---- usage (V9, DR-15)
 
   @Test
   void usageIsCountedPerOrganizationAndUtcMonth() {
@@ -299,7 +299,7 @@ class PgStoresIT {
     assertThat(byOrg).containsKey(a).doesNotContainKey(b);
   }
 
-  // ---- sign-in attempts (V6, DR-14)
+  // ---- sign-in attempts (V8, DR-14)
 
   @Test
   void signInAttemptsCountFailuresResetOnSuccessAndArePurged() {

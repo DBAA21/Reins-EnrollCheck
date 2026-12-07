@@ -5,7 +5,7 @@ import java.util.UUID;
 import javax.sql.DataSource;
 import org.enrollcheck.core.store.SignInAttemptStore;
 
-/** DR-14 on PostgreSQL (V6). Only pseudonymous keys are stored; rows past the retention are purged on insert. */
+/** DR-14 on PostgreSQL (V8). Only pseudonymous keys are stored; rows past the retention are purged on insert. */
 public final class PgSignInAttemptStore implements SignInAttemptStore {
 
   private final Jdbc jdbc;

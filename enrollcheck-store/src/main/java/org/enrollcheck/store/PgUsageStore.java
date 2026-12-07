@@ -12,7 +12,7 @@ import javax.sql.DataSource;
 import org.enrollcheck.core.store.OrgId;
 import org.enrollcheck.core.store.UsageStore;
 
-/** DR-15 on PostgreSQL: reads the org_usage_monthly view (V7). */
+/** DR-15 on PostgreSQL: reads the org_usage_monthly view (V9). */
 public final class PgUsageStore implements UsageStore {
 
   private final Jdbc jdbc;
