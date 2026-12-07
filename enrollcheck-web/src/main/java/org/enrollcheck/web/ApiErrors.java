@@ -83,6 +83,16 @@ public class ApiErrors {
     return ResponseEntity.status(status).body(new ErrorBody(m, List.of(m)));
   }
 
+  /**
+   * A body that is not valid JSON is the caller's mistake: 400. Its parser message quotes the body, which may hold a
+   * password or an API key (DR-07, LM-07), so it is neither logged nor returned.
+   */
+  @ExceptionHandler(org.springframework.http.converter.HttpMessageNotReadableException.class)
+  public ResponseEntity<ErrorBody> unreadable(org.springframework.http.converter.HttpMessageNotReadableException e) {
+    String m = "The request body is not valid JSON.";
+    return ResponseEntity.badRequest().body(new ErrorBody(m, List.of(m)));
+  }
+
   @ExceptionHandler(Exception.class)
   public ResponseEntity<ErrorBody> unexpected(Exception e) {
     if (e instanceof ErrorResponse spring) {

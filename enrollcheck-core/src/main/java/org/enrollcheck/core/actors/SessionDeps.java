@@ -84,6 +84,15 @@ public record SessionDeps(
     this(llm, llm, knowledge, settings, clock, workerMinBackoff, (plugin, trajectory) -> judge.apply(trajectory));
   }
 
+  /**
+   * The same dependencies with other Reviewer and Judge clients (LM-03: an organization's own connections), and the
+   * real, supervised Judge on the Judge client.
+   */
+  public SessionDeps withModels(LlmClient reviewer, LlmClient judgeClient) {
+    return new SessionDeps(reviewer, judgeClient, knowledge, settings, clock, workerMinBackoff,
+        realJudge(judgeClient, settings, workerMinBackoff), executor, audit, reports);
+  }
+
   public static JudgeActor.Factory realJudge(LlmClient judgeLlm, EnrollCheckSettings settings, Duration minBackoff) {
     return (plugin, trajectory) -> JudgeActor.supervised(plugin, judgeLlm, settings, trajectory, minBackoff);
   }

@@ -70,6 +70,14 @@ class CoreBoundaryTest {
         .check(CORE);
   }
 
+  /** LM-01, LM-08: outbound HTTP to model servers only from the llm package (its adapters and the connection test). */
+  @Test
+  void outboundHttpOnlyInTheLlmPackage() {
+    noClasses().that().resideOutsideOfPackage("org.enrollcheck.core.llm..")
+        .should().dependOnClassesThat().resideInAPackage("java.net.http..")
+        .check(CORE);
+  }
+
   /** DR-09: crypto keys and ciphers only inside the EncryptionService adapter. */
   @Test
   void cryptoOnlyInEncryptionService() {

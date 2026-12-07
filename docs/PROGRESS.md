@@ -20,6 +20,36 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
 - Next:
 -->
 
+### 2026-12-06 — Line C: model connections (branch `m5-model-connections`)
+- Done:
+  - **Core:**
+    - `OpenAiCompatibleLlmClient`; the Anthropic adapter with an organization's key and base URL.
+    - `ConnectionCheck` (LM-06), `EndpointPolicy` (LM-08).
+    - `ModelConnectionStore` (in memory and PostgreSQL, Flyway V6).
+    - `ModelResolver`: per organization and role, with a fallback to the platform default per role.
+    - `EncryptionService` values bound to a context, which closes M1-c review LOW 6.
+    - `SubmitPacket.models` carries an organization's clients.
+  - **Web:** `ModelConnectionController` with the four endpoints the frontend F4 expects; `ModelConfig`; `ReviewService` resolves an organization's models before it submits a review.
+- Tests:
+  - New:
+    - `OpenAiCompatibleContractTest` and `AnthropicContractTest`: one contract, 7 cases each. The redirect case is skipped for Anthropic, whose organization connections have a fixed address; a separate test checks that.
+    - `EndpointPolicyTest` (6), `ConnectionCheckTest` (6), `ModelResolverTest` (4), `SessionModelsTest` (2), `ModelConnectionApiTest` (7).
+    - `AesGcmEncryptionServiceTest` +1, `CoreBoundaryTest` +1 (`java.net.http` only in core.llm), `PgStoresIT` +1.
+    - `IsolationSuiteTest`: the four new endpoints, and LM-09 (A's review uses only A's model; B's never does).
+- Evidence:
+  - `mvn -q test -Dskip.npm`, exit 0: 572 tests, 0 failures, 1 skipped (the Anthropic redirect case, see above).
+  - `PgStoresIT` 9/9.
+- Spec review fixes:
+  - The Anthropic SDK follows redirects, so an organization's Anthropic connection can't name a base URL (LM-08).
+  - A saved key is reused only for the same provider and base URL (LM-07).
+  - Error bodies are scrubbed before they are cut.
+  - IPv4-compatible, NAT64 and 6to4 addresses, and the reserved IPv4 ranges, are refused.
+  - A body that isn't JSON gets a 400 and is not logged.
+  - The connection test closes its clients.
+- Open:
+  - DNS rebinding after the address check (known limit, see DECISIONS).
+  - Whoever changed a model connection is logged, not audited (no requirement asks for it).
+
 ### 2026-12-06 — M1 done (v0.3): browser path, real Claude call, CI
 - Done: M1's "Done when" (requirements section 17) checked on main @ 2548400, which holds M1-a, M1-b, M1-c (PR #32) and PR #33 (PgStoresIT derives the expected Flyway versions from the migration files, so new migrations need no test edit).
 - Evidence:

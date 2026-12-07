@@ -29,12 +29,22 @@ public final class ReviewSupervisor {
    * {@code progress}, if not null, is told every trajectory event of the session as it is written: what a live
    * progress view needs (UI-04). It is fire-and-forget; a slow listener never holds the session up.
    */
-  /** {@code orgId}: the organization the packet belongs to (TI-01); the web app takes it from the session (TI-02). */
+  /**
+   * {@code orgId}: the organization the packet belongs to (TI-01); the web app takes it from the session (TI-02).
+   * {@code models}: the organization's own clients (LM-03, LM-09), resolved by the caller before it sends this
+   * message (never in the actor: it reads the store); null for the platform default.
+   */
   public record SubmitPacket(org.enrollcheck.core.store.OrgId orgId, Packet packet,
       org.enrollcheck.core.model.ReviewConfig config, ActorRef<SubmitResult> replyTo,
-      ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress) implements Command {
+      ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress, Models models) implements Command {
     public SubmitPacket {
       java.util.Objects.requireNonNull(orgId, "orgId");
+    }
+
+    public SubmitPacket(org.enrollcheck.core.store.OrgId orgId, Packet packet,
+        org.enrollcheck.core.model.ReviewConfig config, ActorRef<SubmitResult> replyTo,
+        ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress) {
+      this(orgId, packet, config, replyTo, progress, null);
     }
 
     /** For tools without organizations: the CLI, the evaluation harness, tests. */
@@ -49,6 +59,14 @@ public final class ReviewSupervisor {
 
     public SubmitPacket(Packet packet, ActorRef<SubmitResult> replyTo) {
       this(packet, org.enrollcheck.core.model.ReviewConfig.FULL, replyTo);
+    }
+  }
+
+  /** The clients one session uses for the Reviewer and the Judge (LM-03). */
+  public record Models(org.enrollcheck.core.llm.LlmClient reviewer, org.enrollcheck.core.llm.LlmClient judge) {
+    public Models {
+      java.util.Objects.requireNonNull(reviewer, "reviewer");
+      java.util.Objects.requireNonNull(judge, "judge");
     }
   }
 
@@ -118,8 +136,9 @@ public final class ReviewSupervisor {
         var plugin = registry.find(next.packet().pluginId()).orElseThrow();
         String sessionId = UUID.randomUUID().toString();
         var session = ctx.spawn(
-            SessionActor.create(next.orgId(), sessionId, next.packet(), next.config(), plugin, deps, approvals,
-                finishedAdapter, next.progress(), approvalDeps),
+            SessionActor.create(next.orgId(), sessionId, next.packet(), next.config(), plugin,
+                next.models() == null ? deps : deps.withModels(next.models().reviewer(), next.models().judge()),
+                approvals, finishedAdapter, next.progress(), approvalDeps),
             "session-" + sessionId);
         ctx.watchWith(session, new SessionEnded(sessionId));
         waiting.put(sessionId, next.replyTo());

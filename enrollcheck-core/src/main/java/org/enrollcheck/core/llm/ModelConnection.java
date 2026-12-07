@@ -16,9 +16,20 @@ import java.util.Set;
  * @param sampling sampling settings wanted ({@code temperature}, {@code top_p}, {@code top_k}); only those the model
  *     accepts are sent
  * @param capabilities what the model supports
+ * @param baseUrl where the provider's API is, or null for the provider's own default (the platform default model;
+ *     an organization's OpenAI-compatible server always names one, LM-03, LM-08)
  */
 public record ModelConnection(String provider, String modelId, String effort, Map<String, Double> sampling,
-    Capabilities capabilities) {
+    Capabilities capabilities, String baseUrl) {
+
+  /** The providers with an adapter (LM-04). */
+  public static final String ANTHROPIC = "anthropic";
+  public static final String OPENAI_COMPATIBLE = "openai-compatible";
+
+  public ModelConnection(String provider, String modelId, String effort, Map<String, Double> sampling,
+      Capabilities capabilities) {
+    this(provider, modelId, effort, sampling, capabilities, null);
+  }
 
   /** The sampling settings an adapter knows how to send. */
   public static final Set<String> SAMPLING_SETTINGS = Set.of("temperature", "top_p", "top_k");
@@ -50,11 +61,12 @@ public record ModelConnection(String provider, String modelId, String effort, Ma
       }
     }
     Objects.requireNonNull(capabilities, "capabilities");
+    baseUrl = baseUrl == null || baseUrl.isBlank() ? null : baseUrl.strip();
   }
 
   /** The same connection with another model, such as a separate Judge model. */
   public ModelConnection withModel(String otherModelId) {
-    return new ModelConnection(provider, otherModelId, effort, sampling, capabilities);
+    return new ModelConnection(provider, otherModelId, effort, sampling, capabilities, baseUrl);
   }
 
   /** The sampling settings that are actually sent: the wanted ones the model accepts (LM-05). */

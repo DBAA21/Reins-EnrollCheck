@@ -37,6 +37,17 @@ class AesGcmEncryptionServiceTest {
         .isInstanceOf(IllegalStateException.class).hasMessageContaining("wrong key");
   }
 
+  /** A value bound to one organization's row can't be used in another's. */
+  @Test
+  void aValueDecryptsOnlyWithItsContext() {
+    var s = new AesGcmEncryptionService(key());
+    String sealed = s.encrypt("sk-org-a", "org-a|REVIEWER");
+    assertThat(s.decrypt(sealed, "org-a|REVIEWER")).isEqualTo("sk-org-a");
+    assertThatThrownBy(() -> s.decrypt(sealed, "org-b|REVIEWER")).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> s.decrypt(sealed)).isInstanceOf(IllegalStateException.class);
+    assertThat(s.decrypt(s.encrypt("plain"))).as("no context still works").isEqualTo("plain");
+  }
+
   @Test
   void aChangedValueFails() {
     var s = new AesGcmEncryptionService(key());
