@@ -162,13 +162,22 @@ public class ModelConnectionController {
     if (baseUrl != null && baseUrl.length() > MAX_URL) {
       problems.add("The base URL is too long.");
     }
+    if (ModelConnection.ANTHROPIC.equals(provider) && baseUrl != null) {
+      problems.add(org.enrollcheck.core.llm.LlmClients.ANTHROPIC_NO_BASE_URL);
+    }
     String newKey = body == null || body.apiKey() == null || body.apiKey().isBlank() ? null : body.apiKey().strip();
     if (newKey != null && newKey.length() > MAX_KEY) {
       problems.add("The API key is too long.");
     }
+    // LM-07: a saved key is reused only for the same provider and base URL. Otherwise an admin could send it to a
+    // server of their choosing without ever seeing it.
     var saved = store.find(orgId, role);
-    String savedKey = saved.map(OrgModelConnection::encryptedKey).orElse(null);
-    if (ModelConnection.ANTHROPIC.equals(provider) && newKey == null && savedKey == null) {
+    boolean sameTarget = saved.isPresent() && saved.get().provider().equals(provider)
+        && java.util.Objects.equals(saved.get().baseUrl(), baseUrl);
+    String savedKey = sameTarget ? saved.get().encryptedKey() : null;
+    if (newKey == null && saved.isPresent() && saved.get().encryptedKey() != null && !sameTarget) {
+      problems.add("Enter the API key again: the provider or base URL changed.");
+    } else if (ModelConnection.ANTHROPIC.equals(provider) && newKey == null && savedKey == null) {
       problems.add("Enter the API key.");
     }
     if (!problems.isEmpty()) {

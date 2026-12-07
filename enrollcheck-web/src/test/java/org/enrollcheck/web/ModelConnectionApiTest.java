@@ -108,9 +108,16 @@ class ModelConnectionApiTest {
     assertThat(r + tested + listed + output.getAll()).doesNotContain(key);
     assertThat(ModelTestSupport.KEYS.get("judge-good")).as("the model itself received it").isEqualTo(key);
 
-    // Saving again without a key keeps the saved one.
-    save("JUDGE", input("judge-good", "https://other.example.org/v1", null)).andExpect(status().isOk());
+    // Saving again without a key keeps the saved one, for the same provider and base URL only.
+    save("JUDGE", input("judge-better", "https://models.example.org/v1", null)).andExpect(status().isOk());
     assertThat(store.find(org(), ModelRole.JUDGE).orElseThrow().encryptedKey()).isEqualTo(row.encryptedKey());
+    // LM-07: the saved key never goes to another server, by a test or a save.
+    JsonNode moved = json(mvc.perform(post("/api/admin/model-connections/test").contentType("application/json")
+        .content("{\"role\":\"JUDGE\"," + input("judge-moved", "https://other.example.org/v1", null).substring(1)))
+        .andExpect(status().isBadRequest()));
+    assertThat(moved.path("problems").toString()).contains("Enter the API key again");
+    save("JUDGE", input("judge-moved", "https://other.example.org/v1", null)).andExpect(status().isBadRequest());
+    assertThat(ModelTestSupport.calls("judge-moved")).as("nothing was sent to the new server").isZero();
 
     // Removing it returns the role to the platform default.
     mvc.perform(delete("/api/admin/model-connections/JUDGE")).andExpect(status().isNoContent());
@@ -137,6 +144,24 @@ class ModelConnectionApiTest {
         .andExpect(status().isBadRequest()));
     assertThat(e.path("problems").get(0).asText()).contains("private network");
     assertThat(ModelTestSupport.calls("private-model")).as("nothing was sent there").isEqualTo(before);
+  }
+
+  /** LM-07, DR-07: a body that isn't JSON (here an unquoted key) is a 400, and the key goes into no log line. */
+  @Test
+  void aMalformedBodyIsRefusedWithoutLoggingIt(CapturedOutput output) throws Exception {
+    String key = "skraw" + UUID.randomUUID().toString().replace("-", "");
+    JsonNode e = json(save("REVIEWER", "{\"provider\":\"OPENAI_COMPATIBLE\",\"apiKey\": " + key + "}")
+        .andExpect(status().isBadRequest()));
+    assertThat(e.path("message").asText()).isEqualTo("The request body is not valid JSON.");
+    assertThat(e.toString() + output.getAll()).doesNotContain(key);
+  }
+
+  /** LM-08: an Anthropic connection uses Anthropic's own address (its HTTP client follows redirects). */
+  @Test
+  void anAnthropicConnectionCannotNameABaseUrl() throws Exception {
+    JsonNode e = json(save("REVIEWER", "{\"provider\":\"ANTHROPIC\",\"baseUrl\":\"https://models.example.org\","
+        + "\"modelId\":\"m\",\"apiKey\":\"k\"}").andExpect(status().isBadRequest()));
+    assertThat(e.path("problems").toString()).contains("Leave the base URL empty");
   }
 
   @Test

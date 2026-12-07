@@ -83,23 +83,46 @@ public final class EndpointPolicy {
     }
     byte[] b = a.getAddress();
     if (a instanceof Inet6Address) {
-      // fc00::/7 unique-local, and IPv4-mapped addresses checked as IPv4.
+      // fc00::/7 unique-local.
       if ((b[0] & 0xFE) == 0xFC) {
         return true;
       }
-      boolean mapped = Arrays.stream(new int[] {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}).allMatch(i -> b[i] == 0)
-          && (b[10] & 0xFF) == 0xFF && (b[11] & 0xFF) == 0xFF;
-      if (mapped) {
-        try {
-          return internal(InetAddress.getByAddress(Arrays.copyOfRange(b, 12, 16)));
-        } catch (UnknownHostException e) {
-          return true;
-        }
+      // IPv6 forms that carry an IPv4 address are judged by that address: IPv4-mapped (::ffff:a.b.c.d),
+      // IPv4-compatible (::a.b.c.d), NAT64 (64:ff9b::/96) and 6to4 (2002:aabb:ccdd::/48).
+      boolean firstTenZero = Arrays.stream(new int[] {0, 1, 2, 3, 4, 5, 6, 7, 8, 9}).allMatch(i -> b[i] == 0);
+      boolean mapped = firstTenZero && (b[10] & 0xFF) == 0xFF && (b[11] & 0xFF) == 0xFF;
+      boolean compatible = firstTenZero && b[10] == 0 && b[11] == 0;
+      boolean nat64 = (b[0] & 0xFF) == 0x00 && (b[1] & 0xFF) == 0x64 && (b[2] & 0xFF) == 0xFF
+          && (b[3] & 0xFF) == 0x9B && Arrays.stream(new int[] {4, 5, 6, 7, 8, 9, 10, 11}).allMatch(i -> b[i] == 0);
+      if (mapped || compatible || nat64) {
+        return internalV4(Arrays.copyOfRange(b, 12, 16));
+      }
+      if ((b[0] & 0xFF) == 0x20 && (b[1] & 0xFF) == 0x02) {
+        return internalV4(Arrays.copyOfRange(b, 2, 6));
       }
       return false;
     }
-    // 100.64.0.0/10 (shared address space) and 0.0.0.0/8.
-    return (b[0] & 0xFF) == 100 && (b[1] & 0xC0) == 64 || (b[0] & 0xFF) == 0;
+    return internalV4(b);
+  }
+
+  /** IPv4 ranges InetAddress doesn't flag itself. */
+  private static boolean internalV4(byte[] b) {
+    try {
+      InetAddress v4 = InetAddress.getByAddress(b);
+      if (v4.isLoopbackAddress() || v4.isSiteLocalAddress() || v4.isLinkLocalAddress() || v4.isAnyLocalAddress()
+          || v4.isMulticastAddress()) {
+        return true;
+      }
+    } catch (UnknownHostException e) {
+      return true;
+    }
+    int first = b[0] & 0xFF;
+    int second = b[1] & 0xFF;
+    return first == 0                                    // 0.0.0.0/8
+        || first == 100 && (second & 0xC0) == 64          // 100.64.0.0/10 shared address space
+        || first == 192 && second == 0 && (b[2] & 0xFF) == 0   // 192.0.0.0/24 protocol assignments
+        || first == 198 && (second & 0xFE) == 18          // 198.18.0.0/15 benchmarking
+        || first >= 240;                                  // 240.0.0.0/4 reserved, and 255.255.255.255
   }
 
   private static List<InetAddress> dns(String host) {

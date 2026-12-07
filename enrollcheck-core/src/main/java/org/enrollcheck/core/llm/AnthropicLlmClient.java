@@ -84,6 +84,11 @@ public final class AnthropicLlmClient implements LlmClient {
   }
 
   @Override
+  public void close() {
+    client.close();
+  }
+
+  @Override
   public CompletionStage<LlmResponse> complete(LlmRequest request) {
     MessageCreateParams params;
     try {

@@ -211,11 +211,12 @@ public final class OpenAiCompatibleLlmClient implements LlmClient {
     } else {
       kind = LlmCallException.Kind.INVALID_REQUEST;
     }
-    String text = body == null ? "" : body.strip();
+    // Scrub first: cutting first could leave part of the key that no longer matches.
+    String text = body == null ? "" : scrub(body.strip());
     if (text.length() > MAX_ERROR_TEXT) {
       text = text.substring(0, MAX_ERROR_TEXT) + "...";
     }
-    return new LlmCallException(kind, "HTTP " + status + ": " + scrub(text));
+    return new LlmCallException(kind, "HTTP " + status + ": " + text);
   }
 
   private LlmCallException classify(Throwable err) {

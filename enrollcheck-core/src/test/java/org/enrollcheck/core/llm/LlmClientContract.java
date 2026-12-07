@@ -33,6 +33,7 @@ abstract class LlmClientContract {
   final List<Call> calls = new CopyOnWriteArrayList<>();
   volatile int status = 200;
   volatile String reply = "{}";
+  volatile String location;
 
   // ---- the wire format, per provider
 
@@ -67,6 +68,9 @@ abstract class LlmClientContract {
           Json.mapper().readTree(new String(in, StandardCharsets.UTF_8))));
       byte[] out = reply.getBytes(StandardCharsets.UTF_8);
       exchange.getResponseHeaders().add("Content-Type", "application/json");
+      if (location != null && !exchange.getRequestURI().getPath().startsWith("/elsewhere")) {
+        exchange.getResponseHeaders().add("Location", location);
+      }
       exchange.sendResponseHeaders(status, out.length);
       exchange.getResponseBody().write(out);
       exchange.close();
@@ -187,6 +191,27 @@ abstract class LlmClientContract {
         .isEqualTo(LlmCallException.Kind.INVALID_REQUEST);
   }
 
+  /**
+   * LM-08: a redirect is never followed, so a server that passed the address check can't send the request (and the
+   * key) on to another address.
+   */
+  /** Whether an organization chooses this adapter's address (only then can a redirect get around LM-08). */
+  boolean organizationChoosesTheAddress() {
+    return true;
+  }
+
+  @Test
+  void aRedirectIsNotFollowed() throws Exception {
+    org.junit.jupiter.api.Assumptions.assumeTrue(organizationChoosesTheAddress(),
+        "this adapter's address is fixed for organization connections");
+    status = 307;
+    reply = "{}";
+    location = "http://127.0.0.1:" + server.getAddress().getPort() + "/elsewhere/v1/messages";
+    failure(client(), request(List.of(), LlmMessage.User.text("x")));
+    assertThat(calls).as("only the first request was sent").hasSize(1)
+        .allSatisfy(c -> assertThat(c.path()).doesNotStartWith("/elsewhere"));
+  }
+
   /** LM-07: even a server that echoes the key back never puts it in an error the app could log. */
   @Test
   void theKeyNeverAppearsInAnError() throws Exception {
@@ -194,6 +219,10 @@ abstract class LlmClientContract {
     reply = errorReply("invalid key " + KEY);
     var e = failure(client(), request(List.of(), LlmMessage.User.text("x")));
     assertThat(e.getMessage()).doesNotContain(KEY);
+    // A long body that would be cut in the middle of the key leaves no part of it either.
+    reply = errorReply("x".repeat(270) + " " + KEY);
+    e = failure(client(), request(List.of(), LlmMessage.User.text("x")));
+    assertThat(e.getMessage()).doesNotContain(KEY.substring(0, 12));
   }
 
   static Duration timeout() {

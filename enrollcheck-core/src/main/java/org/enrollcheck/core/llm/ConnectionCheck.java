@@ -55,10 +55,16 @@ public final class ConnectionCheck {
   public static Result run(ModelConnection connection, Function<ModelConnection, LlmClient> clients,
       Duration timeout) {
     LlmResponse reply;
+    LlmClient client = null;
     try {
-      reply = call(clients.apply(connection), timeout);
+      client = clients.apply(connection);
+      reply = call(client, timeout);
     } catch (RuntimeException e) {
       return Result.failed("The model could not be reached: " + reason(e));
+    } finally {
+      if (client != null) {
+        client.close();
+      }
     }
     var call = reply.toolUses().stream().filter(t -> t.name().equals(TOOL)).findFirst();
     boolean tools = call.isPresent();
@@ -99,11 +105,17 @@ public final class ConnectionCheck {
     var withSampling = new ModelConnection(connection.provider(), connection.modelId(), connection.effort(),
         Map.of("temperature", 0.0), new ModelConnection.Capabilities(true, true, Set.of("temperature")),
         connection.baseUrl());
+    LlmClient client = null;
     try {
-      call(clients.apply(withSampling), timeout);
+      client = clients.apply(withSampling);
+      call(client, timeout);
       return true;
     } catch (RuntimeException e) {
       return false;
+    } finally {
+      if (client != null) {
+        client.close();
+      }
     }
   }
 

@@ -12,6 +12,20 @@ class AnthropicContractTest extends LlmClientContract {
     return ModelConnection.ANTHROPIC;
   }
 
+  /** The SDK follows redirects, so organization connections may not choose its address (see the test below). */
+  @Override
+  boolean organizationChoosesTheAddress() {
+    return false;
+  }
+
+  /** LM-08: an organization's Anthropic connection can't name a base URL at all. */
+  @org.junit.jupiter.api.Test
+  void anOrganizationAnthropicConnectionCannotNameABaseUrl() {
+    org.assertj.core.api.Assertions.assertThatThrownBy(
+            () -> LlmClients.create(connection(java.util.Set.of(), java.util.Map.of()), KEY, timeout()))
+        .isInstanceOf(IllegalStateException.class).hasMessage(LlmClients.ANTHROPIC_NO_BASE_URL);
+  }
+
   @Override
   String baseUrl(String root) {
     return root;

@@ -20,7 +20,8 @@ class OpenAiCompatibleContractTest extends LlmClientContract {
 
   @Override
   LlmClient client(ModelConnection connection, String apiKey) {
-    return new OpenAiCompatibleLlmClient(connection, apiKey, timeout(), HttpClient.newHttpClient());
+    // The client the app uses for organization connections (no redirects).
+    return LlmClients.create(connection, apiKey, timeout());
   }
 
   private static String usage() {
