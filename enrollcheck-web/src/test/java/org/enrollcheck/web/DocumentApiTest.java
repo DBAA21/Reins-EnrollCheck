@@ -161,13 +161,23 @@ class DocumentApiTest {
     assertThat(reveal.get("payload").get("field").asText()).isEqualTo("document:d1");
   }
 
+  /**
+   * Hand-off mode (owner decision): while a request waits the review has finished (its report is saved), so the
+   * original opens, as a download, and the opening is logged.
+   */
   @Test
-  void theOriginalFileWaitsUntilTheReviewHasFinished() throws Exception {
+  void theOriginalFileOpensWhileARequestWaitsAndTheOpeningIsLogged() throws Exception {
     String id = upload("daycare-ma", Path.of("..", "plugin-daycare-ma", "samples", "missing-exam"), DAYCARE_APPLICANT);
     JsonNode p = await(id, Set.of("DONE", "NEEDS_APPROVAL", "FAILED"));
     assertThat(p.get("status").asText()).as("a missing document waits for a request's approval")
         .isEqualTo("NEEDS_APPROVAL");
-    mvc.perform(get("/api/packets/" + id + "/documents/d1")).andExpect(status().isConflict());
+    var r = mvc.perform(get("/api/packets/" + id + "/documents/d1")).andExpect(status().isOk()).andReturn()
+        .getResponse();
+    assertThat(r.getHeader("Content-Disposition")).startsWith("attachment");
+    JsonNode audit = json(mvc.perform(get("/api/packets/" + id + "/audit")).andExpect(status().isOk()));
+    JsonNode last = audit.get(audit.size() - 1);
+    assertThat(last.get("eventType").asText()).isEqualTo("VALUE_REVEALED");
+    assertThat(last.get("payload").get("field").asText()).isEqualTo("document:d1");
     // The pages are readable meanwhile; they hide sensitive values themselves.
     mvc.perform(get("/api/packets/" + id + "/documents/d1/pages")).andExpect(status().isOk());
   }

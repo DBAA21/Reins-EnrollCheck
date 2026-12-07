@@ -110,7 +110,8 @@ public class DocumentController {
 
   /**
    * The original file, under the name staff gave it. It holds every value unmasked, so opening it is logged in the
-   * audit log as a reveal under the signed-in user (FR-30), and it opens only once the review has finished.
+   * audit log as a reveal under the signed-in user (FR-30), and it opens only once the review has finished (its report
+   * is saved). In hand-off mode that includes a packet whose document requests still wait for a decision.
    */
   @GetMapping("/api/packets/{packetId}/documents/{documentId}")
   public ResponseEntity<byte[]> file(@PathVariable("packetId") String packetId,
@@ -122,10 +123,6 @@ public class DocumentController {
     byte[] content = store.documentBytes(orgId, packetId, documentId).orElseThrow(() -> notFound(packetId, documentId));
     if (store.report(orgId, packetId).isEmpty() || s.sessionId() == null) {
       throw new ConflictException("Wait until the review has finished, then open the original file.");
-    }
-    if (s.status() == PacketStatus.NEEDS_APPROVAL) {
-      // Kept as before hand-off mode: the original opens once the packet's document requests are decided.
-      throw new ConflictException("Wait until the document requests are decided, then open the original file.");
     }
     Map<String, Object> payload = new LinkedHashMap<>();
     payload.put("user", SignedInUser.nameOf(principal));
