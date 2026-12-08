@@ -145,7 +145,50 @@ public final class ApiViews {
       String actionType, String recipientRole, String recipientName, String recipientEmail, String subject,
       String body, List<String> findingIds, String status, Instant createdAt, int approvalReminders,
       int maxApprovalReminders, Instant escalatesAt, String decidedBy, Instant decidedAt, String reason,
-      String outboxFile, Boolean hidesSensitive, String editedBy) {
+      String outboxFile, Boolean hidesSensitive, String editedBy, String staffNote, String decisionNote,
+      List<FindingLabel> findingLabels) {
+
+    /** Without the demo-polish fields (staff note, decision note, issue labels). */
+    public ActionView(String actionId, String packetId, String pluginId, String applicantName, String actionType,
+        String recipientRole, String recipientName, String recipientEmail, String subject, String body,
+        List<String> findingIds, String status, Instant createdAt, int approvalReminders, int maxApprovalReminders,
+        Instant escalatesAt, String decidedBy, Instant decidedAt, String reason, String outboxFile,
+        Boolean hidesSensitive, String editedBy) {
+      this(actionId, packetId, pluginId, applicantName, actionType, recipientRole, recipientName, recipientEmail,
+          subject, body, findingIds, status, createdAt, approvalReminders, maxApprovalReminders, escalatesAt,
+          decidedBy, decidedAt, reason, outboxFile, hidesSensitive, editedBy, null, null, null);
+    }
+
+    /**
+     * Demo polish P1: shown to staff next to the draft, never part of it (the body is the email exactly as it will be
+     * saved to the outbox).
+     */
+    static final String STAFF_NOTE =
+        "This is a draft for staff review. Nothing is saved to the outbox until a staff member approves it.";
+
+    /**
+     * Demo polish P2 (DESIGN.md pattern d and h): why an escalated request is waiting, in one plain sentence. The raw
+     * reason stays in {@code reason} and in the audit log.
+     */
+    static String escalationNote(int reminders) {
+      return "No decision after " + reminders + " approval reminder" + (reminders == 1 ? "" : "s")
+          + ". An admin needs to decide.";
+    }
+
+    /**
+     * Demo polish P2: the issues this request is based on, by their plain summary ({@code findingIds} order; masked
+     * like the issue list), so a page can name them without showing ids. Ids not among {@code findings} are left out.
+     */
+    ActionView labelled(List<Finding> findings, SensitiveValues sv) {
+      Map<String, Finding> byId = new java.util.HashMap<>();
+      findings.forEach(f -> byId.putIfAbsent(f.findingId(), f));
+      List<FindingLabel> labels = findingIds.stream().filter(byId::containsKey)
+          .map(id -> new FindingLabel(id, sv.mask(byId.get(id).summary()))).toList();
+      return new ActionView(actionId, packetId, pluginId, applicantName, actionType, recipientRole, recipientName,
+          recipientEmail, subject, body, findingIds, status, createdAt, approvalReminders, maxApprovalReminders,
+          escalatesAt, decidedBy, decidedAt, reason, outboxFile, hidesSensitive, editedBy, staffNote, decisionNote,
+          labels);
+    }
 
     /**
      * The subject line and the recipient's name, from the plugin's action type (api 1.4): {@code {{packetId}}} and
@@ -158,7 +201,8 @@ public final class ApiViews {
           .orElse("");
       return new ActionView(actionId, packetId, pluginId, applicantName, actionType, recipientRole, newName,
           recipientEmail, newSubject, body, findingIds, status, createdAt, approvalReminders, maxApprovalReminders,
-          escalatesAt, decidedBy, decidedAt, reason, outboxFile, hidesSensitive, editedBy);
+          escalatesAt, decidedBy, decidedAt, reason, outboxFile, hidesSensitive, editedBy, staffNote, decisionNote,
+          findingLabels);
     }
 
     private static String fill(String template, StoredPacket s) {
@@ -174,7 +218,8 @@ public final class ApiViews {
       return new ActionView(actionId, packetId, pluginId, applicantName, actionType, recipientRole, recipientName,
           recipientEmail, subject, body, findingIds, status, createdAt, approvalReminders, maxApprovalReminders,
           escalatesAt, decidedBy, decidedAt, reason, outboxFile,
-          sv.in(body).isPresent() || sv.in(subject).isPresent() ? Boolean.TRUE : null, editedBy);
+          sv.in(body).isPresent() || sv.in(subject).isPresent() ? Boolean.TRUE : null, editedBy, staffNote,
+          decisionNote, findingLabels);
     }
   }
 
@@ -259,11 +304,11 @@ public final class ApiViews {
         .map(f -> s.applicant().getOrDefault(f.id(), "")).orElse("");
     Instant created = report.map(ReviewReport::finishedAt).orElse(s.createdAt());
     List<ActionView> actions = report.isPresent() && !stored.isEmpty()
-        ? stored.stream().map(a -> a.addressed(p, s).flagged(sv)).toList()
+        ? stored.stream().map(a -> a.addressed(p, s).flagged(sv).labelled(findings, sv)).toList()
         : report.isPresent()
         ? report.get().actions().stream().map(a -> action(a, s, sum.applicantName(), email, created, 0, maxReminders,
-            null, decisions.get(a.actionId())).addressed(p, s).flagged(sv)).toList()
-        : waiting.stream().map(a -> a.addressed(p, s).flagged(sv)).toList();
+            null, decisions.get(a.actionId())).addressed(p, s).flagged(sv).labelled(findings, sv)).toList()
+        : waiting.stream().map(a -> a.addressed(p, s).flagged(sv).labelled(findings, sv)).toList();
     return new PacketView(sum.packetId(), sum.pluginId(), sum.applicantName(), sum.status(), sum.needsApplicant(),
         sum.needsStaff(), sum.createdAt(), s.sessionId(), s.asOfDate().toString(), applicant, docs, reqs,
         findingViews, actions, report.isEmpty() && !ReviewPhases.isFinal(phase(s.status()))
@@ -403,7 +448,9 @@ public final class ApiViews {
         a.actionType(), a.recipientRole(), "", email, "", a.draft(), a.findingIds(), a.status().name(), created,
         reminders, maxReminders, escalatesAt, a.decidedBy(), decided == null ? null : decided.at(),
         decided == null ? null : decided.reason(), a.outboxFile(), null,
-        decided != null && decided.edited() ? a.decidedBy() : null);
+        decided != null && decided.edited() ? a.decidedBy() : null, staffNote(a.status().name()),
+        a.status() == org.enrollcheck.core.model.ActionStatus.ESCALATED
+            ? ActionView.escalationNote(reminders > 0 ? reminders : maxReminders) : null, null);
   }
 
   /**
@@ -425,7 +472,17 @@ public final class ApiViews {
     return new ActionView(a.actionId(), s.packetId(), s.pluginId(), applicantName, a.actionType(), a.recipientRole(),
         "", email, "", a.draft(), a.findingIds(), a.status().name(), row.createdAt(), row.reminders(), maxReminders,
         waiting ? row.escalatesAt(timing) : null, decidedBy, decidedAt, reason, row.outboxRef(), null,
-        decided != null && decided.edited() ? a.decidedBy() : null);
+        decided != null && decided.edited() ? a.decidedBy() : null, staffNote(a.status().name()),
+        state == org.enrollcheck.core.approval.PendingApproval.State.ESCALATED
+            ? ActionView.escalationNote(row.reminders()) : null, null);
+  }
+
+  /** One issue a document request is based on, by its plain summary (demo polish P2). */
+  public record FindingLabel(String findingId, String label) {}
+
+  /** The staff-only note, while the draft can still be approved (waiting or escalated). */
+  private static String staffNote(String status) {
+    return status.equals("PENDING_APPROVAL") || status.equals("ESCALATED") ? ActionView.STAFF_NOTE : null;
   }
 
   /** The applicant form's first email field: where a document request would go. */

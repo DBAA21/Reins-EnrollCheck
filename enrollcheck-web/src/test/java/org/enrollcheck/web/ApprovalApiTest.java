@@ -210,6 +210,73 @@ class ApprovalApiTest {
     assertThat(done.get("decidedBy").asText()).isEqualTo("alex");
   }
 
+  /**
+   * Demo polish P1/P2: the staff-only note is a field of its own, never part of the email; the issues the request is
+   * based on come with their plain summaries; the email names no packet id. Once approved, the note is gone.
+   */
+  @Test
+  void aWaitingRequestShowsTheStaffNoteAndItsIssuesApartFromTheEmail() throws Exception {
+    var dana = signIn("dana", SEED_PASSWORD);
+    String id = waitingRequest(dana);
+    String actionId = actionId(dana, id);
+    JsonNode packet = json(mvc.perform(get("/api/packets/" + id).session(dana)));
+    JsonNode queued = null;
+    for (JsonNode a : json(mvc.perform(get("/api/approvals").session(dana)))) {
+      queued = a.get("actionId").asText().equals(actionId) ? a : queued;
+    }
+    for (JsonNode a : new JsonNode[] {queued, packet.get("actions").get(0)}) {
+      assertThat(a.get("staffNote").asText()).isEqualTo(ApiViews.ActionView.STAFF_NOTE);
+      assertThat(a.get("body").asText()).doesNotContain("staff review").doesNotContain(id);
+      assertThat(a.has("decisionNote")).isFalse();
+      JsonNode labels = a.get("findingLabels");
+      assertThat(labels).hasSize(a.get("findingIds").size()).isNotEmpty();
+      String findingId = labels.get(0).get("findingId").asText();
+      assertThat(findingId).isEqualTo(a.get("findingIds").get(0).asText());
+      JsonNode finding = null;
+      for (JsonNode f : packet.get("findings")) {
+        finding = f.get("findingId").asText().equals(findingId) ? f : finding;
+      }
+      assertThat(labels.get(0).get("label").asText()).isEqualTo(finding.get("summary").asText())
+          .doesNotContain(findingId);
+    }
+
+    decide(dana, actionId, "{\"decision\":\"APPROVE\"}").andExpect(status().isOk());
+    JsonNode done = await(dana, id, Set.of("DONE")).get("actions").get(0);
+    assertThat(done.has("staffNote")).isFalse();
+    assertThat(done.get("findingLabels")).isNotEmpty();
+    JsonNode saved = null;
+    for (JsonNode a : json(mvc.perform(get("/api/outbox").session(dana)))) {
+      saved = a.get("actionId").asText().equals(actionId) ? a : saved;
+    }
+    assertThat(saved.has("staffNote")).isFalse();
+    assertThat(saved.get("findingLabels")).hasSize(saved.get("findingIds").size());
+  }
+
+  /**
+   * Demo polish P2 (DESIGN.md pattern d): an escalated request says why in one plain sentence; the raw reason is
+   * still there for the audit log.
+   */
+  @Test
+  void anEscalatedRequestSaysWhyInPlainWords() throws Exception {
+    var dana = signIn("dana", SEED_PASSWORD);
+    String id = waitingRequest(dana);
+    String actionId = actionId(dana, id);
+    var orgId = users.findByEmail("dana@example.org").orElseThrow().orgId();
+    var row = approvals.find(orgId, actionId).orElseThrow();
+    var timing = new org.enrollcheck.core.approval.ApprovalTiming(Duration.ofMinutes(2), 2, Duration.ofMinutes(2));
+    approvals.transition(row, row.reminded(timing).reminded(timing).escalated(),
+        new org.enrollcheck.core.approval.ApprovalStore.AuditEntry("approval",
+            org.enrollcheck.core.model.EventType.ESCALATED, java.util.Map.of("actionId", actionId, "reminders", 2,
+                "decidedBy", "timer:escalation", "reason", "no decision after 2 reminder(s); the action is not approved"),
+            Instant.now())).orElseThrow();
+
+    JsonNode a = await(dana, id, Set.of("NEEDS_APPROVAL")).get("actions").get(0);
+    assertThat(a.get("status").asText()).isEqualTo("ESCALATED");
+    assertThat(a.get("decisionNote").asText()).isEqualTo("No decision after 2 approval reminders. An admin needs to decide.");
+    assertThat(a.get("reason").asText()).isEqualTo("no decision after 2 reminder(s); the action is not approved");
+    assertThat(a.get("staffNote").asText()).isEqualTo(ApiViews.ActionView.STAFF_NOTE);
+  }
+
   /** Review finding 14: the organization is checked before the role; another organization's request is 404. */
   @Test
   void anotherOrganizationsEscalatedRequestIsNotFoundNotForbidden() throws Exception {
