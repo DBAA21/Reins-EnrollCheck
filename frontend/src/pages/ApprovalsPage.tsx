@@ -35,7 +35,9 @@ export function ApprovalsPage() {
   const loaded = data.state === "ready" ? data.data : [];
   const shownTab = TABS.find((t) => t.id === tab)!;
   const shownList = loaded.filter((a) => shownTab.states.includes(a.status));
-  const issues = usePacketIssues((shownList.find((a) => a.actionId === selected) ?? (sideBySide ? shownList[0] : undefined))?.packetId);
+  const shownAction = shownList.find((a) => a.actionId === selected) ?? (sideBySide ? shownList[0] : undefined);
+  // Only needed when the server doesn't name the issues itself (findingLabels).
+  const issues = usePacketIssues(shownAction?.findingLabels?.length ? undefined : shownAction?.packetId);
 
   if (data.state === "loading") return <><PageHeader title="Approvals" /><LoadingRows label="Loading approvals" /></>;
   if (data.state === "error")

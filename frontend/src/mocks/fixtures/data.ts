@@ -289,6 +289,11 @@ export const actions: Action[] = [
       "2. Your signature on the photo consent (page 3 of the enrollment agreement).\n\n" +
       "You can bring them to the front desk or reply to this email with a scan.\n\nThank you,\nSample Center front desk",
     findingIds: ["f-1", "f-2"],
+    findingLabels: [
+      { findingId: "f-1", label: "The physical exam is more than 12 months old." },
+      { findingId: "f-2", label: "The photo consent has no parent signature." },
+    ],
+    staffNote: "This is a draft for staff review. Nothing is saved to the outbox until a staff member approves it.",
     status: "PENDING_APPROVAL",
     createdAt: at(90),
     approvalReminders: 1,
@@ -307,6 +312,9 @@ export const actions: Action[] = [
     subject: "Form W-4 needed",
     body: "Hi Jordan,\n\nWelcome aboard. We don't have your Form W-4 yet. Please sign one and return it this week.\n\nThanks,\nSample Co. HR",
     findingIds: ["f-2"],
+    findingLabels: [{ findingId: "f-2", label: "Form W-4 isn't in the packet." }],
+    staffNote: "This is a draft for staff review. Nothing is saved to the outbox until a staff member approves it.",
+    decisionNote: "No decision after 2 approval reminders. An admin needs to decide.",
     status: "ESCALATED",
     createdAt: at(380),
     approvalReminders: 2,

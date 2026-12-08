@@ -119,7 +119,8 @@ function plainSummary(e: Pick<AuditEvent, "eventType" | "summary" | "payload">):
     const kind = raw ? CHECK_WORDS[raw] : undefined;
     const doc = typeof p.documentLabel === "string" && p.documentLabel ? p.documentLabel : undefined;
     const extra = [kind && `check: ${kind}`, doc].filter(Boolean).join(", ");
-    if (extra && !e.summary.includes(extra)) return `${e.summary} (${extra})`;
+    // A newer server names the check itself ("…, on-file check: passed"); then nothing is added.
+    if (extra && !/\bcheck\b/i.test(e.summary)) return `${e.summary} (${extra})`;
   }
   return e.summary;
 }

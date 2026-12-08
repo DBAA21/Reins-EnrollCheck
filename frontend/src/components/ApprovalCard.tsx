@@ -66,10 +66,14 @@ export function ApprovalCard({
 
       {a.status === "ESCALATED" && (
         <Notification tone="caution" title="Escalated">
-          No decision after {a.maxApprovalReminders} approval reminders. An admin needs to decide.
+          {a.decisionNote ?? `No decision after ${a.maxApprovalReminders} approval reminders. An admin needs to decide.`}
         </Notification>
       )}
       {a.hidesSensitive && <p className="text-body-sm text-ink-muted">Sensitive details are hidden here and in the email.</p>}
+      {a.staffNote && (a.status === "PENDING_APPROVAL" || a.status === "ESCALATED") && (
+        // A note for staff, not part of the email: outside the email text, so it is never saved to the outbox.
+        <p className="text-body-sm text-ink-muted">{a.staffNote}</p>
+      )}
 
       <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-md gap-y-xxs">
         <dt className="text-ink-muted">To</dt>
@@ -195,7 +199,10 @@ export function ApprovalCard({
  */
 function BasedOn({ action: a, issues }: { action: Action; issues?: { findingId: string; summary: string }[] }) {
   if (a.findingIds.length === 0) return null;
-  const labels = issues ? issueLabels(a.findingIds, issues) : [];
+  // The server's labels when it sends them; else the packet's issue sentences; else a link to the packet.
+  const labels = a.findingLabels?.length
+    ? issueLabels(a.findingIds.filter((id) => a.findingLabels!.some((l) => l.findingId === id)), a.findingLabels.map((l) => ({ findingId: l.findingId, summary: l.label })))
+    : issues ? issueLabels(a.findingIds, issues) : [];
   if (labels.length === 0)
     return (
       <p className="text-body-sm">

@@ -50,6 +50,11 @@ describe("audit row summary", () => {
     expect(eventSummary(sent)).toBe("Requirement R-01: met (check: signed, Consent form)");
   });
 
+  it("adds nothing when the server already names the check", () => {
+    const named = ev({ eventType: "RULE_RESULT", summary: "Requirement R-01, on-file check: passed", payload: { ruleId: "R-01:presence", outcome: "PASS" } });
+    expect(eventSummary(named)).toBe("Requirement R-01, on-file check: passed");
+  });
+
   it("names an issue by its sentence instead of its ID", () => {
     const verdict = ev({ eventType: "VERDICT", summary: "Second check confirmed issue R-02:presence#1", payload: {} });
     expect(eventSummary(verdict, [{ findingId: "R-02:presence#1", summary: "Intake form is missing." }])).toBe(

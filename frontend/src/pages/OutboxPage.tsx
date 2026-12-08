@@ -17,7 +17,8 @@ export function OutboxPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const sideBySide = useMediaQuery("(min-width: 1024px)");
   const saved = data.state === "ready" ? data.data : [];
-  const issues = usePacketIssues((saved.find((a) => a.actionId === selected) ?? (sideBySide ? saved[0] : undefined))?.packetId);
+  const shownAction = saved.find((a) => a.actionId === selected) ?? (sideBySide ? saved[0] : undefined);
+  const issues = usePacketIssues(shownAction?.findingLabels?.length ? undefined : shownAction?.packetId);
   const header = (
     <PageHeader title="Outbox">
       <Notification tone="info" title="EnrollCheck doesn't email anyone yet.">

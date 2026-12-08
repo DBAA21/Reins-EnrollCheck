@@ -60,3 +60,35 @@ describe("an escalated request seen by Staff", () => {
     expect(t).not.toContain("reminder(s)");
   });
 });
+
+// Fields a newer server sends (demo-polish-backend): used when present, the fallbacks above otherwise.
+describe("server-written notes and labels", () => {
+  it("uses the server's issue labels, each once, before the packet's sentences", () => {
+    const t = text(render({ ...base, findingLabels: [
+      { findingId: "R-03:presence#1", label: "Contact sheet" },
+      { findingId: "ORG-1:presence#1", label: "Contact sheet" },
+      { findingId: "R-02:presence#1", label: "Intake form" },
+    ] }, issues));
+    expect(t).toContain("Based on these issues: Contact sheet Intake form");
+    expect(t).not.toContain("Intake form is missing.");
+    expect(t).not.toContain("presence");
+  });
+
+  it("shows the staff note outside the email text", () => {
+    const note = "This is a draft for staff review. Nothing is saved to the outbox until a staff member approves it.";
+    const html = render({ ...base, staffNote: note });
+    expect(text(html)).toContain(note);
+    const emailBox = html.match(/<div class="[^"]*whitespace-pre-wrap[^"]*">([\s\S]*?)<\/div>/)![1]!;
+    expect(emailBox).toBe("Hello");
+  });
+
+  it("shows no staff note once decided", () => {
+    expect(text(render({ ...base, status: "EXECUTED", staffNote: "Draft note" }))).not.toContain("Draft note");
+  });
+
+  it("shows the server's escalation note instead of composing one", () => {
+    const t = text(render({ ...base, status: "ESCALATED", decidedAt: "2026-03-01T10:06:00Z", decisionNote: "No decision after 3 approval reminders. An admin needs to decide." }));
+    expect(t).toContain("No decision after 3 approval reminders. An admin needs to decide.");
+    expect(t).not.toContain("No decision after 2 approval reminders");
+  });
+});
