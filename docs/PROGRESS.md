@@ -20,6 +20,16 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
 - Next:
 -->
 
+### 2026-12-08 — Line O: spec review fixes (findings 1–5; branch `m5-offboarding`)
+- Done (one commit, f8d47d9; DECISIONS "Line O" rows Guards, Late writes, Retry from VERIFY):
+  - 1: StopOrganization waits for termination; DRAIN waits for live indexing claims, then fails and retries; active checks before the indexer's and a review's graph writes; SETTLE step with a final sweep.
+  - 2: V12 column-level grants on `organizations` (no lifecycle, no DELETE), `request_organization_deletion` (active platform admin), `delete_organization_data` needs the job at DATABASE under its token; job rows not insertable, only progress columns updatable by the app role.
+  - 3: retry from VERIFY/SETTLE goes back to DATABASE; the function reruns once the organization is gone and sums counts.
+  - 4: tests for a hung step's late result, an actor stopped while holding a job, the settings check.
+  - 5: a failed save for a non-active organization prunes the empty packet folders (`FileStore.pruneEmpty`).
+- Tests: new `OffboardingWriteGuardsTest` (indexer, graph load, stop waits for termination; a mutation answering at once fails it), new cases in `OffboardingActorTest` (SETTLE sweeps late node and files, DRAIN waits for a live claim then FAILED then retry, hung step, restart, settings), `PgOffboardingStoreIT` (app-role abuse: lifecycle update, job insert, job org/usage update, organization delete, function without job/token, non-admin requester; function needs the job at DATABASE under its current token; retry after VERIFY reruns DATABASE and ends DONE), `InMemoryOffboardingStoreTest` (requester check, stale token, retry after VERIFY), `LocalFileStoreDeleteAllTest` (pruneEmpty). Line O's own tests adapted to the guarded API (requester, job and token arguments); `application-test.yml` gains `settle-delay: 0s`.
+- Evidence (targeted, locally): core 14 classes incl. `OffboardingActorTest` 11/11, `OffboardingWriteGuardsTest` 3/3, `PolicyIndexerTest` 10/10, `ReviewSupervisorTest` 2/2, `SupervisorStopOrganizationTest` 1/1, `CoreBoundaryTest` 11/11; store ITs `PgOffboardingStoreIT` 10/10, `PgStoresIT` 16/16, `PgOrganizationSettingsIT` 3/3, `PgPolicyStoreIT` 9/9, `PgRequirementStoreIT` 13/13; `Neo4jOrgGraphIT` 2/2; web 12 classes incl. `IsolationSuiteTest` 3/3, `OffboardingApiTest` 3/3, `SettingsApiTest` 48/48; `OffboardingEndToEndIT` 1/1, `SessionPersistenceIT` 4/4.
+
 ### 2026-12-07 — Line O: organization offboarding (DR-16, minimal; branch `m5-offboarding`)
 - Done, one commit per sub-slice (owner decision: delete only; DECISIONS "Line O"):
   - **O1 (storage):** V12 `organizations.lifecycle`, `org_offboardings`, `delete_organization_data` (guarded SECURITY DEFINER, one transaction, idempotent); `OffboardingStore` (PostgreSQL and in memory), `OrganizationStore.active`; lifecycle filters in `PgPolicyJobs.claim`, `PgApprovalStore.unfinished`, `PgPacketData.withStatus`; `FileStore.list/deleteAll`; OFFBOARD named queries and `Neo4jOrgGraph`.
