@@ -86,4 +86,16 @@ public final class InMemoryApprovalStore implements ApprovalStore {
   public synchronized void put(PendingApproval row) {
     rows.put(new Key(row.orgId(), row.actionId()), row);
   }
+
+  /** DR-16: removes the organization's requests; answers how many. */
+  public synchronized long removeOrganization(OrgId orgId) {
+    int before = rows.size();
+    rows.keySet().removeIf(k -> k.orgId().equals(orgId));
+    return before - rows.size();
+  }
+
+  /** DR-16: how many requests the organization still has. */
+  public synchronized long rowsOf(OrgId orgId) {
+    return rows.keySet().stream().filter(k -> k.orgId().equals(orgId)).count();
+  }
 }

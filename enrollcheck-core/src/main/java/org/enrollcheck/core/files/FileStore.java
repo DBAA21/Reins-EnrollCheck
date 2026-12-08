@@ -22,6 +22,24 @@ public interface FileStore {
   /** Removes the file; answers whether there was one. */
   boolean delete(String orgId, String key);
 
+  /**
+   * DR-16: every file the organization has, as paths relative to its folder, including leftovers such as an
+   * interrupted write's temporary file. Empty when it has none.
+   */
+  java.util.List<String> list(String orgId);
+
+  /**
+   * DR-16: removes every file of the organization and its folder, temporary files included; answers how many files
+   * were removed. Nothing of another organization is touched. Doing it again removes nothing and succeeds.
+   */
+  int deleteAll(String orgId);
+
+  /**
+   * Removes the folder {@code folderKey} if it is empty, then each parent that is left empty, up to and including the
+   * organization's own folder; answers how many folders were removed. A folder with any file stays.
+   */
+  int pruneEmpty(String orgId, String folderKey);
+
   /** Letters, digits, dot, dash and underscore. */
   Pattern ORG_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
 

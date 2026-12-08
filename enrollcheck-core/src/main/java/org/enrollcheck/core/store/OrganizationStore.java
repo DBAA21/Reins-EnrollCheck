@@ -40,6 +40,15 @@ public interface OrganizationStore {
 
   Optional<Organization> find(OrgId orgId);
 
+  /**
+   * DR-16: whether the organization exists and is ACTIVE (not being deleted). A deleting organization's users can't
+   * sign in or use their sessions, and new work for it is refused. The stores override this; the default, for test
+   * doubles, treats every existing organization as active.
+   */
+  default boolean active(OrgId orgId) {
+    return find(orgId).isPresent();
+  }
+
   /** For platform admins only (AC-03); no packet data (TI-07). */
   List<Organization> all();
 

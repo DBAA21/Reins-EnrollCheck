@@ -52,7 +52,9 @@ public class KnowledgeService implements DisposableBean {
     this.web = web;
     this.clock = clock;
     this.indexer = reviews.actorSystem().systemActorOf(
-        PolicyIndexer.create(jobs, backend.policies(), files, reviews.knowledgeSettings(), clock),
+        // DR-16: no chunks are written for an organization that is being deleted.
+        PolicyIndexer.create(jobs, backend.policies(), files, reviews.knowledgeSettings(), clock,
+            java.time.Duration.ofSeconds(1), orgs::active),
         "policy-indexer", Props.empty());
   }
 

@@ -34,6 +34,18 @@ public final class Neo4jGraph {
     }
   }
 
+  /**
+   * DR-16: one OFFBOARD batch delete, in its own write transaction; answers how many nodes it deleted. Run it until it
+   * answers 0.
+   */
+  public long deleteBatch(NamedQuery query, Map<String, Object> params) {
+    require(query, NamedQuery.Kind.OFFBOARD);
+    query.check(params);
+    try (Session s = driver.session()) {
+      return s.executeWrite(tx -> tx.run(query.cypher(), params).single().get("deleted").asLong());
+    }
+  }
+
   /** Schema statements (constraints, the vector index) run in their own auto-commit transaction. */
   public void schema(NamedQuery query) {
     require(query, NamedQuery.Kind.SCHEMA);

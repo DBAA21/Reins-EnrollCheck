@@ -143,12 +143,27 @@ public final class ReviewSupervisor {
   /** What a packet submitted during shutdown is told. */
   public static final String SHUTTING_DOWN = "The server is shutting down. Try again in a minute.";
 
+  /**
+   * DR-16: the organization is being deleted. Its queued packets are answered {@link Rejected} with {@link
+   * #ORGANIZATION_DELETED}, its running sessions are stopped (their callers get the same answer), and later packets of
+   * it are refused. Answered with the number of sessions stopped once every one of them has terminated (so none of
+   * them writes afterwards from the actor); the caller bounds the wait with its ask timeout.
+   */
+  public record StopOrganization(org.enrollcheck.core.store.OrgId orgId, ActorRef<Integer> replyTo)
+      implements Command {}
+
+  /** What a packet of an organization that is being deleted is told. */
+  public static final String ORGANIZATION_DELETED = "The organization is being deleted.";
+
   /** How many sessions are running. For tests and monitoring. */
   public record ActiveSessions(ActorRef<Integer> replyTo) implements Command {}
 
   private record SessionFinished(SessionActor.Finished finished) implements Command {}
 
   private record SessionEnded(String sessionId) implements Command {}
+
+  /** A StopOrganization caller and the sessions it still waits for (mutable set, actor-local). */
+  private record StopWaiting(java.util.Set<String> remaining, int count, ActorRef<Integer> replyTo) {}
 
   public sealed interface SubmitResult {}
 
@@ -193,6 +208,9 @@ public final class ReviewSupervisor {
     java.util.ArrayDeque<SubmitPacket> queue = new java.util.ArrayDeque<>();
     int[] active = {0};
     boolean[] accepting = {true};
+    java.util.Set<org.enrollcheck.core.store.OrgId> stopped = new java.util.HashSet<>();
+    // DR-16: StopOrganization callers waiting for their stopped sessions to terminate.
+    java.util.List<StopWaiting> stopWaiting = new java.util.ArrayList<>();
     Runnable drain = () -> {
       while (active[0] < limit && !queue.isEmpty()) {
         SubmitPacket next = queue.poll();
@@ -214,6 +232,10 @@ public final class ReviewSupervisor {
         .onMessage(SubmitPacket.class, m -> {
           if (!accepting[0]) {
             m.replyTo().tell(new Rejected(SHUTTING_DOWN));
+            return Behaviors.same();
+          }
+          if (stopped.contains(m.orgId())) {
+            m.replyTo().tell(new Rejected(ORGANIZATION_DELETED));
             return Behaviors.same();
           }
           var plugin = registry.find(m.packet().pluginId());
@@ -277,6 +299,14 @@ public final class ReviewSupervisor {
         })
         .onMessage(SessionEnded.class, m -> {
           orgs.remove(m.sessionId());
+          var waitingStops = stopWaiting.iterator();
+          while (waitingStops.hasNext()) {
+            StopWaiting w = waitingStops.next();
+            if (w.remaining().remove(m.sessionId()) && w.remaining().isEmpty()) {
+              w.replyTo().tell(w.count());
+              waitingStops.remove();
+            }
+          }
           active[0]--;
           drain.run();
           var caller = waiting.remove(m.sessionId());
@@ -293,6 +323,40 @@ public final class ReviewSupervisor {
           }
           queue.clear();
           m.replyTo().tell(akka.Done.getInstance());
+          return Behaviors.same();
+        })
+        .onMessage(StopOrganization.class, m -> {
+          stopped.add(m.orgId());
+          var it = queue.iterator();
+          while (it.hasNext()) {
+            SubmitPacket queued = it.next();
+            if (queued.orgId().equals(m.orgId())) {
+              queued.replyTo().tell(new Rejected(ORGANIZATION_DELETED));
+              it.remove();
+            }
+          }
+          java.util.Set<String> stopping = new java.util.HashSet<>();
+          for (var e : java.util.List.copyOf(orgs.entrySet())) {
+            if (!e.getValue().equals(m.orgId())) {
+              continue;
+            }
+            String sessionId = e.getKey();
+            var caller = waiting.remove(sessionId);
+            if (caller != null) {
+              caller.tell(new Rejected(ORGANIZATION_DELETED));
+            }
+            var session = ctx.getChild("session-" + sessionId);
+            if (session.isPresent()) {
+              // SessionEnded follows; with no caller left waiting it only frees the slot.
+              ctx.stop(session.get());
+              stopping.add(sessionId);
+            }
+          }
+          if (stopping.isEmpty()) {
+            m.replyTo().tell(0);
+          } else {
+            stopWaiting.add(new StopWaiting(stopping, stopping.size(), m.replyTo()));
+          }
           return Behaviors.same();
         })
         .onMessage(ActiveSessions.class, m -> {

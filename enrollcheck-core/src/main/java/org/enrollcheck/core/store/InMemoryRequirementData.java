@@ -143,4 +143,20 @@ public final class InMemoryRequirementData implements RequirementStore {
     }
     return out;
   }
+
+  /** DR-16: removes the organization's requirement changes, removed ones included; answers how many. */
+  public long removeOrganization(OrgId orgId) {
+    synchronized (policies) {
+      int before = rows.size();
+      rows.removeIf(r -> r.orgId().equals(orgId));
+      return before - rows.size();
+    }
+  }
+
+  /** DR-16: how many requirement changes the organization still has. */
+  public long rowsOf(OrgId orgId) {
+    synchronized (policies) {
+      return rows.stream().filter(r -> r.orgId().equals(orgId)).count();
+    }
+  }
 }

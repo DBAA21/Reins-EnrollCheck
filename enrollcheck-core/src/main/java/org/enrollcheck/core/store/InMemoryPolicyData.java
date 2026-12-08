@@ -169,4 +169,27 @@ public final class InMemoryPolicyData implements PolicyStore, PolicyJobs {
     documents.put(documentId, d.with(Status.REMOVED, d.attempts(), null, d.claimedAt(), null, now, 0, null));
     return true;
   }
+
+  /** DR-16: removes the organization's documents, tombstones included, and their passages; answers how many. */
+  public synchronized java.util.Map<String, Long> removeOrganization(OrgId orgId) {
+    var mine = documents.values().stream().filter(d -> d.orgId().equals(orgId)).map(PolicyDocument::id).toList();
+    long passageCount = mine.stream().mapToLong(id -> passages.getOrDefault(id, List.of()).size()).sum();
+    mine.forEach(id -> {
+      documents.remove(id);
+      passages.remove(id);
+    });
+    return java.util.Map.of("policy_documents", (long) mine.size(), "policy_passages", passageCount);
+  }
+
+  /** DR-16: how many documents (any status) the organization still has. */
+  public synchronized long rowsOf(OrgId orgId) {
+    return documents.values().stream().filter(d -> d.orgId().equals(orgId)).count();
+  }
+
+  /** DR-16: the organization's documents an indexer holds a claim on, taken at or after {@code since}. */
+  public synchronized long liveClaims(OrgId orgId, Instant since) {
+    return documents.values().stream().filter(d -> d.orgId().equals(orgId)
+        && (d.status() == Status.INDEXING || d.status() == Status.REMOVING) && d.claimToken() != null
+        && d.claimedAt() != null && !d.claimedAt().isBefore(since)).count();
+  }
 }

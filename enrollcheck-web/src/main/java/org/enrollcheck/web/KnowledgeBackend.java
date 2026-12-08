@@ -18,14 +18,34 @@ import org.enrollcheck.core.knowledge.PolicyIndex;
  * @param policies where the policy indexer writes an organization's chunks
  * @param ingest whether a plugin's shared regulations are there
  * @param resources what to release at shutdown
+ * @param graph an organization's nodes, for deleting it (DR-16)
  */
 public record KnowledgeBackend(String name, Function<EnrollCheckPlugin, KnowledgeStore> stores, PolicyIndex policies,
-    Function<EnrollCheckPlugin, IngestStatus> ingest, AutoCloseable resources) implements AutoCloseable {
+    Function<EnrollCheckPlugin, IngestStatus> ingest, AutoCloseable resources,
+    org.enrollcheck.core.offboarding.OrgGraph graph) implements AutoCloseable {
+
+  /** Without a graph of its own: the policy index is the organization's graph when it is one (memory). */
+  public KnowledgeBackend(String name, Function<EnrollCheckPlugin, KnowledgeStore> stores, PolicyIndex policies,
+      Function<EnrollCheckPlugin, IngestStatus> ingest, AutoCloseable resources) {
+    this(name, stores, policies, ingest, resources, policies instanceof org.enrollcheck.core.offboarding.OrgGraph g
+        ? g : new org.enrollcheck.core.offboarding.OrgGraph() {
+          @Override
+          public long deleteBatch(org.enrollcheck.core.store.OrgId orgId, int limit) {
+            throw new UnsupportedOperationException("this knowledge backend can't delete an organization");
+          }
+
+          @Override
+          public long remaining(org.enrollcheck.core.store.OrgId orgId) {
+            throw new UnsupportedOperationException("this knowledge backend can't delete an organization");
+          }
+        });
+  }
 
   /** In memory: a plugin's corpus is always there, as it is part of the plugin. */
   public static KnowledgeBackend memory() {
-    return new KnowledgeBackend("memory", InMemoryKnowledgeStore::new, new InMemoryPolicyIndex(),
-        p -> new IngestStatus(p.corpus().passages().size(), p.corpus().passages().size()), () -> { });
+    InMemoryPolicyIndex index = new InMemoryPolicyIndex();
+    return new KnowledgeBackend("memory", InMemoryKnowledgeStore::new, index,
+        p -> new IngestStatus(p.corpus().passages().size(), p.corpus().passages().size()), () -> { }, index);
   }
 
   @Override

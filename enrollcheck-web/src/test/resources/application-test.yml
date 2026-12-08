@@ -23,3 +23,9 @@ enrollcheck:
         users:
           - { name: sam, email: sam@second-test.example, role: ORG_ADMIN }
           - { name: sky, email: sky@second-test.example, role: STAFF }
+# DR-16: no settle wait in tests; the actor tests cover SETTLE with a delay.
+---
+enrollcheck:
+  web:
+    offboarding:
+      settle-delay: 0s

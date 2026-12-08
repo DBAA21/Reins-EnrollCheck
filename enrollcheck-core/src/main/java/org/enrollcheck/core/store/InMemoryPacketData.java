@@ -186,4 +186,53 @@ public final class InMemoryPacketData implements PacketStore, ReviewStore, Audit
     return outbox.stream().filter(m -> m.orgId().equals(orgId))
         .sorted(Comparator.comparing(OutboxMessage::createdAt).reversed()).toList();
   }
+
+  /**
+   * DR-16: removes the organization's packets, reports, marks, audit events and outbox messages; answers how many per
+   * kind, named like the PostgreSQL tables.
+   */
+  public synchronized Map<String, Long> removeOrganization(OrgId orgId) {
+    Map<String, Long> out = new java.util.LinkedHashMap<>();
+    out.put("packets", remove(packets, orgId));
+    out.put("review_runs", remove(reports, orgId));
+    long marked = marks.entrySet().stream().filter(e -> e.getKey().orgId().equals(orgId))
+        .mapToLong(e -> e.getValue().size()).sum();
+    remove(marks, orgId);
+    out.put("finding_marks", marked);
+    var sessions = sessionOrg.entrySet().stream().filter(e -> e.getValue().equals(orgId)).map(Map.Entry::getKey)
+        .toList();
+    long events = sessions.stream().mapToLong(s -> this.events.getOrDefault(s, List.of()).size()).sum();
+    sessions.forEach(s -> {
+      sessionOrg.remove(s);
+      this.events.remove(s);
+    });
+    out.put("audit_events", events);
+    int before = outbox.size();
+    outbox.removeIf(m -> m.orgId().equals(orgId));
+    out.put("outbox_messages", (long) (before - outbox.size()));
+    return out;
+  }
+
+  /** DR-16: how many rows of any kind the organization still has, per kind (only kinds with any). */
+  public synchronized Map<String, Long> rowsOf(OrgId orgId) {
+    Map<String, Long> out = new java.util.LinkedHashMap<>();
+    count(out, "packets", packets.keySet().stream().filter(k -> k.orgId().equals(orgId)).count());
+    count(out, "review_runs", reports.keySet().stream().filter(k -> k.orgId().equals(orgId)).count());
+    count(out, "finding_marks", marks.keySet().stream().filter(k -> k.orgId().equals(orgId)).count());
+    count(out, "audit_events", sessionOrg.values().stream().filter(orgId::equals).count());
+    count(out, "outbox_messages", outbox.stream().filter(m -> m.orgId().equals(orgId)).count());
+    return out;
+  }
+
+  private static void count(Map<String, Long> out, String kind, long n) {
+    if (n > 0) {
+      out.put(kind, n);
+    }
+  }
+
+  private static long remove(Map<Key, ?> map, OrgId orgId) {
+    int before = map.size();
+    map.keySet().removeIf(k -> k.orgId().equals(orgId));
+    return before - map.size();
+  }
 }

@@ -73,7 +73,10 @@ class IsolationSuiteTest {
       // Settings (M5, DR-17): each organization reads and saves only its own; Org admin only.
       "GET /api/admin/settings", "PUT /api/admin/settings",
       // Organization requirements (KL-04, KL-05): each organization sees, cites and undoes only its own changes.
-      "GET /api/admin/requirements", "POST /api/admin/requirements", "DELETE /api/admin/requirements/{overrideId}");
+      "GET /api/admin/requirements", "POST /api/admin/requirements", "DELETE /api/admin/requirements/{overrideId}",
+      // Deleting an organization (DR-16): platform admins only, by exact name; the other organizations stay whole.
+      "POST /api/platform/organizations/delete", "GET /api/platform/organizations/deletions",
+      "GET /api/platform/organizations/deletions/{jobId}", "POST /api/platform/organizations/deletions/{jobId}/retry");
 
   @Autowired MockMvc mvc;
   @Autowired org.enrollcheck.core.notify.Notifier notifier;
@@ -458,6 +461,45 @@ class IsolationSuiteTest {
         .andExpect(status().isForbidden());
     attempt("GET /api/admin/users", ben, get("/api/admin/users")).andExpect(status().isForbidden());
     attempt("GET /api/admin/users", dana, get("/api/admin/users")).andExpect(status().isForbidden());
+
+    // DR-16: deleting an organization is the platform admin's only; Org admins and Staff of both are refused.
+    for (var s : List.of(alex, dana, bea, ben)) {
+      attemptJson("POST /api/platform/organizations/delete", s, post("/api/platform/organizations/delete"),
+          "{\"organizationName\":\"Other organization\"}").andExpect(status().isForbidden());
+      attempt("GET /api/platform/organizations/deletions", s, get("/api/platform/organizations/deletions"))
+          .andExpect(status().isForbidden());
+      attempt("GET /api/platform/organizations/deletions/{jobId}", s,
+          get("/api/platform/organizations/deletions/" + java.util.UUID.randomUUID())).andExpect(status().isForbidden());
+      attempt("POST /api/platform/organizations/deletions/{jobId}/retry", s,
+          post("/api/platform/organizations/deletions/" + java.util.UUID.randomUUID() + "/retry"))
+          .andExpect(status().isForbidden());
+    }
+    // The platform admin deletes a third organization; A's and B's packets, users and sessions stay.
+    attemptJson("POST /api/platform/organizations", root, post("/api/platform/organizations"), """
+        {"name":"Third organization","admin":{"name":"cy","email":"cy@third.example","password":"cy-password-123"}}
+        """).andExpect(status().isCreated());
+    String jobId = json(attemptJson("POST /api/platform/organizations/delete", root,
+        post("/api/platform/organizations/delete"), "{\"organizationName\":\"Third organization\"}")
+        .andExpect(status().isAccepted())).get("jobId").asText();
+    Instant deadline = Instant.now().plus(Duration.ofSeconds(30));
+    String state = "";
+    while (!state.equals("DONE") && Instant.now().isBefore(deadline)) {
+      state = json(attempt("GET /api/platform/organizations/deletions/{jobId}", root,
+          get("/api/platform/organizations/deletions/" + jobId)).andExpect(status().isOk())).get("state").asText();
+      Thread.sleep(50);
+    }
+    assertThat(state).isEqualTo("DONE");
+    assertThat(json(attempt("GET /api/platform/organizations/deletions", root,
+        get("/api/platform/organizations/deletions"))).toString()).contains(jobId).doesNotContain("Third organization",
+        "cy@third.example");
+    attempt("POST /api/platform/organizations/deletions/{jobId}/retry", root,
+        post("/api/platform/organizations/deletions/" + jobId + "/retry")).andExpect(status().isConflict());
+    assertThat(json(mvc.perform(get("/api/platform/organizations").session(root))).findValuesAsText("name"))
+        .contains("Test organization", "Other organization").doesNotContain("Third organization");
+    assertThat(json(mvc.perform(get("/api/packets").session(dana))).findValuesAsText("packetId"))
+        .contains(a.packetId());
+    assertThat(json(mvc.perform(get("/api/packets").session(ben))).findValuesAsText("packetId"))
+        .contains(b.packetId());
 
     // Signing out ends only that person's session.
     attempt("POST /api/auth/logout", ben, post("/api/auth/logout")).andExpect(status().is2xxSuccessful());
