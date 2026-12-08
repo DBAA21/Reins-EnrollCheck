@@ -29,6 +29,28 @@ public interface PolicyStore {
    */
   boolean requestRemoval(OrgId orgId, UUID documentId);
 
+  /**
+   * KL-02, KL-04: the result of a removal request. CITED: active requirement changes still cite the document, and it
+   * stays; REMOVED: it is REMOVING now, and the changes that cited it but no longer applied were retired.
+   */
+  sealed interface Removal {
+    record Removed(List<RequirementOverride> retired) implements Removal {}
+
+    record NotFound() implements Removal {}
+
+    record Cited(List<RequirementOverride> citing) implements Removal {}
+  }
+
+  /**
+   * As {@link #requestRemoval(OrgId, UUID)}, refused while an active requirement change cites the document. Active
+   * changes {@code superseded} accepts (they no longer apply to the current plugin) don't refuse it; they are retired
+   * with removedBy "superseded" in the same transaction. Without requirement changes in the store, the plain removal.
+   */
+  default Removal requestRemoval(OrgId orgId, UUID documentId,
+      java.util.function.Predicate<RequirementOverride> superseded) {
+    return requestRemoval(orgId, documentId) ? new Removal.Removed(List.of()) : new Removal.NotFound();
+  }
+
   /** The organization's READY passages for one plugin, in document then passage order. */
   List<PolicyPassage> readyPassages(OrgId orgId, String pluginId);
 

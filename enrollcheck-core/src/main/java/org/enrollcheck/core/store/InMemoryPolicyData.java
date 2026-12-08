@@ -15,12 +15,26 @@ import org.enrollcheck.core.store.PolicyDocument.Status;
 /**
  * Policy documents, passages and the indexing queue in memory, with the same org scoping and fencing as the
  * PostgreSQL stores. For unit tests and runs without a database. Every method is synchronized, which stands in for
- * the row locks of {@code FOR UPDATE SKIP LOCKED}.
+ * the row locks of {@code FOR UPDATE SKIP LOCKED}; {@link InMemoryRequirementData} shares this monitor, which stands in
+ * for the locks that make saving a requirement change and removing its policy document exclusive.
  */
 public final class InMemoryPolicyData implements PolicyStore, PolicyJobs {
 
   private final Map<UUID, PolicyDocument> documents = new LinkedHashMap<>();
   private final Map<UUID, List<Passage>> passages = new LinkedHashMap<>();
+  /** The requirement changes citing documents (KL-04); set by an {@link InMemoryRequirementData} on this monitor. */
+  private InMemoryRequirementData requirements;
+
+  synchronized void citedBy(InMemoryRequirementData store) {
+    this.requirements = store;
+  }
+
+  /** Whether {@code chunkId} is a passage of the organization's READY document {@code documentId} of the plugin. */
+  synchronized boolean readyPassage(OrgId orgId, String pluginId, UUID documentId, String chunkId) {
+    PolicyDocument d = find(orgId, documentId).orElse(null);
+    return d != null && d.pluginId().equals(pluginId) && d.status() == Status.READY
+        && passages.getOrDefault(documentId, List.of()).stream().anyMatch(p -> p.chunkId().equals(chunkId));
+  }
 
   @Override
   public synchronized void add(PolicyDocument document) {
@@ -45,13 +59,30 @@ public final class InMemoryPolicyData implements PolicyStore, PolicyJobs {
 
   @Override
   public synchronized boolean requestRemoval(OrgId orgId, UUID documentId) {
+    return requestRemoval(orgId, documentId, o -> false) instanceof Removal.Removed;
+  }
+
+  @Override
+  public synchronized Removal requestRemoval(OrgId orgId, UUID documentId,
+      java.util.function.Predicate<RequirementOverride> superseded) {
     PolicyDocument d = find(orgId, documentId).orElse(null);
     if (d == null || !d.status().listed()) {
-      return false;
+      return new Removal.NotFound();
     }
+    List<RequirementOverride> citing = requirements == null ? List.of() : requirements.activeCiting(orgId, documentId);
+    List<RequirementOverride> blocking = citing.stream().filter(o -> !superseded.test(o)).toList();
+    if (!blocking.isEmpty()) {
+      return new Removal.Cited(blocking);
+    }
+    List<RequirementOverride> retired = citing.isEmpty() ? List.of() : requirements.retire(citing);
+    markRemoving(orgId, documentId);
+    return new Removal.Removed(retired);
+  }
+
+  private void markRemoving(OrgId orgId, UUID documentId) {
+    PolicyDocument d = find(orgId, documentId).orElseThrow();
     // REMOVING wins: the token is cleared, so a running attempt can't record anything.
     documents.put(documentId, d.with(Status.REMOVING, d.attempts(), null, null, null, null, d.passageCount(), null));
-    return true;
   }
 
   @Override

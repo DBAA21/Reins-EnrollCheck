@@ -1,16 +1,21 @@
 package org.enrollcheck.store;
 
+import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.Clock;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import javax.sql.DataSource;
 import org.enrollcheck.api.Passage;
 import org.enrollcheck.core.store.OrgId;
 import org.enrollcheck.core.store.PolicyDocument;
 import org.enrollcheck.core.store.PolicyPassage;
 import org.enrollcheck.core.store.PolicyStore;
+import org.enrollcheck.core.store.RequirementOverride;
 
 /**
  * An organization's policy documents and passages on PostgreSQL (V7). Every statement filters by {@code org_id}
@@ -19,9 +24,15 @@ import org.enrollcheck.core.store.PolicyStore;
 public final class PgPolicyStore implements PolicyStore {
 
   private final Jdbc jdbc;
+  private final Clock clock;
 
   public PgPolicyStore(DataSource ds) {
+    this(ds, Clock.systemUTC());
+  }
+
+  public PgPolicyStore(DataSource ds, Clock clock) {
     this.jdbc = new Jdbc(ds);
+    this.clock = clock;
   }
 
   @Override
@@ -56,13 +67,52 @@ public final class PgPolicyStore implements PolicyStore {
 
   @Override
   public boolean requestRemoval(OrgId orgId, UUID documentId) {
-    // REMOVING wins: clearing the claim fences off a running indexing attempt.
-    return jdbc.update("update policy_documents set status = 'REMOVING', claim_token = null, claimed_at = null, "
-        + "not_before = null, error = null where org_id = ? and id = ? and status not in ('REMOVING', 'REMOVED')",
-        ps -> {
-          ps.setObject(1, orgId.value());
-          ps.setObject(2, documentId);
-        }) == 1;
+    return requestRemoval(orgId, documentId, o -> false) instanceof Removal.Removed;
+  }
+
+  /**
+   * One transaction, in separate statements (review M4): the document row FOR UPDATE (a requirement change being saved
+   * holds it FOR SHARE, so this waits for it, and the citing changes are read after it committed), the active changes
+   * citing it, then either the refusal or the retirement of the superseded ones and REMOVING.
+   */
+  @Override
+  public Removal requestRemoval(OrgId orgId, UUID documentId, Predicate<RequirementOverride> superseded) {
+    return jdbc.withRetry(c -> Pg.inTransaction(c, conn -> {
+      try (PreparedStatement ps = conn.prepareStatement("select id from policy_documents where org_id = ? and id = ? "
+          + "and status not in ('REMOVING', 'REMOVED') for update")) {
+        ps.setObject(1, orgId.value());
+        ps.setObject(2, documentId);
+        try (ResultSet rs = ps.executeQuery()) {
+          if (!rs.next()) {
+            return new Removal.NotFound();
+          }
+        }
+      }
+      List<RequirementOverride> citing = new ArrayList<>();
+      try (PreparedStatement ps = conn.prepareStatement("select * from requirement_overrides where org_id = ? "
+          + "and policy_document_id = ? and removed_at is null order by created_at, id for update")) {
+        ps.setObject(1, orgId.value());
+        ps.setObject(2, documentId);
+        try (ResultSet rs = ps.executeQuery()) {
+          while (rs.next()) {
+            citing.add(PgRequirementStore.row(rs));
+          }
+        }
+      }
+      List<RequirementOverride> blocking = citing.stream().filter(o -> !superseded.test(o)).toList();
+      if (!blocking.isEmpty()) {
+        return new Removal.Cited(blocking);
+      }
+      var retired = PgRequirementStore.retire(conn, citing, clock);
+      // REMOVING wins: clearing the claim fences off a running indexing attempt.
+      try (PreparedStatement ps = conn.prepareStatement("update policy_documents set status = 'REMOVING', "
+          + "claim_token = null, claimed_at = null, not_before = null, error = null where org_id = ? and id = ?")) {
+        ps.setObject(1, orgId.value());
+        ps.setObject(2, documentId);
+        ps.executeUpdate();
+      }
+      return new Removal.Removed(retired);
+    }));
   }
 
   @Override
