@@ -83,7 +83,7 @@ public final class PgRequirementStore implements RequirementStore {
       }
       var row = new RequirementOverride(UUID.randomUUID(), a.orgId(), a.pluginId(), RequirementOverride.Kind.ADD,
           OrgRequirements.orgId(highest + 1), null, null, null, null, null, null, null, a.description(),
-          a.documentType(), doc.get(), a.policyChunkId(), clock.instant(), a.createdBy(), null, null);
+          a.documentType(), doc.get(), a.policyChunkId(), now(clock), a.createdBy(), null, null);
       insert(conn, row);
       return new Saved.Done(row);
     }));
@@ -118,7 +118,7 @@ public final class PgRequirementStore implements RequirementStore {
       retire(conn, same, clock);
       var row = new RequirementOverride(UUID.randomUUID(), t.orgId(), t.pluginId(), RequirementOverride.Kind.TIGHTEN,
           t.requirementId(), t.checkKind(), t.checkField(), t.pluginUnit(), t.unit(), t.checkIndex(), t.value(),
-          t.pluginValue(), null, null, doc.get(), t.policyChunkId(), clock.instant(), t.createdBy(), null, null);
+          t.pluginValue(), null, null, doc.get(), t.policyChunkId(), now(clock), t.createdBy(), null, null);
       insert(conn, row);
       return new Saved.Done(row);
     }));
@@ -128,7 +128,7 @@ public final class PgRequirementStore implements RequirementStore {
   public boolean remove(OrgId orgId, UUID id, String removedBy) {
     return jdbc.update("update requirement_overrides set removed_at = ?, removed_by = ? "
         + "where org_id = ? and id = ? and removed_at is null", ps -> {
-          ps.setTimestamp(1, Jdbc.ts(clock.instant()));
+          ps.setTimestamp(1, Jdbc.ts(now(clock)));
           ps.setString(2, removedBy == null ? "unknown" : removedBy);
           ps.setObject(3, orgId.value());
           ps.setObject(4, id);
@@ -176,6 +176,11 @@ public final class PgRequirementStore implements RequirementStore {
         }
       }
     });
+  }
+
+  /** PostgreSQL keeps microseconds: a returned row equals the stored one on every platform. */
+  static java.time.Instant now(Clock clock) {
+    return clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
   }
 
   /** Serializes the changes of one organization and plugin: numbering, the cap and one value per check. */
@@ -255,7 +260,7 @@ public final class PgRequirementStore implements RequirementStore {
   static List<RequirementOverride> retire(Connection c, List<RequirementOverride> rows, Clock clock)
       throws SQLException {
     List<RequirementOverride> out = new ArrayList<>();
-    var now = clock.instant();
+    var now = now(clock);
     for (var o : rows) {
       try (PreparedStatement ps = c.prepareStatement("update requirement_overrides set removed_at = ?, removed_by = ? "
           + "where org_id = ? and id = ? and removed_at is null")) {
