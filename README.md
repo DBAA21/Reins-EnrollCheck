@@ -70,7 +70,8 @@ URLs must be HTTPS; private-network hosts need the platform admin's approval in 
 (comma-separated host names). Keys are stored encrypted (`ENROLLCHECK_ENCRYPTION_KEY`) and never returned. The test
 waits at most `ENROLLCHECK_WEB_CONNECTION_TEST_TIMEOUT` (default 30s) per call.
 
-Demo script: [docs/demo.md](docs/demo.md). Staff guide: [docs/staff-guide.md](docs/staff-guide.md).
+Demo script (two organizations): [docs/demo.md](docs/demo.md). User guide for staff and Org admins:
+[docs/user-guide.md](docs/user-guide.md).
 
 ## Report page
 
