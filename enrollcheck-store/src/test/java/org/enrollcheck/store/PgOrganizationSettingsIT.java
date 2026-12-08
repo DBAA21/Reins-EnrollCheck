@@ -84,6 +84,42 @@ class PgOrganizationSettingsIT {
     assertThat(orgs.saveSettings(OrgId.random(), unique("Nobody"), saved)).isFalse();
   }
 
+  private static void event(OrgId org, String session, long seq, String at, org.enrollcheck.core.model.EventType type,
+      Long in, Long out) {
+    new PgPacketData(db.dataSource()).append(org, new org.enrollcheck.core.model.TrajectoryEvent(session, seq,
+        Instant.parse(at), "session", type, java.util.Map.of(), null, in, out));
+  }
+
+  /**
+   * DR-17 with DR-15 (line S): usage months in an organization's zone, on PostgreSQL. In New York the fall DST change is
+   * on Nov 1, 2026; the month still starts at local midnight (04:00Z, EDT) and ends at the next one (05:00Z, EST).
+   */
+  @Test
+  void usageMonthsInAZoneAcrossDst() {
+    var usage = new PgUsageStore(db.dataSource());
+    var a = orgs.create(unique("Usage zone A"), "America/New_York").orgId();
+    var b = orgs.create(unique("Usage zone B"), "America/New_York").orgId();
+    String s = UUID.randomUUID().toString();
+    var started = org.enrollcheck.core.model.EventType.SESSION_STARTED;
+    var response = org.enrollcheck.core.model.EventType.LLM_RESPONSE;
+    event(a, s, 1, "2026-11-01T03:59:59Z", started, null, null);       // Oct 31, 11:59:59 PM EDT
+    event(a, s, 2, "2026-11-01T04:00:00Z", response, 10L, 1L);        // Nov 1, 12:00 AM EDT
+    event(a, s, 3, "2026-12-01T04:59:59Z", response, 20L, 2L);        // Nov 30, 11:59:59 PM EST
+    event(a, s, 4, "2026-12-01T05:00:00Z", started, null, null);      // Dec 1, 12:00 AM EST
+    event(a, s, 5, "2026-12-01T05:00:01Z", org.enrollcheck.core.model.EventType.SESSION_COMPLETED, null, null);
+    var zone = java.time.ZoneId.of("America/New_York");
+
+    assertThat(usage.monthly(a, java.time.YearMonth.of(2026, 9), java.time.YearMonth.of(2027, 1), zone)).containsExactly(
+        new org.enrollcheck.core.store.UsageStore.MonthUsage(java.time.YearMonth.of(2026, 10), 1, 0, 0, 0),
+        new org.enrollcheck.core.store.UsageStore.MonthUsage(java.time.YearMonth.of(2026, 11), 0, 2, 30, 3),
+        new org.enrollcheck.core.store.UsageStore.MonthUsage(java.time.YearMonth.of(2026, 12), 1, 0, 0, 0));
+    // The same events in UTC months: the edges fall elsewhere.
+    assertThat(usage.monthly(a, java.time.YearMonth.of(2026, 9), java.time.YearMonth.of(2027, 1))).containsExactly(
+        new org.enrollcheck.core.store.UsageStore.MonthUsage(java.time.YearMonth.of(2026, 11), 1, 1, 10, 1),
+        new org.enrollcheck.core.store.UsageStore.MonthUsage(java.time.YearMonth.of(2026, 12), 1, 1, 20, 2));
+    assertThat(usage.monthly(b, java.time.YearMonth.of(2026, 9), java.time.YearMonth.of(2027, 1), zone)).isEmpty();
+  }
+
   @Test
   void renameToAnotherOrganizationsNameChangesNothing() {
     String taken = unique("Taken");

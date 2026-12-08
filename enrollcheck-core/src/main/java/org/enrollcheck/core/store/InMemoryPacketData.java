@@ -125,8 +125,9 @@ public final class InMemoryPacketData implements PacketStore, ReviewStore, Audit
   // ---- UsageStore (DR-15)
 
   @Override
-  public synchronized List<MonthUsage> monthly(OrgId orgId, java.time.YearMonth from, java.time.YearMonth to) {
-    return usage(orgId).values().stream()
+  public synchronized List<MonthUsage> monthly(OrgId orgId, java.time.YearMonth from, java.time.YearMonth to,
+      java.time.ZoneId zone) {
+    return usage(orgId, zone).values().stream()
         .filter(u -> !u.month().isBefore(from) && !u.month().isAfter(to))
         .sorted(Comparator.comparing(MonthUsage::month)).toList();
   }
@@ -135,7 +136,7 @@ public final class InMemoryPacketData implements PacketStore, ReviewStore, Audit
   public synchronized Map<OrgId, MonthUsage> byOrganization(java.time.YearMonth month) {
     Map<OrgId, MonthUsage> out = new java.util.HashMap<>();
     for (OrgId org : new java.util.HashSet<>(sessionOrg.values())) {
-      MonthUsage u = usage(org).get(month);
+      MonthUsage u = usage(org, java.time.ZoneOffset.UTC).get(month);
       if (u != null) {
         out.put(org, u);
       }
@@ -143,7 +144,7 @@ public final class InMemoryPacketData implements PacketStore, ReviewStore, Audit
     return out;
   }
 
-  private Map<java.time.YearMonth, MonthUsage> usage(OrgId orgId) {
+  private Map<java.time.YearMonth, MonthUsage> usage(OrgId orgId, java.time.ZoneId zone) {
     Map<java.time.YearMonth, MonthUsage> out = new java.util.HashMap<>();
     for (var e : events.entrySet()) {
       if (!orgId.equals(sessionOrg.get(e.getKey()))) {
@@ -155,7 +156,7 @@ public final class InMemoryPacketData implements PacketStore, ReviewStore, Audit
         if (!review && !call) {
           continue;
         }
-        var month = java.time.YearMonth.from(ev.timestamp().atZone(java.time.ZoneOffset.UTC));
+        var month = java.time.YearMonth.from(ev.timestamp().atZone(zone));
         MonthUsage u = out.getOrDefault(month, MonthUsage.none(month));
         out.put(month, new MonthUsage(month, u.reviews() + (review ? 1 : 0), u.llmCalls() + (call ? 1 : 0),
             u.inputTokens() + (call && ev.inputTokens() != null ? ev.inputTokens() : 0),

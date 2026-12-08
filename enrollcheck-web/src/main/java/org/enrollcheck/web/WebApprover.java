@@ -25,6 +25,14 @@ public class WebApprover implements ApprovalListener {
   @FunctionalInterface
   public interface EscalationListener {
     void escalated(OrgId orgId, String packetId, Action action);
+
+    /**
+     * With the time of the event (DR-17, line S): when the request became due for escalation, from the stored row, so a
+     * notice reported again after a restart names the same time. By default the time is not used.
+     */
+    default void escalated(OrgId orgId, String packetId, Action action, java.time.Instant escalatedAt) {
+      escalated(orgId, packetId, action);
+    }
   }
 
   private EscalationListener onEscalation;
@@ -40,7 +48,7 @@ public class WebApprover implements ApprovalListener {
       held = List.copyOf(heldEscalations);
       heldEscalations.clear();
     }
-    held.forEach(r -> listener.escalated(r.orgId(), r.packetId(), r.action()));
+    held.forEach(r -> listener.escalated(r.orgId(), r.packetId(), r.action(), r.nextDueAt()));
   }
 
   /** Who is told about every stored change (the packet status). Changes reported before now are passed on first. */
@@ -87,7 +95,8 @@ public class WebApprover implements ApprovalListener {
         return;
       }
     }
-    l.escalated(row.orgId(), row.packetId(), row.action());
+    // An escalated row keeps the due time that escalated it: the time of the event, not of this call.
+    l.escalated(row.orgId(), row.packetId(), row.action(), row.nextDueAt());
   }
 
   @Override

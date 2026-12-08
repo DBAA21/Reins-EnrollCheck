@@ -53,6 +53,8 @@ public class PacketService implements DisposableBean {
   private final WebApprover approver;
   private final WebSettings web;
   private final Clock clock;
+  /** DR-17: the organization's zone, for the as-of date. */
+  private final OrgTime time;
   /** DR-13: the malware-scan hook, called on every uploaded file. */
   private final UploadScanner scanner;
   /** Report reading and packet.json writes happen here, never on an Akka thread (NFR-05). */
@@ -64,8 +66,9 @@ public class PacketService implements DisposableBean {
 
   @Autowired
   public PacketService(ReviewService reviews, PacketRepository store, WebSettings web, PacketProgress progress,
-      WebApprover approver, org.enrollcheck.core.store.OrganizationStore orgs, UploadScanner scanner) {
-    this(reviews, store, web, progress, approver, orgs, Clock.systemDefaultZone(), scanner);
+      WebApprover approver, org.enrollcheck.core.store.OrganizationStore orgs, UploadScanner scanner, Clock clock,
+      OrgTime time) {
+    this(reviews, store, web, progress, approver, orgs, clock, scanner, time);
   }
 
   /** Without live progress, a web approver or the enabled-plugin check (tests). */
@@ -80,6 +83,14 @@ public class PacketService implements DisposableBean {
 
   PacketService(ReviewService reviews, PacketRepository store, WebSettings web, PacketProgress progress,
       WebApprover approver, org.enrollcheck.core.store.OrganizationStore orgs, Clock clock, UploadScanner scanner) {
+    this(reviews, store, web, progress, approver, orgs, clock, scanner, null);
+  }
+
+  /** {@code time}: the organization's zone for the as-of date (DR-17); null in tests without one, which use UTC. */
+  PacketService(ReviewService reviews, PacketRepository store, WebSettings web, PacketProgress progress,
+      WebApprover approver, org.enrollcheck.core.store.OrganizationStore orgs, Clock clock, UploadScanner scanner,
+      OrgTime time) {
+    this.time = time;
     this.scanner = scanner;
     this.reviews = reviews;
     this.store = store;
@@ -284,7 +295,11 @@ public class PacketService implements DisposableBean {
 
     // DR-02: a UUID, never a counter.
     String packetId = UUID.randomUUID().toString();
-    LocalDate asOf = LocalDate.now(clock);
+    // DR-17: today in the organization's zone, read before any file or row is written; an unreadable zone fails the
+    // request (503, nothing written), never a silent UTC. The zone is logged with the date (NFR-07).
+    java.time.ZoneId zone = time == null ? java.time.ZoneOffset.UTC : time.zone(orgId);
+    LocalDate asOf = LocalDate.ofInstant(clock.instant(), zone);
+    log.info("Packet {} is reviewed as of {} in the time zone {}", packetId, asOf, zone.getId());
     Packet packet;
     List<String> keys = new ArrayList<>();
     List<PacketAssembler.DocumentContent> contents = new ArrayList<>();
