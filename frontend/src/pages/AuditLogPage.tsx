@@ -37,7 +37,7 @@ export function AuditLogPage() {
       {events.length === 0 ? (
         <EmptyState icon={FileText} title="No events yet">This review hasn't logged any steps.</EmptyState>
       ) : (
-        <AuditTimeline events={events} downloadUrl={api.auditDownloadUrl(packet.packetId)} />
+        <AuditTimeline events={events} findings={packet.findings} downloadUrl={api.auditDownloadUrl(packet.packetId)} />
       )}
     </>
   );

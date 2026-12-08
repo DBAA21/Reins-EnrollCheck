@@ -8,7 +8,8 @@ import { Notification } from "@/components/Notification";
 import { ReasonDialog } from "@/components/ReasonDialog";
 import { StatusTag } from "@/components/StatusTag";
 import { ACTION_STATUS, APPROVAL_REMINDER } from "@/lib/status";
-import { formatDateTime, formatTime } from "@/lib/format";
+import { formatDateTime, formatTime, plural } from "@/lib/format";
+import { issueLabels } from "@/lib/labels";
 
 // DESIGN.md pattern d: the full document request exactly as it will be saved, then "Edit draft" (UI-08),
 // "Reject" (secondary, asks for a reason) and "Approve" (primary). Read-only once decided (Outbox, pattern l).
@@ -19,11 +20,14 @@ export function ApprovalCard({
   action: a,
   onDecide,
   canDecideEscalated = false,
+  issues,
 }: {
   action: Action;
   onDecide: (decision: "APPROVE" | "REJECT", options?: { reason?: string; editedDraft?: string }) => Promise<void>;
   /** True for an Org admin. */
   canDecideEscalated?: boolean;
+  /** The packet's findings, so "Based on" names the issues by their sentence instead of their IDs. */
+  issues?: { findingId: string; summary: string }[];
 }) {
   const pending = a.status === "PENDING_APPROVAL";
   const decidable = pending || (a.status === "ESCALATED" && canDecideEscalated);
@@ -105,17 +109,7 @@ export function ApprovalCard({
       ) : (
         <div className="max-w-[680px] rounded-lg border border-hairline px-lg py-md whitespace-pre-wrap">{a.body}</div>
       )}
-      {a.findingIds.length > 0 && (
-        <p className="text-body-sm">
-          Based on {a.findingIds.length === 1 ? "issue" : "issues"}{" "}
-          {a.findingIds.map((id, i) => (
-            <span key={id}>
-              {i > 0 && ", "}
-              <Link to={`/packets/${a.packetId}#${id}`}>{id}</Link>
-            </span>
-          ))}
-        </p>
-      )}
+      <BasedOn action={a} issues={issues} />
 
       {editing ? (
         <footer className="flex flex-wrap justify-end gap-sm">
@@ -168,7 +162,10 @@ export function ApprovalCard({
         </footer>
       ) : (
         <div className="grid gap-xxs text-body-sm text-ink-muted">
-          {a.decidedBy && (
+          {a.status === "ESCALATED" ? (
+            // The notification above says why; the system's own name and reason stay in the audit log.
+            a.decidedAt && <p>Escalated at {formatDateTime(a.decidedAt)}</p>
+          ) : a.decidedBy && (
             <p>
               {a.status === "EXECUTED" ? "Approved" : ACTION_STATUS[a.status].label} by {a.decidedBy}
               {a.decidedAt ? ` at ${formatDateTime(a.decidedAt)}` : ""}
@@ -189,5 +186,32 @@ export function ApprovalCard({
         </div>
       )}
     </article>
+  );
+}
+
+/**
+ * DESIGN.md pattern d: the issues a document request is based on, as links, named by their sentence (the same
+ * sentence once). Finding IDs are internal (pattern h), so until the sentences are known it links the packet.
+ */
+function BasedOn({ action: a, issues }: { action: Action; issues?: { findingId: string; summary: string }[] }) {
+  if (a.findingIds.length === 0) return null;
+  const labels = issues ? issueLabels(a.findingIds, issues) : [];
+  if (labels.length === 0)
+    return (
+      <p className="text-body-sm">
+        Based on <Link to={`/packets/${a.packetId}`}>{plural(a.findingIds.length, "issue")} in this packet</Link>
+      </p>
+    );
+  return (
+    <div className="grid gap-xxs text-body-sm">
+      <p>Based on {labels.length === 1 ? "this issue" : "these issues"}:</p>
+      <ul className="grid gap-xxs">
+        {labels.map((l) => (
+          <li key={l.findingId}>
+            <Link to={`/packets/${a.packetId}#${l.findingId}`}>{l.summary}</Link>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }

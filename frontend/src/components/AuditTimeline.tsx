@@ -39,15 +39,107 @@ const EVENT: Record<AuditEventType, { label: string; icon: LucideIcon; actor?: s
 const OTHER = { label: "Other event", icon: FileText, actor: "EnrollCheck", group: "Automated review" };
 const eventInfo = (t: AuditEventType) => EVENT[t] ?? OTHER;
 
-const GROUPS = ["All events", "Automated review", "Second check", "Approvals", "Decisions", "Problems"];
+/**
+ * The events a person usually opens the audit log for: the review's start and end, the issues and their second
+ * check, the document requests and every decision and problem. The many lookup steps in between are one filter away.
+ */
+const MAIN_STEPS: ReadonlySet<AuditEventType> = new Set<AuditEventType>([
+  "SESSION_STARTED", "FINDING_PROPOSED", "VERDICT", "ACTION_PROPOSED", "APPROVAL_DECIDED", "REMINDER", "ESCALATED",
+  "ACTION_EXECUTED", "FINDING_REVIEWED", "FINDING_DISMISSED", "VALUE_REVEALED", "ERROR", "BUDGET_EXCEEDED", "SESSION_COMPLETED",
+]);
+const MAIN = "Issues and decisions";
+const ALL = "All events";
+const GROUPS = [MAIN, ALL, "Automated review", "Second check", "Approvals", "Decisions", "Problems"];
 
-export function AuditTimeline({ events, downloadUrl }: { events: AuditEvent[]; downloadUrl: string }) {
+export function inFilter(e: Pick<AuditEvent, "eventType">, group: string) {
+  if (group === ALL) return true;
+  if (group === MAIN) return MAIN_STEPS.has(e.eventType);
+  return eventInfo(e.eventType).group === group;
+}
+
+/** Opens on the main steps; a log that has none of them opens on every event instead of an empty list. */
+export const defaultFilter = (events: Pick<AuditEvent, "eventType">[]) => (events.some((e) => inFilter(e, MAIN)) ? MAIN : ALL);
+
+// Plain words for what each lookup step of the automated review did (DESIGN.md pattern e). The step's own name is
+// internal (pattern h) and stays in the technical details.
+const TOOL_WORDS: Record<string, (input: Record<string, unknown>) => string> = {
+  record_document_fields: () => "Noted the details of a document",
+  search_regulations: (i) => (typeof i.query === "string" && i.query ? `Searched the regulations for “${i.query}”` : "Searched the regulations"),
+  check_requirement: (i) => (typeof i.requirementId === "string" ? `Ran the checks for requirement ${i.requirementId}` : "Ran the checks for a requirement"),
+  missing_documents: () => "Looked up which documents are missing",
+  requirements_for: (i) => (typeof i.requirementId === "string" ? `Looked up requirement ${i.requirementId}` : "Looked up the requirements"),
+  citations_for: (i) => (typeof i.requirementId === "string" ? `Looked up the rules behind requirement ${i.requirementId}` : "Looked up the rules behind a requirement"),
+  submit_findings: () => "Handed in the issues it found",
+  submit_revisions: () => "Handed in its revised issues",
+  submit_verdicts: () => "Recorded the second check's answers",
+};
+
+const CHECK_WORDS: Record<string, string> = {
+  presence: "on file",
+  signature: "signed",
+  expiry: "still valid",
+  deadline: "on time",
+  consistency: "matches the other documents",
+};
+
+/**
+ * The one-line summary of an event. The server writes it; where it only says "Looked up information", the payload
+ * says what was looked up. A requirement check names which check it was when the payload says so.
+ */
+export function eventSummary(
+  e: Pick<AuditEvent, "eventType" | "summary" | "payload">,
+  findings: { findingId: string; summary: string }[] = [],
+): string {
+  // An issue is named by its sentence, not its internal ID (DESIGN.md pattern h); the ID stays in the details.
+  return namedIssues(plainSummary(e), findings);
+}
+
+function namedIssues(text: string, findings: { findingId: string; summary: string }[]) {
+  let out = text;
+  for (const f of [...findings].sort((a, b) => b.findingId.length - a.findingId.length)) {
+    if (!f.findingId || !out.includes(f.findingId)) continue;
+    const quoted = `“${f.summary.trim().replace(/\.$/, "")}”`;
+    out = out.split(`issue ${f.findingId}`).join(`the issue ${quoted}`).split(f.findingId).join(quoted);
+  }
+  return out;
+}
+
+function plainSummary(e: Pick<AuditEvent, "eventType" | "summary" | "payload">): string {
+  const p = (e.payload && typeof e.payload === "object" ? e.payload : {}) as Record<string, unknown>;
+  if (e.eventType === "TOOL_CALL" && /^looked up information/i.test(e.summary.trim()) && typeof p.tool === "string") {
+    const words = TOOL_WORDS[p.tool];
+    if (words) {
+      const input = (p.input && typeof p.input === "object" ? p.input : {}) as Record<string, unknown>;
+      return words(input) + (p.isError === true ? " (it didn't work)" : "");
+    }
+  }
+  if (e.eventType === "RULE_RESULT") {
+    // The check's kind: a `checkKind` field when the server sends one, else the suffix of the rule's ID ("R-1:presence").
+    const raw = typeof p.checkKind === "string" ? p.checkKind : typeof p.ruleId === "string" ? p.ruleId.split(":")[1] : undefined;
+    const kind = raw ? CHECK_WORDS[raw] : undefined;
+    const doc = typeof p.documentLabel === "string" && p.documentLabel ? p.documentLabel : undefined;
+    const extra = [kind && `check: ${kind}`, doc].filter(Boolean).join(", ");
+    if (extra && !e.summary.includes(extra)) return `${e.summary} (${extra})`;
+  }
+  return e.summary;
+}
+
+export function AuditTimeline({
+  events,
+  downloadUrl,
+  findings = [],
+}: {
+  events: AuditEvent[];
+  downloadUrl: string;
+  /** The packet's findings, so summaries name an issue by its sentence. */
+  findings?: { findingId: string; summary: string }[];
+}) {
   const [newestFirst, setNewestFirst] = useState(false);
-  const [group, setGroup] = useState("All events");
+  const [group, setGroup] = useState(() => defaultFilter(events));
 
   const days = useMemo(() => {
     const list = events
-      .filter((e) => group === "All events" || eventInfo(e.eventType).group === group)
+      .filter((e) => inFilter(e, group))
       .sort((a, b) => (newestFirst ? b.seq - a.seq : a.seq - b.seq));
     const byDay = new Map<string, AuditEvent[]>();
     for (const e of list) {
@@ -94,7 +186,7 @@ export function AuditTimeline({ events, downloadUrl }: { events: AuditEvent[]; d
           <h2 className="text-heading-sm">{day}</h2>
           <ol className="overflow-hidden rounded-lg border border-hairline">
             {list.map((e) => (
-              <AuditRow key={e.seq} event={e} />
+              <AuditRow key={e.seq} event={e} findings={findings} />
             ))}
           </ol>
         </section>
@@ -103,7 +195,7 @@ export function AuditTimeline({ events, downloadUrl }: { events: AuditEvent[]; d
   );
 }
 
-function AuditRow({ event: e }: { event: AuditEvent }) {
+function AuditRow({ event: e, findings }: { event: AuditEvent; findings: { findingId: string; summary: string }[] }) {
   const [open, setOpen] = useState(false);
   const meta = eventInfo(e.eventType);
   const Icon = e.eventType === "VERDICT" && /reject|disagree/i.test(e.summary) ? ShieldAlert : meta.icon;
@@ -111,7 +203,8 @@ function AuditRow({ event: e }: { event: AuditEvent }) {
   const detailsId = `audit-details-${e.seq}`;
   const toggle = open ? "Hide technical details" : "Show technical details";
   // DESIGN.md pattern e: one compact row; a summary that only repeats the label isn't shown twice.
-  const summary = e.summary.trim() === meta.label ? "" : e.summary;
+  const text = eventSummary(e, findings);
+  const summary = text.trim() === meta.label ? "" : text;
   return (
     <li className="border-b border-hairline last:border-b-0">
       <div className="grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-md py-xxs pr-xxs pl-lg">

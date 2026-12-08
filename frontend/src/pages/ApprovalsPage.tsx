@@ -32,6 +32,10 @@ export function ApprovalsPage() {
   const [selected, setSelected] = useState<string | null>(null);
   const sideBySide = useMediaQuery("(min-width: 1024px)");
   const orgAdmin = useRole() === "ORG_ADMIN";
+  const loaded = data.state === "ready" ? data.data : [];
+  const shownTab = TABS.find((t) => t.id === tab)!;
+  const shownList = loaded.filter((a) => shownTab.states.includes(a.status));
+  const issues = usePacketIssues((shownList.find((a) => a.actionId === selected) ?? (sideBySide ? shownList[0] : undefined))?.packetId);
 
   if (data.state === "loading") return <><PageHeader title="Approvals" /><LoadingRows label="Loading approvals" /></>;
   if (data.state === "error")
@@ -102,7 +106,7 @@ export function ApprovalsPage() {
                           </Button>
                         </div>
                       )}
-                      <ApprovalCard action={current} canDecideEscalated={orgAdmin} onDecide={(d, o) => decide(current, d, o)} />
+                      <ApprovalCard action={current} issues={issues} canDecideEscalated={orgAdmin} onDecide={(d, o) => decide(current, d, o)} />
                     </div>
                   )}
                 </div>
@@ -113,6 +117,15 @@ export function ApprovalsPage() {
       </Tabs>
     </>
   );
+}
+
+/**
+ * The findings of the packet a document request belongs to, so the preview can name the issues it is based on
+ * (DESIGN.md pattern d) instead of showing their IDs. Undefined while loading or when the packet can't be loaded.
+ */
+export function usePacketIssues(packetId: string | undefined) {
+  const p = useLoad((api) => (packetId ? api.getPacket(packetId).then((x) => x.findings) : Promise.resolve(undefined)), [packetId]);
+  return p.state === "ready" ? p.data : undefined;
 }
 
 /**

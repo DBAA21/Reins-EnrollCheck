@@ -10,11 +10,13 @@ import { MaskedValue } from "@/components/MaskedValue";
 import { ReasonDialog } from "@/components/ReasonDialog";
 import { StatusTag, TONE_TEXT } from "@/components/StatusTag";
 import { NO_VALID_CITATION, citationSource, findingStatus, secondCheck, unsupported } from "@/lib/status";
+import { documentName, ruleRef } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 
 // DESIGN.md pattern b: status + what's wrong, which document, citation, evidence, second check.
 export function FindingRow({
   finding: f,
+  others = [],
   packet,
   onOpenCitation,
   onMarkReviewed,
@@ -22,19 +24,26 @@ export function FindingRow({
   onDismiss,
   showDocument = false,
 }: {
-  /** UI-07: offered once the review has finished (DESIGN.md pattern b). */
-  onDismiss?: (findingId: string, reason: string) => Promise<void>;
+  /** UI-07: offered once the review has finished (DESIGN.md pattern b). Gets every finding the row stands for. */
+  onDismiss?: (findingIds: string[], reason: string) => Promise<void>;
   /** True where the group title doesn't already name the document (the "Needs a human look" group). */
   showDocument?: boolean;
   finding: Finding;
+  /** Findings that say the same thing (the same missing document): the row shows them once, with all citations. */
+  others?: Finding[];
   packet: Packet;
-  onOpenCitation: (c: Citation, opener: HTMLElement) => void;
+  /** `finding` is the one the citation belongs to. */
+  onOpenCitation: (c: Citation, opener: HTMLElement, finding: Finding) => void;
   onMarkReviewed: (findingId: string, note: string) => Promise<void>;
   onReveal: (kind: SensitiveKind, label: string) => void;
 }) {
   const isUnsupported = unsupported(f);
   const doc = packet.documents.find((d) => d.documentId === f.documentId);
   const check = secondCheck(f.status);
+  const all = [f, ...others];
+  const citations = all
+    .flatMap((x) => x.citations.filter((c) => c.resolves).map((c) => ({ c, owner: x })))
+    .filter((x, i, list) => list.findIndex((y) => y.c.chunkId === x.c.chunkId && y.c.ruleId === x.c.ruleId) === i);
 
   return (
     <li
@@ -49,27 +58,25 @@ export function FindingRow({
         {isUnsupported && <StatusTag status={NO_VALID_CITATION} />}
         <p className="text-body-medium">{f.summary}</p>
       </div>
-      {showDocument && <p className="text-body-sm text-ink-muted">{doc ? doc.label : "Not in packet"}</p>}
+      {showDocument && <p className="text-body-sm text-ink-muted">{doc ? documentName(doc) : "Not in packet"}</p>}
 
       <div className="grid gap-xxs text-body-sm">
         {isUnsupported ? (
           <p>No rule was found for this issue. Check it yourself before acting on it.</p>
         ) : (
-          f.citations
-            .filter((c) => c.resolves)
-            .map((c) => (
-              <p key={c.chunkId}>
-                <span className="text-body-sm-medium">{citationSource(c)}: </span>
-                <button
-                  type="button"
-                  className="cursor-pointer text-left text-ink underline decoration-1 underline-offset-3 hover:decoration-2"
-                  onClick={(e) => onOpenCitation(c, e.currentTarget)}
-                >
-                  {c.ruleName}
-                </button>
-                <span className="text-ink-muted"> · Rule {c.ruleId} · {c.sectionLabel}</span>
-              </p>
-            ))
+          citations.map(({ c, owner }) => (
+            <p key={`${owner.findingId}|${c.chunkId}`}>
+              <span className="text-body-sm-medium">{citationSource(c)}: </span>
+              <button
+                type="button"
+                className="cursor-pointer text-left text-ink underline decoration-1 underline-offset-3 hover:decoration-2"
+                onClick={(e) => onOpenCitation(c, e.currentTarget, owner)}
+              >
+                {c.ruleName}
+              </button>
+              <span className="text-ink-muted"> · Rule {ruleRef(c.ruleId)} · {c.sectionLabel}</span>
+            </p>
+          ))
         )}
       </div>
 
@@ -107,7 +114,7 @@ export function FindingRow({
             help="Your name and reason are saved in the audit log."
             missing="Write why this issue is wrong before dismissing it."
             action="Dismiss issue"
-            onConfirm={(reason) => onDismiss(f.findingId, reason)}
+            onConfirm={(reason) => onDismiss(all.map((x) => x.findingId), reason)}
           />
         </div>
       )}
@@ -116,12 +123,19 @@ export function FindingRow({
 }
 
 function Evidence({ finding: f, packet, onReveal }: { finding: Finding; packet: Packet; onReveal: (k: SensitiveKind, l: string) => void }) {
-  const label = (id: string | null) => packet.documents.find((d) => d.documentId === id)?.label ?? "the packet";
+  const doc = (id: string | null) => packet.documents.find((d) => d.documentId === id);
+  const label = (id: string | null) => {
+    const d = doc(id);
+    return d ? documentName(d) : "the packet";
+  };
   return (
     <ul className="grid gap-xxs text-body-sm">
       {f.evidence.map((e, i) => {
         if (e.packetDocuments) {
-          const names = e.packetDocuments.map((id) => packet.documents.find((d) => d.documentId === id)?.label ?? id);
+          // Names, never the internal document IDs (DESIGN.md pattern h); a document the packet doesn't list is counted.
+          const found = e.packetDocuments.map(doc).filter((d) => d !== undefined).map(documentName);
+          const unknown = e.packetDocuments.length - found.length;
+          const names = unknown > 0 ? [...found, found.length ? `${unknown} more` : `${unknown} ${unknown === 1 ? "document" : "documents"}`] : found;
           return <li key={i} className="text-ink-muted">Looked in: {names.join(", ") || "no documents"}</li>;
         }
         const where = `${e.page ? `Page ${e.page} of ` : ""}${label(e.documentId)}`;
