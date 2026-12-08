@@ -15,6 +15,7 @@ public final class InMemoryOrganizationStore implements OrganizationStore {
   private final InMemoryUserStore users;
   private final Map<OrgId, Organization> orgs = new ConcurrentHashMap<>();
   private final Map<OrgId, Set<String>> plugins = new ConcurrentHashMap<>();
+  private final Map<OrgId, OrganizationSettings> settings = new ConcurrentHashMap<>();
 
   /** Without users: {@link #createWithFirstAdmin} is then unavailable. */
   public InMemoryOrganizationStore(Clock clock) {
@@ -28,17 +29,18 @@ public final class InMemoryOrganizationStore implements OrganizationStore {
   }
 
   @Override
-  public synchronized Organization create(String name) {
+  public synchronized Organization create(String name, String timeZone) {
     if (orgs.values().stream().anyMatch(o -> o.name().equalsIgnoreCase(name))) {
       throw new DuplicateNameException(name);
     }
     var org = new Organization(OrgId.random(), name, clock.instant());
     orgs.put(org.orgId(), org);
+    settings.put(org.orgId(), OrganizationSettings.zoneOnly(timeZone));
     return org;
   }
 
   @Override
-  public Organization createWithFirstAdmin(String name, Set<String> plugins,
+  public Organization createWithFirstAdmin(String name, Set<String> plugins, String timeZone,
       java.util.function.Function<OrgId, UserAccount> firstAdmin) {
     if (users == null) {
       throw new IllegalStateException("this store was built without a user store");
@@ -54,6 +56,7 @@ public final class InMemoryOrganizationStore implements OrganizationStore {
           throw new UserStore.DuplicateEmailException(admin.email());
         }
         orgs.put(org.orgId(), org);
+        settings.put(org.orgId(), OrganizationSettings.zoneOnly(timeZone));
         plugins.forEach(p -> setPluginEnabled(org.orgId(), p, true));
         users.create(admin);
         return org;
@@ -64,6 +67,27 @@ public final class InMemoryOrganizationStore implements OrganizationStore {
   @Override
   public Optional<Organization> find(OrgId orgId) {
     return Optional.ofNullable(orgs.get(orgId));
+  }
+
+  @Override
+  public synchronized Optional<OrganizationSettings> settings(OrgId orgId) {
+    return orgs.containsKey(orgId) ? Optional.of(settings.getOrDefault(orgId, OrganizationSettings.NONE))
+        : Optional.empty();
+  }
+
+  @Override
+  public synchronized boolean saveSettings(OrgId orgId, String name, OrganizationSettings next) {
+    Organization old = orgs.get(orgId);
+    if (old == null) {
+      return false;
+    }
+    // Another organization's name only: changing the case of one's own name is a rename like any other.
+    if (orgs.values().stream().anyMatch(o -> !o.orgId().equals(orgId) && o.name().equalsIgnoreCase(name))) {
+      throw new DuplicateNameException(name);
+    }
+    orgs.put(orgId, new Organization(orgId, name, old.createdAt()));
+    settings.put(orgId, next);
+    return true;
   }
 
   @Override
