@@ -560,8 +560,8 @@ public final class SessionActor {
     if (verified.isEmpty()) {
       return List.of();
     }
-    String list = verified.stream().map(f -> "- " + f.description() + " (" + f.requirementId() + ")")
-        .collect(Collectors.joining("\n"));
+    String list = draftList(verified, id -> plugin.requirements().requirement(id).map(Requirement::documentType)
+        .orElse(null));
     List<Action> out = new ArrayList<>();
     int n = 1;
     for (ActionType t : plugin.actionsRequiringApproval().stream()
@@ -574,6 +574,29 @@ public final class SessionActor {
       out.add(a);
     }
     return out;
+  }
+
+  /**
+   * The draft's list of issues, one line per issue, as the recipient reads it: no internal ids. A document reported
+   * missing by more than one requirement (say a checklist requirement and an organization's added one for the same
+   * document type) is listed once, as is any line that repeats word for word. {@code documentTypeOf}: a requirement
+   * id's document type, or null.
+   */
+  static String draftList(List<Finding> verified, java.util.function.Function<String, String> documentTypeOf) {
+    Set<String> seen = new java.util.HashSet<>();
+    List<String> lines = new ArrayList<>();
+    for (Finding f : verified) {
+      String line = "- " + f.description();
+      String type = f.type() == FindingType.MISSING ? documentTypeOf.apply(f.requirementId()) : null;
+      boolean fresh = seen.add("line:" + line);
+      if (type != null) {
+        fresh = seen.add("missing:" + type) && fresh;
+      }
+      if (fresh) {
+        lines.add(line);
+      }
+    }
+    return String.join("\n", lines);
   }
 
   /** Wait mode: ask for each decision in turn. Hand-off mode: store the requests and end. */

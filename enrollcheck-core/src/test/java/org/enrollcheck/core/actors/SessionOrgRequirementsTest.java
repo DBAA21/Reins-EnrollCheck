@@ -122,6 +122,27 @@ class SessionOrgRequirementsTest {
         "requirementId", "ORG-1", "kind", "ADD", "check", "presence", "policyChunkId", OWN.chunkId())));
   }
 
+  /**
+   * Demo polish P1/P3: an added requirement for a document the checklist already requires reports the same missing
+   * document; the document request lists it once, and names no packet id or requirement id.
+   */
+  @Test
+  void theDocumentRequestListsAMissingDocumentOnceAndNoInternalIds() throws Exception {
+    var sameDocument = new OrgRequirement.Added("override-2", "ORG-1", "Second proof of identity rule", "id_proof",
+        OWN.chunkId());
+    var report = done(submit(nothingFound(packet), ORG_A, KNOWLEDGE_A,
+        OrgRequirements.of(ORG_A, FakePlugin.ID, List.of(sameDocument))));
+
+    assertThat(report.findings()).filteredOn(f -> f.status() == FindingStatus.VERIFIED)
+        .extracting(f -> f.requirementId()).contains("FP-01", "ORG-1");
+    assertThat(report.actions()).singleElement().satisfies(a -> {
+      assertThat(a.findingIds()).contains("FP-01:presence#1", "ORG-1:presence#1");
+      String draft = a.draft();
+      assertThat(draft.split("Proof of identity is missing from the packet", -1)).hasSize(2);
+      assertThat(draft).doesNotContain("FP-01").doesNotContain("ORG-1");
+    });
+  }
+
   @Test
   void withoutChangesTheSessionStartedEventHasNoOrgRequirements() throws Exception {
     var report = done(submit(nothingFound(packet), ORG_A, KNOWLEDGE_A, OrgRequirements.NONE));

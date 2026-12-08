@@ -35,6 +35,13 @@ class LibraryCardPluginTest {
         .containsExactly("applicantName", "residency", "email");
   }
 
+  /** Demo polish P1: the email to the applicant names no packet id. */
+  @Test
+  void theDocumentRequestNamesNoPacketId() {
+    assertThat(new LibraryCardPlugin().actionsRequiringApproval()).singleElement()
+        .satisfies(a -> assertThat(a.draftTemplate()).contains("{{findings}}").doesNotContain("{{packetId}}"));
+  }
+
   @Test
   void proofOfAddressPresentPasses() {
     var results = PluginTestKit.runRules(new LibraryCardPlugin(),

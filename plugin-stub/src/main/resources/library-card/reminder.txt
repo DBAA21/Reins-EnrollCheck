@@ -1,6 +1,6 @@
 Hello,
 
-Thank you for applying for a library card. Before we can issue it, packet {{packetId}} needs the following:
+Thank you for applying for a library card. Before we can issue it, we need the following:
 
 {{findings}}
 

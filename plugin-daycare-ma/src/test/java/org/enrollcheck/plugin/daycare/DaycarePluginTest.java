@@ -39,6 +39,14 @@ class DaycarePluginTest {
         .satisfies(a -> assertThat(a.draftTemplate()).contains("{{findings}}").contains("{{packetId}}"));
   }
 
+  /** Demo polish P1: the email to the family holds no staff-only note; staff see that note outside the email. */
+  @Test
+  void theDocumentRequestHasNoStaffOnlyNote() {
+    assertThat(new DaycarePlugin().actionsRequiringApproval()).singleElement()
+        .satisfies(a -> assertThat(a.draftTemplate()).doesNotContain("staff review").doesNotContain("(This is a draft")
+            .endsWith("Program enrollment staff\n"));
+  }
+
   @Test
   void completeSamplePassesEveryRule() throws Exception {
     var packet = PluginTestKit.loadPacket(SAMPLES.resolve("complete"));
