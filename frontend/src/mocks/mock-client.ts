@@ -464,7 +464,10 @@ export class MockApiClient implements ApiClient {
     await wait(400);
     const a = this.actions.find((x) => x.actionId === actionId);
     if (!a) throw new Error("not-found");
-    if (a.status !== "PENDING_APPROVAL") throw new Error("not-pending");
+    // Same answers as the server (ApprovalController): an escalated request is for an Org admin only.
+    if (a.status === "ESCALATED" && this.user.role !== "ORG_ADMIN")
+      throw new ApiError(403, "This document request was escalated. Only an Org admin can decide it now.");
+    if (a.status !== "PENDING_APPROVAL" && a.status !== "ESCALATED") throw new ApiError(409, "Someone already decided on this document request.");
     a.decidedBy = this.user.name;
     a.decidedAt = new Date().toISOString();
     if (d.decision === "REJECT") {
