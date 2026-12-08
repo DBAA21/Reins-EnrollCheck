@@ -106,6 +106,22 @@ public class PacketProgress implements DisposableBean {
     }
   }
 
+  /** DR-16: forgets these packets' phases and ends their followers' streams (their organization is being deleted). */
+  public void forget(java.util.Collection<String> packetIds) {
+    for (String id : packetIds) {
+      phases.remove(id);
+      List<SseEmitter> list = followers.remove(id);
+      if (list != null) {
+        sender.execute(() -> list.forEach(SseEmitter::complete));
+      }
+    }
+  }
+
+  /** Whether a phase is held for the packet. For tests. */
+  boolean holds(String packetId) {
+    return phases.containsKey(packetId);
+  }
+
   @Override
   public void destroy() {
     followers.values().forEach(list -> list.forEach(SseEmitter::complete));

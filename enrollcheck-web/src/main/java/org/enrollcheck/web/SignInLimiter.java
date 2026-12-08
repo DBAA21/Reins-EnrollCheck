@@ -64,7 +64,7 @@ public class SignInLimiter {
   /** Records the attempt, then decides whether it may go on. */
   public Start begin(String email, String remoteAddress) {
     Instant now = clock.instant();
-    String account = keys.of("email:" + (email == null ? "" : email.strip().toLowerCase(Locale.ROOT)));
+    String account = accountKey(email);
     String ip = keys.of("ip:" + (remoteAddress == null ? "" : remoteAddress));
     UUID id = store.start(account, ip, now, now.minus(retention));
     var c = store.counts(account, ip, now.minus(window), id);
@@ -82,6 +82,14 @@ public class SignInLimiter {
       return new Locked(left.compareTo(Duration.ofSeconds(1)) < 0 ? Duration.ofSeconds(1) : left);
     }
     return new Allowed(id);
+  }
+
+  /**
+   * The pseudonym an email's attempts are stored under (the lower-cased, stripped email). DR-16 deletes a deleted
+   * organization's users' attempts by it.
+   */
+  public String accountKey(String email) {
+    return keys.of("email:" + (email == null ? "" : email.strip().toLowerCase(Locale.ROOT)));
   }
 
   public void succeeded(Allowed a) {

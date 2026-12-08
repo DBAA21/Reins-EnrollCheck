@@ -106,6 +106,12 @@ public class StoreConfig {
     org.enrollcheck.core.store.ModelConnectionStore modelConnectionStore(PgDatabase db) {
       return new org.enrollcheck.store.PgModelConnectionStore(db.dataSource());
     }
+
+    /** DR-16: deleting an organization (its job queue and the guarded delete function). */
+    @Bean
+    org.enrollcheck.core.offboarding.OffboardingStore offboardingStore(PgDatabase db) {
+      return new org.enrollcheck.store.PgOffboardingStore(db.dataSource());
+    }
   }
 
   @Configuration
@@ -118,7 +124,7 @@ public class StoreConfig {
     }
 
     @Bean
-    OrganizationStore organizationStore(Clock clock, InMemoryUserStore users) {
+    InMemoryOrganizationStore organizationStore(Clock clock, InMemoryUserStore users) {
       return new InMemoryOrganizationStore(clock, users);
     }
 
@@ -141,18 +147,31 @@ public class StoreConfig {
     }
 
     @Bean
-    org.enrollcheck.core.store.SignInAttemptStore signInAttemptStore() {
+    org.enrollcheck.core.store.InMemorySignInAttemptStore signInAttemptStore() {
       return new org.enrollcheck.core.store.InMemorySignInAttemptStore();
     }
 
     @Bean
-    org.enrollcheck.core.approval.ApprovalStore approvalStore(org.enrollcheck.core.store.InMemoryPacketData data) {
+    org.enrollcheck.core.approval.InMemoryApprovalStore approvalStore(org.enrollcheck.core.store.InMemoryPacketData data) {
       return new org.enrollcheck.core.approval.InMemoryApprovalStore(data);
     }
 
     @Bean
-    org.enrollcheck.core.store.ModelConnectionStore modelConnectionStore() {
+    org.enrollcheck.core.store.InMemoryModelConnectionStore modelConnectionStore() {
       return new org.enrollcheck.core.store.InMemoryModelConnectionStore();
+    }
+
+    /** DR-16: deleting an organization from every in-memory store (parity with PostgreSQL). */
+    @Bean
+    org.enrollcheck.core.offboarding.OffboardingStore offboardingStore(InMemoryOrganizationStore orgs,
+        InMemoryUserStore users, org.enrollcheck.core.store.InMemoryPacketData packets,
+        org.enrollcheck.core.store.InMemoryPolicyData policies,
+        org.enrollcheck.core.store.InMemoryRequirementData requirements,
+        org.enrollcheck.core.approval.InMemoryApprovalStore approvals,
+        org.enrollcheck.core.store.InMemoryModelConnectionStore models,
+        org.enrollcheck.core.store.InMemorySignInAttemptStore attempts) {
+      return new org.enrollcheck.core.offboarding.InMemoryOffboardingStore(orgs, users, packets, policies,
+          requirements, approvals, models, attempts);
     }
   }
 

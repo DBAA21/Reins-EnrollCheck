@@ -224,6 +224,9 @@ public class PacketService implements DisposableBean {
     return org.enrollcheck.core.store.OrgId.of(p.orgId());
   }
 
+  /** DR-16: what a new packet of an organization that is being deleted is told. */
+  static final String ORGANIZATION_DELETED = "This organization is being deleted.";
+
   /** One uploaded file: its name as the browser sent it, and its bytes. */
   public record Upload(String fileName, byte[] bytes) {}
 
@@ -271,6 +274,10 @@ public class PacketService implements DisposableBean {
 
   private StoredPacket create(org.enrollcheck.core.store.OrgId orgId, String pluginId, Map<String, String> applicant,
       Map<String, String> documentTypes, List<Upload> uploads, String rerunOf) {
+    if (orgs != null && !orgs.active(orgId)) {
+      // DR-16: nothing new for an organization that is being deleted.
+      throw new ConflictException(ORGANIZATION_DELETED);
+    }
     EnrollCheckPlugin plugin = reviews.registry().find(pluginId == null ? "" : pluginId)
         .orElseThrow(() -> new UploadException("Choose one of the installed checklists."));
     if (orgs != null && !orgs.enabledPlugins(orgId).contains(plugin.id())) {

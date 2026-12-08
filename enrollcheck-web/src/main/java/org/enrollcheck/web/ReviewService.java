@@ -371,6 +371,21 @@ public class ReviewService implements DisposableBean {
     system.approvals().ifPresent(a -> a.tell(new org.enrollcheck.core.actors.ApprovalActor.Open(orgId, actionIds)));
   }
 
+  /**
+   * DR-16: stops the organization's running and queued reviews and drops its approval requests' timers. The stage
+   * completes once both actors have done so, or fails after {@code wait}.
+   */
+  public CompletionStage<Void> stopOrganization(org.enrollcheck.core.store.OrgId orgId, Duration wait) {
+    var sessions = AskPattern.<ReviewSupervisor.Command, Integer>ask(system.supervisor(),
+        r -> new ReviewSupervisor.StopOrganization(orgId, r), wait, system.system().scheduler());
+    CompletionStage<?> timers = system.approvals().<CompletionStage<?>>map(a ->
+        AskPattern.<org.enrollcheck.core.actors.ApprovalActor.Command, akka.Done>ask(a,
+            r -> new org.enrollcheck.core.actors.ApprovalActor.ForgetOrganization(orgId, r), wait,
+            system.system().scheduler()))
+        .orElse(CompletableFuture.completedFuture(null));
+    return sessions.thenCombine(timers, (s, t) -> (Void) null);
+  }
+
   /** DR-06: whether Akka runs its own JVM shutdown hook (it must not; Spring's hook drives the order). */
   boolean akkaShutdownHookEnabled() {
     return system.system().settings().config().getBoolean("akka.coordinated-shutdown.run-by-jvm-shutdown-hook");

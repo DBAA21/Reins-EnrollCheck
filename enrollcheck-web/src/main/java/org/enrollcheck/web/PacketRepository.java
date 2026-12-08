@@ -248,6 +248,13 @@ public class PacketRepository {
     }));
   }
 
+  /** DR-16: drops the organization's cached findings and page text. */
+  public void evict(OrgId orgId) {
+    String prefix = orgId + "|";
+    interim.keySet().removeIf(k -> k.startsWith(prefix));
+    loaded.keySet().removeIf(k -> k.startsWith(prefix));
+  }
+
   /** Removes files of an upload that was refused before its packet was saved. */
   public void deleteFiles(OrgId orgId, List<String> keys) {
     keys.forEach(k -> files.delete(orgId.toString(), k));

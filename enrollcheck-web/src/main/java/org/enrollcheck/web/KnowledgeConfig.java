@@ -46,6 +46,7 @@ public class KnowledgeConfig {
     var policies = new Neo4jPolicyIndex(graph, embedder);
     policies.ensureSchema();
     return new KnowledgeBackend("neo4j", p -> new Neo4jKnowledgeStore(graph, embedder, p), policies,
-        p -> IngestStatus.of(graph, p.id()), driver::close);
+        p -> IngestStatus.of(graph, p.id()), driver::close,
+        new org.enrollcheck.core.knowledge.Neo4jOrgGraph(graph));
   }
 }

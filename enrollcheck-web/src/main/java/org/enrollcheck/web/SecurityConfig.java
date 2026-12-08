@@ -41,9 +41,11 @@ public class SecurityConfig {
     return new BCryptPasswordEncoder();
   }
 
+  /** DR-16: a user of an organization that is being deleted can't sign in (answered like an unknown email). */
   @Bean
-  UserDetailsService users(UserStore users) {
-    return email -> users.findByEmail(email).map(SignedInUser::new)
+  UserDetailsService users(UserStore users, org.enrollcheck.core.store.OrganizationStore orgs) {
+    return email -> users.findByEmail(email).filter(u -> u.orgId() == null || orgs.active(u.orgId()))
+        .map(SignedInUser::new)
         .orElseThrow(() -> new UsernameNotFoundException("no account"));
   }
 
@@ -54,6 +56,7 @@ public class SecurityConfig {
 
   @Bean
   SecurityFilterChain api(HttpSecurity http, SecurityContextRepository contexts, UserStore users,
+      org.enrollcheck.core.store.OrganizationStore orgs,
       @Value("${enrollcheck.web.allowed-origins:}") List<String> allowedOrigins,
       @Value("${enrollcheck.web.content-security-policy:}") String contentSecurityPolicy) throws Exception {
     String platformAdmin = Role.PLATFORM_ADMIN.name();
@@ -63,7 +66,7 @@ public class SecurityConfig {
         .addFilterBefore(new OriginCheck(allowedOrigins.stream().filter(o -> !o.isBlank()).toList()),
             org.springframework.security.web.context.SecurityContextHolderFilter.class)
         // AC-04, AC-06: the account is read again on every request, before any role check.
-        .addFilterAfter(new CurrentAccountFilter(users),
+        .addFilterAfter(new CurrentAccountFilter(users, orgs),
             org.springframework.security.web.context.SecurityContextHolderFilter.class)
         // DR-07: requestId (first, so refused requests are logged too) and orgId on every log line of the request,
         // and one access line per API request.
