@@ -268,6 +268,18 @@ The owner accepted every recommendation of the line A plan and its staff review 
 | Original file while a request waits (owner, 2026-12-06) | settled | In hand-off mode a Needs approval packet's review has finished, so its original file opens (as a download) and the opening is logged as a reveal | The 409 assumed the review was still running |
 | Known limits | open | Reconcile reads every FAILED packet at each start (O(failed packets)); a reconciled request from an old report catches up its reminders and escalates at once, so the first hand-off deploy can send a burst of escalation notices; one node only (the singletons); DR-17 time zones (months and due times are UTC until then) | |
 
+
+## Lines S and R: the M5 close-out (owner, 2026-12-07)
+
+The owner accepted both plans, both staff reviews and every recommended default. Each line records its own detailed decisions in its own section when it lands; this section fixes what both lines share, before either starts.
+
+| Topic | Status | Choice | Reason |
+|---|---|---|---|
+| Scope | settled | **Line S** (branch `m5-org-settings`): organization settings (the Settings screen's API), DR-17 time zones end to end, including the add-only frontend display in the organization's zone, and escalation contacts. **Line R** (branch `m5-org-requirements`): organization requirements, KL-04 (partly: "more contacts" waits for a plugin-api 1.5.0 slice) and KL-05, and UI-14's "Your policy" label in the browser. Afterwards, in order: DR-16 offboarding, then the M5 docs (user guide with an admin part, two-organization demo script), then the paid evaluation runs, which wait for the owner's cost approval | Requirements section 17, M3 and M5 |
+| Who owns what | settled | S owns date semantics: the as-of date (`OrgTime`), zones, usage months, the escalation time. R owns requirement composition: `ScopedPlugin` requirements, `RuleEngine` citations, the requirement snapshot. S doesn't touch `ReviewSupervisor.SubmitPacket`; R replaces further positional SubmitPacket constructors with named factory methods | Keeps the shared files small |
+| Reading the organization before a review | settled | Everything a review needs from its organization is read in `PacketService.create()` before any file or row is written: S's as-of date from the organization's zone; R's knowledge and requirement snapshots together, in one REPEATABLE READ transaction. A failed read answers 503 with plain copy and writes nothing. This replaces line B's "packet Failed: The review could not start" for a failed snapshot read. The supervisor's check that cited passages are in the snapshot stays as a backstop | One consistent snapshot; no half-created packets |
+| Merge order | settled | S first, then R. R renumbers its migration to the next free version at rebase and resolves the shared files: `PacketService.create`, `StoredPacket`, `IsolationSuiteTest`, `StoreConfig`, the profile yml files and the docs. Both lines append to DECISIONS, PROGRESS and core-changes.md | DECISIONS "Parallel work after M1" |
+
 ## Line S: organization settings and time zones (owner, 2026-12-07)
 
 The owner accepted the line S plan, its staff review and every recommended default (see "Lines S and R" for what both lines share). Branch `m5-org-settings`, sub-slices S1–S5; evidence in docs/PROGRESS.md.
