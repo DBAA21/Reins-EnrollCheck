@@ -103,6 +103,18 @@ public final class ApprovalActor {
     }
   }
 
+  /**
+   * DR-16 (durable mode): the organization is being deleted. Every request of it this actor holds is dropped with its
+   * timers (a run in flight is told to stop), and from now on its Open and Decide messages are ignored or refused
+   * NOT_FOUND. Answered once done. After a restart the reload skips the organization (the store's unfinished()).
+   */
+  public record ForgetOrganization(OrgId orgId, ActorRef<akka.Done> replyTo) implements Command {
+    public ForgetOrganization {
+      java.util.Objects.requireNonNull(orgId, "orgId");
+      java.util.Objects.requireNonNull(replyTo, "replyTo");
+    }
+  }
+
   public sealed interface DecideReply {}
 
   /** Stored, with its APPROVAL_DECIDED event. An approved action runs afterwards. */
@@ -221,6 +233,11 @@ public final class ApprovalActor {
         .onMessage(Escalate.class, this::onEscalate)
         .onMessage(Cancel.class, this::onCancel)
         .onMessage(Answered.class, this::onAnswered)
+        // Wait mode keeps nothing per organization beyond a waiting session, which the supervisor stops (DR-16).
+        .onMessage(ForgetOrganization.class, m -> {
+          m.replyTo().tell(akka.Done.getInstance());
+          return Behaviors.same();
+        })
         .build();
   }
 
@@ -439,6 +456,8 @@ public final class ApprovalActor {
     /** New for every start and restart; completions carrying another one belong to an earlier incarnation. */
     private final UUID incarnation = UUID.randomUUID();
     private final Map<RowKey, Slot> slots = new HashMap<>();
+    /** DR-16: organizations being deleted; nothing of theirs is held or loaded again. */
+    private final java.util.Set<OrgId> forgotten = new java.util.HashSet<>();
     private long ops;
 
     Durable(ActorContext<Command> ctx, TimerScheduler<Command> timers,
@@ -485,6 +504,12 @@ public final class ApprovalActor {
             }
             return Behaviors.same();
           })
+          .onMessage(ForgetOrganization.class, m -> {
+            // Remembered at once, so the reload's rows of the organization are dropped when they arrive.
+            forgotten.add(m.orgId());
+            m.replyTo().tell(akka.Done.getInstance());
+            return Behaviors.same();
+          })
           .onAnyMessage(this::ignored)
           .build();
     }
@@ -498,6 +523,9 @@ public final class ApprovalActor {
         return Behaviors.same();
       }
       for (PendingApproval row : m.rows()) {
+        if (forgotten.contains(row.orgId())) {
+          continue;
+        }
         Slot slot = new Slot(row);
         slots.put(key(row), slot);
         if (row.state() == PendingApproval.State.ESCALATED) {
@@ -518,6 +546,7 @@ public final class ApprovalActor {
       return Behaviors.receive(Command.class)
           .onMessage(Open.class, this::onOpen)
           .onMessage(Decide.class, this::onDecide)
+          .onMessage(ForgetOrganization.class, this::onForget)
           .onMessage(Found.class, m -> current(m.incarnation()), this::onFound)
           .onMessage(Due.class, m -> current(m.incarnation()), this::onDue)
           .onMessage(Written.class, m -> current(m.incarnation()), this::onWritten)
@@ -544,7 +573,31 @@ public final class ApprovalActor {
       return Behaviors.same();
     }
 
+    private Behavior<Command> onForget(ForgetOrganization m) {
+      forgotten.add(m.orgId());
+      for (Slot slot : List.copyOf(slots.values())) {
+        if (!slot.row.orgId().equals(m.orgId())) {
+          continue;
+        }
+        RowKey key = key(slot.row);
+        if (slot.cancelRun != null) {
+          slot.cancelRun.set(true);
+        }
+        timers.cancel(List.of("refresh", key));
+        timers.cancel(List.of("run", key));
+        timers.cancel(List.of("retry", key));
+        timers.cancel(List.of("open", key));
+        // Completions still in flight find no slot and are ignored.
+        drop(slot, Refusal.NOT_FOUND);
+      }
+      m.replyTo().tell(akka.Done.getInstance());
+      return Behaviors.same();
+    }
+
     private Behavior<Command> onOpen(Open m) {
+      if (forgotten.contains(m.orgId())) {
+        return Behaviors.same();
+      }
       for (String id : m.actionIds()) {
         RowKey key = new RowKey(m.orgId(), id);
         if (!slots.containsKey(key)) {
@@ -561,6 +614,12 @@ public final class ApprovalActor {
 
     private Behavior<Command> onFound(Found m) {
       Decide d = m.decide();
+      if (forgotten.contains(m.key().orgId())) {
+        if (d != null) {
+          d.replyTo().tell(new Refused(Refusal.NOT_FOUND));
+        }
+        return Behaviors.same();
+      }
       Slot slot = slots.get(m.key());
       if (slot == null && m.error() == null && m.row().isPresent() && m.row().get().state().unfinished()) {
         slot = new Slot(m.row().get());
@@ -602,6 +661,10 @@ public final class ApprovalActor {
     }
 
     private Behavior<Command> onDecide(Decide d) {
+      if (forgotten.contains(d.orgId())) {
+        d.replyTo().tell(new Refused(Refusal.NOT_FOUND));
+        return Behaviors.same();
+      }
       if (deps.clock().instant().isAfter(d.deadline())) {
         d.replyTo().tell(new Refused(Refusal.TOO_LATE));
         return Behaviors.same();

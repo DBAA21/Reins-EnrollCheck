@@ -77,6 +77,16 @@ public final class ModelResolver {
     return Optional.of(client);
   }
 
+  /** DR-16: drops the organization's cached clients (they hold its decrypted keys). */
+  public void evict(OrgId orgId) {
+    cache.keySet().removeIf(k -> k.startsWith(orgId + "|"));
+  }
+
+  /** How many clients are cached for the organization. For tests. */
+  public int cached(OrgId orgId) {
+    return (int) cache.keySet().stream().filter(k -> k.startsWith(orgId + "|")).count();
+  }
+
   /** Both roles at once. */
   public record OrgClients(Optional<LlmClient> reviewer, Optional<LlmClient> judge) {
     public boolean any() {
