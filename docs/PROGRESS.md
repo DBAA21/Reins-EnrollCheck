@@ -20,6 +20,15 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
 - Next:
 -->
 
+### 2026-12-07 — Frontend UI gaps: escalated decisions, Documents tab links (branch `frontend-ui-gaps`)
+- Done:
+  - Approvals: an Org admin sees **Edit draft**, **Reject** and **Approve** on an ESCALATED request (DECISIONS "M3 line A", plan Q2); Staff still see the request and the escalation note without the controls (UI-15 hides). `ApprovalCard` takes `canDecideEscalated`, set from the signed-in role on the Approvals page. The mock client answers like the server: 403 "This document request was escalated. Only an Org admin can decide it now." to Staff, 409 for a decided request.
+  - Packet review → Documents tab: each document's name links to the document viewer (`/packets/:packetId/documents/:documentId`, page 1).
+  - docs/user-guide.md, docs/demo.md and the DECISIONS "docs/demo.md and docs/staff-guide.md" row no longer list these two gaps.
+- Evidence (in `frontend/`): `npm run typecheck` clean; `npm test` 11/11 (new: `ApprovalCard.test.tsx`, `PacketReviewPage.test.tsx`, `mock-client.test.ts`); `npm run check:domain`, `npm run design:check` pass; `npm run build` ok; `CI=true npm run test:a11y` 31/31.
+- Left / known issues: a failed decision still shows the generic toast *We couldn't save your decision.*, not the server's message.
+- Next: the browser run of the demo.
+
 ### 2026-12-07 — M5 docs: user guide and two-organization demo script (branch `m5-docs`)
 - Done:
   - `docs/user-guide.md` (new): part 1 for staff (sign-in, Packets, New packet, issues with their tags, Double-checked, Needs a human look, Regulation and Your policy citations, the document viewer, Dismiss issue and Mark as reviewed, hidden details, Approvals with edit, reminders and escalation, Outbox, audit log), part 2 for Org admins (Users, Checklists, Knowledge with indexing statuses, Requirements: add and make stricter and why not looser, Settings with the unused sender name, Model connection, Usage), and a platform admin appendix (Organizations, installed checklists). Screen and button names taken from `frontend/src/pages/**` and `components/**`; screenshots are placeholders.

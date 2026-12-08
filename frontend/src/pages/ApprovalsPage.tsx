@@ -3,6 +3,7 @@ import { ArrowLeft, Inbox } from "lucide-react";
 import type { Action, ActionStatus } from "@/api/types";
 import { useApi, useLoad } from "@/api/context";
 import { ApprovalCard } from "@/components/ApprovalCard";
+import { useRole } from "@/components/Auth";
 import { PageHeader } from "@/components/AppShell";
 import { EmptyState, ErrorState, LoadingRows } from "@/components/States";
 import { StatusTag } from "@/components/StatusTag";
@@ -29,6 +30,7 @@ export function ApprovalsPage() {
   const [tab, setTab] = useState("waiting");
   const [selected, setSelected] = useState<string | null>(null);
   const sideBySide = useMediaQuery("(min-width: 1024px)");
+  const orgAdmin = useRole() === "ORG_ADMIN";
 
   if (data.state === "loading") return <><PageHeader title="Approvals" /><LoadingRows label="Loading approvals" /></>;
   if (data.state === "error")
@@ -97,7 +99,7 @@ export function ApprovalsPage() {
                           </Button>
                         </div>
                       )}
-                      <ApprovalCard action={current} onDecide={(d, o) => decide(current, d, o)} />
+                      <ApprovalCard action={current} canDecideEscalated={orgAdmin} onDecide={(d, o) => decide(current, d, o)} />
                     </div>
                   )}
                 </div>

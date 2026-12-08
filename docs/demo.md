@@ -75,8 +75,9 @@ Environment variables are named here, never their values. Put the values in your
    - Onboarding: *Lena Specimen*, born *2002-01-23*, first day *2026-09-12*, *lena.specimen@example.org*.
 
 With the offline model the issues come from the code checks only (presence, dates, signatures), and ORG-1 is the
-reliable way to show a *Your policy* citation. With the real model, evidence quotes, page links into the document
-viewer, and policy citations on other issues can also appear.
+reliable way to show a *Your policy* citation. The document viewer opens from a document's name on the **Documents**
+tab; with the real model, evidence quotes, page links into the viewer, and policy citations on other issues can also
+appear.
 
 ## Script
 
@@ -91,7 +92,7 @@ viewer, and policy citations on other issues can also appear.
 | 7 | **Documents** tab → applicant details: **Show date of birth**, then wait | The date of birth hidden as ••/••/••••, shown on request, hidden again after 60 s | — |
 | 8 | **Approvals** → **Waiting for approval** → the request to *Casey Sample* | To, Subject, the text and the issues it is based on; *Escalates at* a time in Eastern time. With the short timers maybe already *Approval reminder 1 of 2* | Not listed: the review hasn't finished; back to step 5. Reload the page to refresh the list |
 | 9 | **Edit draft**, add a line, **Approve edited version** | Toast *Approved. Your edited version was saved to the outbox.* | *We couldn't save your decision*: try again in a minute. Escalated already (over 6 minutes since step 4): use step 10's story and approve the next one faster |
-| 10 | **Escalated** tab → *Riley Example* (prepared earlier) | Tag *Escalated*, note *No decision after 2 approval reminders. An admin needs to decide.* Explain: the Org admins and the escalation contact got a notice; a timeout never approves. Known gap: the screen doesn't show Approve/Reject on escalated requests yet | Still under *Waiting for approval* with a reminder tag: it isn't due yet; show the tag and *Escalates at* instead |
+| 10 | **Escalated** tab → *Riley Example* (prepared earlier) | Tag *Escalated*, note *No decision after 2 approval reminders. An admin needs to decide.* Explain: the Org admins and the escalation contact got a notice; a timeout never approves. Staff see no **Approve** or **Reject** here; signed in as `orgadmin@example.org`, the same request shows **Edit draft**, **Reject** and **Approve**: an Org admin can still decide it | Still under *Waiting for approval* with a reminder tag: it isn't due yet; show the tag and *Escalates at* instead |
 | 11 | **Outbox** | The approved request, *Saved* with a time, *Edited before approval by Staff (demo)*, under *EnrollCheck doesn't email anyone yet.* | — |
 | 12 | Open Jordan's packet → **Open audit log** → **Show**: *Decisions*; then *Approvals*; **Show technical details** on one row | *Staff (demo) approved the document request after editing it* and *Staff (demo) showed a hidden value*, with times in Eastern time. Riley's log shows *Approval reminder 1 sent*, *Approval reminder 2 sent*, *Escalated: nobody decided after the approval reminders*. Check in the browser: whether a row names the user by name or email | — |
 | 13 | Copy the packet's address from the address bar | — | — |

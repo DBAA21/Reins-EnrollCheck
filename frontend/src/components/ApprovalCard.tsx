@@ -13,20 +13,26 @@ import { formatDateTime, formatTime } from "@/lib/format";
 // DESIGN.md pattern d: the full document request exactly as it will be saved, then "Edit draft" (UI-08),
 // "Reject" (secondary, asks for a reason) and "Approve" (primary). Read-only once decided (Outbox, pattern l).
 // v1 copy never says "send" or "sent" (FR-18).
+// An ESCALATED request can still be decided by an Org admin (DECISIONS, M3 line A, plan Q2); for anyone else
+// the controls are hidden, not disabled (UI-15), and the server answers 403.
 export function ApprovalCard({
   action: a,
   onDecide,
+  canDecideEscalated = false,
 }: {
   action: Action;
   onDecide: (decision: "APPROVE" | "REJECT", options?: { reason?: string; editedDraft?: string }) => Promise<void>;
+  /** True for an Org admin. */
+  canDecideEscalated?: boolean;
 }) {
   const pending = a.status === "PENDING_APPROVAL";
+  const decidable = pending || (a.status === "ESCALATED" && canDecideEscalated);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<string | null>(null);
   const [draftError, setDraftError] = useState(false);
   const titleId = useId();
   const draftId = useId();
-  const editing = pending && draft !== null;
+  const editing = decidable && draft !== null;
 
   const run = async (fn: () => Promise<void>) => {
     if (busy) return;
@@ -135,7 +141,7 @@ export function ApprovalCard({
             Approve edited version
           </Button>
         </footer>
-      ) : pending ? (
+      ) : decidable ? (
         <footer className="flex flex-wrap items-center gap-sm">
           <Button variant="secondary" type="button" onClick={() => setDraft(a.body)} disabled={busy}>
             Edit draft

@@ -134,7 +134,7 @@ checked*. Requirements that don't apply to this packet are under **Not applicabl
 added (ID *ORG-1*, *ORG-2*, ...) appear here too.
 
 **Documents tab.** Each document with its type, file name, page count and status, and the applicant's details from the
-form.
+form. Select a document's name to open it in the document viewer.
 
 **Hidden details.** Dates of birth, Social Security numbers and health details (for example immunization dates) are
 hidden by default, in issues, documents and the applicant's details. To see one, select **Show date of birth** (or
@@ -149,7 +149,8 @@ review again.
 
 <!-- screenshot: document viewer with a highlighted quote -->
 
-Select a page link in an issue's evidence. The viewer opens that document at that page:
+Select a page link in an issue's evidence, or a document's name on the **Documents** tab. From an issue the viewer
+opens that document at that page with the quote highlighted; from the Documents tab it opens at page 1:
 
 - At the top: **Back to** the applicant, the document's name, its file name and page count.
 - A note *Highlighted: ...* names the issue, with a link **Back to the issue**. The quoted text is highlighted.
@@ -180,10 +181,9 @@ Every decision records your name and the time.
 a tag such as *Approval reminder 1 of 2*, and *Escalates at* a time. After the last reminder it is **escalated**: it
 moves to the **Escalated** tab with the note *No decision after 2 approval reminders. An admin needs to decide.*
 EnrollCheck also leaves a notice for your Org admins and your organization's escalation contact. An escalation never
-approves anything. Only an Org admin can decide an escalated request. Your platform operator sets the timing.
-
-> Known gap in this version: the Escalated tab shows the request but not yet the Approve and Reject buttons. Ask your
-> platform operator if an escalated request must be decided now.
+approves anything. Only an Org admin can decide an escalated request: an Org admin sees **Edit draft**, **Reject**
+and **Approve** on it, the same as on a waiting request; staff see the request without those buttons. Your platform
+operator sets the timing.
 
 ### 7. Outbox
 
