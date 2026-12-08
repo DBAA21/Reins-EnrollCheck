@@ -90,8 +90,10 @@ The packet page shows:
 - A note when document requests wait, with a link **Review in Approvals**.
 - Three tabs: **Issues**, **Requirements** and **Documents**.
 
-**Issues tab.** Issues are grouped by document. Issues about a document that isn't in the packet are under *Not in
-packet*. Each issue has:
+**Issues tab.** Issues are grouped by document. Issues about a document that isn't in the packet are under one
+*Not in packet* heading. When two requirements ask for the same missing document (for example the checklist and
+your organization's own requirement), it is one issue with both rules, and the who-has-to-act line counts it once.
+Each issue has:
 
 - **A status tag** and one sentence on what's wrong, for example *Missing: Physical examination statement is
   missing.*
@@ -110,8 +112,9 @@ packet*. Each issue has:
   - **Your policy:** a passage from your organization's own policy documents (see Knowledge and Requirements in part
     2).
 
-  Select the rule name to read the passage in a side panel. The list stays where it was. The panel also says *Why this
-  applies*. For a regulation there is a link **Open full regulation**.
+  Select the rule name to read the passage in a side panel. The list stays where it was. The panel opens on a short
+  excerpt; select **Show the whole section** to read all of it (and **Show less** to go back). The panel also says
+  *Why this applies*.
 - **The evidence**: what the review found and where, for example *Page 1 of Immunization record: "..."*. Select the
   page link to open the document there (see section 5). *Looked in: ...* lists the documents that were searched.
 - **The second check**: an automated second check looks at every issue.
@@ -199,7 +202,9 @@ On a packet's page, select **Open audit log**. It lists every step of the review
 organization's time zone: what was read and checked, what the second check said, every reminder and escalation, and
 every decision a person made, with their name and the time.
 
-- **Show**: pick *All events*, *Automated review*, *Second check*, *Approvals*, *Decisions* or *Problems*.
+- **Show**: the log opens on *Issues and decisions* (the review's start and end, the issues, the second check, the
+  document requests, and every decision and problem). Pick *All events* to see every step, or *Automated review*,
+  *Second check*, *Approvals*, *Decisions* or *Problems*.
 - **Show newest first** / **Show oldest first** flips the order.
 - **Show technical details** on a row opens its raw data. Use it if your Org admin or support asks.
 - **Download raw log** saves the whole log as a file.
