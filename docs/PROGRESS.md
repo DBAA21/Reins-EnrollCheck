@@ -31,6 +31,20 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
 - Left / known issues: see DECISIONS "Line O", "Later" (close, export, cancel, frontend). In-memory background queries don't filter by lifecycle.
 - Next: PR review by the owner; then the M5 docs.
 
+### 2026-12-07 — M5 docs: user guide and two-organization demo script (branch `m5-docs`)
+- Done:
+  - `docs/user-guide.md` (new): part 1 for staff (sign-in, Packets, New packet, issues with their tags, Double-checked, Needs a human look, Regulation and Your policy citations, the document viewer, Dismiss issue and Mark as reviewed, hidden details, Approvals with edit, reminders and escalation, Outbox, audit log), part 2 for Org admins (Users, Checklists, Knowledge with indexing statuses, Requirements: add and make stricter and why not looser, Settings with the unused sender name, Model connection, Usage), and a platform admin appendix (Organizations, installed checklists). Screen and button names taken from `frontend/src/pages/**` and `components/**`; screenshots are placeholders.
+  - `docs/demo.md` rewritten for the two seeded organizations (New York and Los Angeles): operator setup with a throwaway compose project and variables by name only, then 19 steps: ORG-1 citing the Demo organization's sample policy, a childcare packet with Regulation and Your policy citations, edit and approve, a prepared escalated request (short timers through `-Denrollcheck.approval.*`), audit log, the second organization seeing none of it (its own packet URL check and its own policy passages), an onboarding packet, the time zone difference. v0.2-only steps (the API appendix, the core-diff close) removed.
+  - `docs/staff-guide.md` now points to the user guide; README links the user guide.
+- Evidence: docs only, no Maven run. `npm run check:domain` scans only `frontend/src` and `index.html`, so no doc-facing check applies.
+- Left / known issues (found while writing; the steps are marked "check in the browser"):
+  - Approvals: an escalated request has no Approve/Reject buttons on the screen yet (the API allows an Org admin), the line A frontend follow-up.
+  - No Usage screen and no screen for escalation notices; the guide says so.
+  - The document viewer opens only from an issue's evidence page link; the Documents tab doesn't link to it, so with the offline model it may not be reachable in the demo.
+  - The demo's escalation timing (`-D` flags), the exact offline issue lists, the policy passage label and the user name shown in audit rows need one browser run.
+  - The email sender name is saved but unused (DECISIONS "Line S").
+- Next: run the demo once in the browser, fix wording, add screenshots; the usability check with two staff. M5 stays open.
+
 ### 2026-12-07 — Line R: organization requirements (KL-04 partly, KL-05, UI-14 in the browser; branch `m5-org-requirements`)
 - Done, one commit per sub-slice (plan, staff review and owner decisions 10–15: DECISIONS "Line R"):
   - **R1 (core):** `OrgRequirement`/`OrgRequirements`, `Tightening`, `RequirementMerge`; `ScopedPlugin` with merged requirements and `forView`; `RuleEngine` policy citation on a tightened check; `OrgRequirementKnowledge` decorator (graph tools and retrieval, both backends); `InMemoryKnowledgeStore` on the bare plugin's requirements; `SubmitPacket.of(...)`/`with...` and two supervisor rejections; ORG lines escaped and marked in prompts; `ORG-` reserved in `PluginRegistry`.
