@@ -23,10 +23,19 @@ public interface OffboardingStore {
     }
   }
 
+  /** The requester is not an active platform admin; nothing changed. */
+  final class NotAllowedException extends RuntimeException {
+    public NotAllowedException() {
+      super("Only an active platform admin can delete an organization.");
+    }
+  }
+
   /**
    * One step: the organization becomes DELETING and a QUEUED job (step DRAIN) is stored, or nothing changes.
    *
+   * @param requestedBy the user id of the platform admin asking; checked by the store
    * @throws NotActiveException when there is no such organization or it is already being deleted
+   * @throws NotAllowedException when {@code requestedBy} is not an active platform admin
    */
   OffboardingJob request(OrgId orgId, UUID requestedBy, Instant now);
 
@@ -35,7 +44,10 @@ public interface OffboardingStore {
   /** Every job and record, newest first (platform admins only; no organization data). */
   List<OffboardingJob> jobs();
 
-  /** A FAILED job goes back to QUEUED with its attempts reset; false when the job is not FAILED. */
+  /**
+   * A FAILED job goes back to QUEUED with its attempts reset; one that failed at VERIFY or SETTLE goes back to
+   * DATABASE, so rows found by VERIFY are deleted again. False when the job is not FAILED.
+   */
   boolean retry(UUID jobId, Instant now);
 
   // ---- job side
@@ -52,6 +64,13 @@ public interface OffboardingStore {
    */
   boolean advance(UUID jobId, UUID token, OffboardingJob.Step next, Map<String, Long> counts, Instant now);
 
+  /**
+   * The step is done and the next one must not start before {@code notBefore} (SETTLE): QUEUED at {@code next},
+   * attempts reset, {@code counts} added to the record, unclaimed until then. Only under {@code token} while RUNNING.
+   */
+  boolean park(UUID jobId, UUID token, OffboardingJob.Step next, Map<String, Long> counts, Instant notBefore,
+      Instant now);
+
   /** A transient failure: back to QUEUED until {@code notBefore}, attempts + 1. Only under {@code token}. */
   boolean requeue(UUID jobId, UUID token, String error, Instant notBefore, Instant now);
 
@@ -63,11 +82,19 @@ public interface OffboardingStore {
 
   /**
    * Deletes every row of the organization in one transaction, with the sign-in attempts under {@code accountKeys}
-   * and its users' sessions. Refuses (throws) unless the organization is DELETING; does nothing once it is gone.
+   * and its users' sessions, and adds the counts (and, the first time, the monthly usage) to the job's record.
+   * Refuses (throws) unless job {@code jobId} is RUNNING at DATABASE for this organization under {@code token}, and
+   * unless the organization, while it exists, is DELETING. Run again, it deletes whatever still carries the id.
    *
-   * @return rows removed per table; empty when the organization was already gone
+   * @return rows removed per table by this call
    */
-  Map<String, Long> deleteOrganizationData(OrgId orgId, List<String> accountKeys);
+  Map<String, Long> deleteOrganizationData(OrgId orgId, UUID jobId, UUID token, List<String> accountKeys);
+
+  /**
+   * Policy documents of the organization an indexer is working on right now: INDEXING or REMOVING with a claim
+   * taken at or after {@code since}. DRAIN waits until there are none.
+   */
+  long liveIndexingClaims(OrgId orgId, Instant since);
 
   /** Rows that still carry the organization's id, per table (only tables with any); empty when none remain. */
   Map<String, Long> leftovers(OrgId orgId);

@@ -57,7 +57,8 @@ public class OffboardingService implements DisposableBean {
       @Value("${enrollcheck.web.offboarding.retry-delay:5s}") Duration retryDelay,
       @Value("${enrollcheck.web.offboarding.max-attempts:5}") int maxAttempts,
       @Value("${enrollcheck.web.offboarding.graph-batch:1000}") int graphBatch,
-      @Value("${enrollcheck.web.offboarding.step-timeout:10m}") Duration stepTimeout) {
+      @Value("${enrollcheck.web.offboarding.step-timeout:10m}") Duration stepTimeout,
+      @Value("${enrollcheck.web.offboarding.settle-delay:}") Duration settleDelay) {
     this.store = store;
     this.orgs = orgs;
     this.reviews = reviews;
@@ -65,8 +66,13 @@ public class OffboardingService implements DisposableBean {
     this.packets = packets;
     this.progress = progress;
     this.clock = clock;
+    // An indexing attempt may write until its index timeout; a stopped review's graph load until its retriever
+    // timeout. SETTLE waits longer than either (unless set), then sweeps nodes and files once more.
+    Duration indexTimeout = reviews.knowledgeSettings().indexTimeout();
+    Duration retriever = reviews.settings().retrieverTimeout();
+    Duration longest = indexTimeout.compareTo(retriever) > 0 ? indexTimeout : retriever;
     this.settings = new OffboardingSettings(drainTimeout, pollInterval, staleClaimAfter, retryDelay, maxAttempts,
-        graphBatch, stepTimeout);
+        graphBatch, stepTimeout, indexTimeout, settleDelay != null ? settleDelay : longest.plusMinutes(1));
     this.actor = reviews.actorSystem().systemActorOf(OffboardingActor.create(store, backend.graph(), files,
         hooks(), limiter::accountKey, settings, clock), "offboarding", Props.empty());
   }
@@ -109,6 +115,8 @@ public class OffboardingService implements DisposableBean {
       job = store.request(target.orgId(), platformAdmin, clock.instant());
     } catch (OffboardingStore.NotActiveException e) {
       throw new ConflictException(ALREADY_DELETING);
+    } catch (OffboardingStore.NotAllowedException e) {
+      throw new org.springframework.security.access.AccessDeniedException("Your account can't do this.");
     }
     org.slf4j.MDC.put(RequestLogContext.ORG_ID, target.orgId().toString());
     try {

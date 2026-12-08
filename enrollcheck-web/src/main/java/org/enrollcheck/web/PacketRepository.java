@@ -255,6 +255,14 @@ public class PacketRepository {
     loaded.keySet().removeIf(k -> k.startsWith(prefix));
   }
 
+  /**
+   * DR-16: removes the packet's file folder if it is empty, and the organization's folder if that is empty then; for
+   * an upload that lost the race with its organization's deletion.
+   */
+  public void pruneFolders(OrgId orgId, String packetId) {
+    files.pruneEmpty(orgId.toString(), "packets/" + packetId);
+  }
+
   /** Removes files of an upload that was refused before its packet was saved. */
   public void deleteFiles(OrgId orgId, List<String> keys) {
     keys.forEach(k -> files.delete(orgId.toString(), k));

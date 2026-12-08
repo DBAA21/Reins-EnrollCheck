@@ -42,28 +42,25 @@ public final class PgOffboardingStore implements OffboardingStore {
     this.jdbc = new Jdbc(ds);
   }
 
+  /** Through request_organization_deletion (V12): the app role can't set the lifecycle or insert a job itself. */
   @Override
   public OffboardingJob request(OrgId orgId, UUID requestedBy, Instant now) {
     UUID id = UUID.randomUUID();
-    boolean done = jdbc.withRetry(c -> Pg.inTransaction(c, tx -> {
-      try (PreparedStatement ps = tx.prepareStatement(
-          "update organizations set lifecycle = 'DELETING' where id = ? and lifecycle = 'ACTIVE'")) {
+    boolean done;
+    try {
+      done = jdbc.queryOne("select request_organization_deletion(?, ?, ?, ?)", ps -> {
         ps.setObject(1, orgId.value());
-        if (ps.executeUpdate() != 1) {
-          return false;
-        }
-      }
-      try (PreparedStatement ps = tx.prepareStatement("insert into org_offboardings (id, org_id, requested_by, "
-          + "requested_at, state, step, updated_at) values (?, ?, ?, ?, 'QUEUED', 'DRAIN', ?)")) {
-        ps.setObject(1, id);
-        ps.setObject(2, orgId.value());
-        ps.setObject(3, requestedBy);
+        ps.setObject(2, requestedBy);
+        ps.setObject(3, id);
         ps.setTimestamp(4, Jdbc.ts(now));
-        ps.setTimestamp(5, Jdbc.ts(now));
-        ps.executeUpdate();
+      }, rs -> rs.getBoolean(1)).orElse(false);
+    } catch (org.enrollcheck.core.store.StoreUnavailableException e) {
+      if (String.valueOf(e.getCause() == null ? null : e.getCause().getMessage())
+          .contains("only an active platform admin")) {
+        throw new NotAllowedException();
       }
-      return true;
-    }));
+      throw e;
+    }
     if (!done) {
       throw new NotActiveException();
     }
@@ -84,8 +81,11 @@ public final class PgOffboardingStore implements OffboardingStore {
 
   @Override
   public boolean retry(UUID jobId, Instant now) {
+    // A job that failed at VERIFY or SETTLE goes back to DATABASE, which deletes whatever VERIFY found.
     return jdbc.update("update org_offboardings set state = 'QUEUED', attempts = 0, not_before = null, "
-        + "claim_token = null, updated_at = ? where id = ? and state = 'FAILED'", ps -> {
+        + "claim_token = null, updated_at = ?, "
+        + "step = case when step in ('VERIFY', 'SETTLE') then 'DATABASE' else step end "
+        + "where id = ? and state = 'FAILED'", ps -> {
           ps.setTimestamp(1, Jdbc.ts(now));
           ps.setObject(2, jobId);
         }) == 1;
@@ -140,6 +140,21 @@ public final class PgOffboardingStore implements OffboardingStore {
   }
 
   @Override
+  public boolean park(UUID jobId, UUID token, OffboardingJob.Step next, Map<String, Long> counts, Instant notBefore,
+      Instant now) {
+    return jdbc.update("update org_offboardings set state = 'QUEUED', step = ?, attempts = 0, claim_token = null, "
+        + "counts = counts || ?::jsonb, not_before = ?, updated_at = ? "
+        + "where id = ? and claim_token = ? and state = 'RUNNING'", ps -> {
+          ps.setString(1, next.name());
+          ps.setString(2, json(counts));
+          ps.setTimestamp(3, Jdbc.ts(notBefore));
+          ps.setTimestamp(4, Jdbc.ts(now));
+          ps.setObject(5, jobId);
+          ps.setObject(6, token);
+        }) == 1;
+  }
+
+  @Override
   public boolean requeue(UUID jobId, UUID token, String error, Instant notBefore, Instant now) {
     return jdbc.update("update org_offboardings set state = 'QUEUED', attempts = attempts + 1, claim_token = null, "
         + "not_before = ?, last_error = ?, updated_at = ? where id = ? and claim_token = ? and state = 'RUNNING'",
@@ -170,11 +185,22 @@ public final class PgOffboardingStore implements OffboardingStore {
   }
 
   @Override
-  public Map<String, Long> deleteOrganizationData(OrgId orgId, List<String> accountKeys) {
-    return jdbc.queryOne("select delete_organization_data(?, ?)::text", ps -> {
+  public Map<String, Long> deleteOrganizationData(OrgId orgId, UUID jobId, UUID token, List<String> accountKeys) {
+    return jdbc.queryOne("select delete_organization_data(?, ?, ?, ?)::text", ps -> {
       ps.setObject(1, orgId.value());
-      ps.setArray(2, ps.getConnection().createArrayOf("text", accountKeys.toArray()));
+      ps.setObject(2, jobId);
+      ps.setObject(3, token);
+      ps.setArray(4, ps.getConnection().createArrayOf("text", accountKeys.toArray()));
     }, rs -> counts(rs.getString(1))).orElse(Map.of());
+  }
+
+  @Override
+  public long liveIndexingClaims(OrgId orgId, Instant since) {
+    return jdbc.queryOne("select count(*) from policy_documents where org_id = ? and status in ('INDEXING', "
+        + "'REMOVING') and claim_token is not null and claimed_at >= ?", ps -> {
+          ps.setObject(1, orgId.value());
+          ps.setTimestamp(2, Jdbc.ts(since));
+        }, rs -> rs.getLong(1)).orElse(0L);
   }
 
   /**

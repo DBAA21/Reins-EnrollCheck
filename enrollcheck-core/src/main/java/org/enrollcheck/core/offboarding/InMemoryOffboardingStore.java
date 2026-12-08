@@ -53,6 +53,11 @@ public final class InMemoryOffboardingStore implements OffboardingStore {
 
   @Override
   public synchronized OffboardingJob request(OrgId orgId, UUID requestedBy, Instant now) {
+    boolean admin = requestedBy != null && users.findById(requestedBy)
+        .filter(u -> u.active() && u.role() == org.enrollcheck.core.store.Role.PLATFORM_ADMIN).isPresent();
+    if (!admin) {
+      throw new NotAllowedException();
+    }
     if (!orgs.markDeleting(orgId)) {
       throw new NotActiveException();
     }
@@ -79,7 +84,10 @@ public final class InMemoryOffboardingStore implements OffboardingStore {
       return false;
     }
     notBefore.remove(jobId);
-    put(j, OffboardingJob.State.QUEUED, j.step(), 0, null, now, null, j.lastError(), j.counts(), j.usage());
+    // Rows VERIFY found are deleted again by DATABASE, which may run any number of times.
+    OffboardingJob.Step step = j.step() == OffboardingJob.Step.VERIFY || j.step() == OffboardingJob.Step.SETTLE
+        ? OffboardingJob.Step.DATABASE : j.step();
+    put(j, OffboardingJob.State.QUEUED, step, 0, null, now, null, j.lastError(), j.counts(), j.usage());
     return true;
   }
 
@@ -121,6 +129,20 @@ public final class InMemoryOffboardingStore implements OffboardingStore {
   }
 
   @Override
+  public synchronized boolean park(UUID jobId, UUID token, OffboardingJob.Step next, Map<String, Long> counts,
+      Instant notBefore, Instant now) {
+    OffboardingJob j = holding(jobId, token);
+    if (j == null) {
+      return false;
+    }
+    this.notBefore.put(jobId, notBefore);
+    Map<String, Long> all = new LinkedHashMap<>(j.counts());
+    all.putAll(counts);
+    put(j, OffboardingJob.State.QUEUED, next, 0, null, now, null, j.lastError(), all, j.usage());
+    return true;
+  }
+
+  @Override
   public synchronized boolean requeue(UUID jobId, UUID token, String error, Instant notBefore, Instant now) {
     OffboardingJob j = holding(jobId, token);
     if (j == null) {
@@ -156,20 +178,22 @@ public final class InMemoryOffboardingStore implements OffboardingStore {
   }
 
   @Override
-  public Map<String, Long> deleteOrganizationData(OrgId orgId, List<String> accountKeys) {
+  public Map<String, Long> deleteOrganizationData(OrgId orgId, UUID jobId, UUID token, List<String> accountKeys) {
     // The users' lock is taken first, as InMemoryOrganizationStore.createWithFirstAdmin does.
     synchronized (users) {
       synchronized (orgs) {
         synchronized (this) {
-          if (orgs.find(orgId).isEmpty()) {
-            return Map.of();
+          OffboardingJob job = holding(jobId, token);
+          if (job == null || !job.orgId().equals(orgId) || job.step() != OffboardingJob.Step.DATABASE) {
+            throw new IllegalStateException("no deletion job holds the organization at its database step");
           }
-          if (!orgs.deleting(orgId)) {
+          boolean found = orgs.find(orgId).isPresent();
+          if (found && !orgs.deleting(orgId)) {
             throw new IllegalStateException("the organization is not being deleted");
           }
-          List<UsageStore.MonthUsage> usage = packets.monthly(orgId, java.time.YearMonth.of(2000, 1),
-              java.time.YearMonth.now(java.time.ZoneOffset.UTC).plusYears(1), java.time.ZoneOffset.UTC).stream()
-              .filter(m -> m.reviews() > 0 || m.llmCalls() > 0).toList();
+          List<UsageStore.MonthUsage> usage = !found ? job.usage() : packets.monthly(orgId,
+              java.time.YearMonth.of(2000, 1), java.time.YearMonth.now(java.time.ZoneOffset.UTC).plusYears(1),
+              java.time.ZoneOffset.UTC).stream().filter(m -> m.reviews() > 0 || m.llmCalls() > 0).toList();
           Map<String, Long> counts = new LinkedHashMap<>();
           counts.put("sign_in_attempts", attempts.removeAccounts(accountKeys));
           counts.put("requirement_overrides", requirements.removeOrganization(orgId));
@@ -179,17 +203,20 @@ public final class InMemoryOffboardingStore implements OffboardingStore {
           counts.put("model_connections", models.removeOrganization(orgId));
           counts.put("users", users.removeOrganization(orgId));
           counts.putAll(orgs.remove(orgId));
-          jobs.values().stream().filter(j -> j.orgId().equals(orgId) && j.state() != OffboardingJob.State.DONE)
-              .toList().forEach(j -> {
-                Map<String, Long> all = new LinkedHashMap<>(j.counts());
-                all.putAll(counts);
-                put(j, j.state(), j.step(), j.attempts(), j.token(), j.updatedAt(), j.finishedAt(), j.lastError(),
-                    all, usage);
-              });
+          // Added to earlier runs' counts, in the same step as the deletes.
+          Map<String, Long> all = new LinkedHashMap<>(job.counts());
+          counts.forEach((k, v) -> all.merge(k, v, Long::sum));
+          put(job, job.state(), job.step(), job.attempts(), job.token(), job.updatedAt(), job.finishedAt(),
+              job.lastError(), all, usage);
           return counts;
         }
       }
     }
+  }
+
+  @Override
+  public long liveIndexingClaims(OrgId orgId, Instant since) {
+    return policies.liveClaims(orgId, since);
   }
 
   @Override

@@ -224,6 +224,20 @@ public class PacketService implements DisposableBean {
     return org.enrollcheck.core.store.OrgId.of(p.orgId());
   }
 
+  /**
+   * DR-16: an upload that raced its organization's lock leaves no empty folders behind (the deletion's last sweep
+   * removes anything later still). Never hides the original failure.
+   */
+  private void pruneIfDeleting(org.enrollcheck.core.store.OrgId orgId, String packetId) {
+    try {
+      if (orgs != null && !orgs.active(orgId)) {
+        store.pruneFolders(orgId, packetId);
+      }
+    } catch (RuntimeException ignored) {
+      // the original failure is what the caller needs
+    }
+  }
+
   /** DR-16: what a new packet of an organization that is being deleted is told. */
   static final String ORGANIZATION_DELETED = "This organization is being deleted.";
 
@@ -357,6 +371,7 @@ public class PacketService implements DisposableBean {
     } catch (RuntimeException e) {
       // No packet points at these files.
       store.deleteFiles(orgId, keys);
+      pruneIfDeleting(orgId, packetId);
       throw e;
     }
     progress.start(packetId);

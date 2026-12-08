@@ -38,10 +38,13 @@ import org.slf4j.MDC;
  * DR-16: deletes organizations in the background, one job at a time, outside any HTTP request. Domain-free.
  *
  * <p>A job's steps, in order, each one safe to run again: DRAIN (stop the organization's reviews and approval timers,
- * waiting at most {@code drainTimeout}, then drop its caches), GRAPH (its nodes, in batches), FILES (its folder,
- * temporary files included), DATABASE (every row, in one transaction, with its users' sign-in attempts and sessions;
- * then the caches again), VERIFY (no node, file or row with its id remains; graph and file leftovers are deleted
- * again first) and DONE. The job's step is stored after each one, so a restarted actor resumes where it stopped.
+ * waiting at most {@code drainTimeout} for them; then wait, as long again at most, until no indexer holds a live
+ * claim on one of its documents, else the step fails and is retried; then drop its caches), GRAPH (its nodes, in
+ * batches), FILES (its folder, temporary files included), DATABASE (every row, in one transaction under the job's
+ * claim, with its users' sign-in attempts and sessions; then the caches again), VERIFY (no node, file or row with its
+ * id remains; graph and file leftovers are deleted again first), SETTLE (the job is parked for {@code settleDelay},
+ * the longest an abandoned write may still land, then nodes and files are swept once more and checked again) and
+ * DONE. The job's step is stored after each one, so a restarted actor resumes where it stopped.
  *
  * <p>Fencing, as in {@link PolicyIndexer}: every result carries the claim token, and one that isn't the current job's
  * is ignored; the store applies a write only under the current token. A step that fails, or takes longer than {@code
@@ -77,6 +80,7 @@ public final class OffboardingActor extends AbstractBehavior<OffboardingActor.Co
   static final String VERIFY_FAILED = "The deletion could not be checked.";
   static final String DRAIN_FAILED = "The organization's work could not be stopped.";
   static final String TOO_LONG = "A step took too long.";
+  static final String STILL_INDEXING = "The organization's documents are still being indexed.";
 
   /** VERIFY found data left in these places. */
   static String remains(List<String> places) {
@@ -239,13 +243,16 @@ public final class OffboardingActor extends AbstractBehavior<OffboardingActor.Co
     run(write, (applied, err) -> new Recorded(token, null, Boolean.TRUE.equals(applied), err));
   }
 
-  /** The step is done: the job moves on under its token. */
+  /** The step is done: the job moves on under its token; before SETTLE it is parked for the settle delay. */
   private void record(Step next, Map<String, Long> counts) {
     phase = Phase.RECORDING;
     OffboardingJob job = current;
     UUID token = job.token();
-    run(() -> store.advance(job.jobId(), token, next, counts, clock.instant()),
-        (applied, err) -> new Recorded(token, next, Boolean.TRUE.equals(applied), err));
+    Supplier<Boolean> write = next == Step.SETTLE
+        ? () -> store.park(job.jobId(), token, next, counts, clock.instant().plus(settings.settleDelay()),
+            clock.instant())
+        : () -> store.advance(job.jobId(), token, next, counts, clock.instant());
+    run(write, (applied, err) -> new Recorded(token, next, Boolean.TRUE.equals(applied), err));
   }
 
   private Behavior<Command> onRecorded(Recorded m) {
@@ -268,6 +275,10 @@ public final class OffboardingActor extends AbstractBehavior<OffboardingActor.Co
     }
     if (m.next() == null) {
       claim(); // requeued or failed
+      return this;
+    }
+    if (m.next() == Step.SETTLE) {
+      claim(); // parked until the settle delay has passed
       return this;
     }
     if (m.next() == Step.DONE) {
@@ -295,17 +306,20 @@ public final class OffboardingActor extends AbstractBehavior<OffboardingActor.Co
   }
 
   private Map<String, Long> step(Step step, OrgId org) {
+    OffboardingJob job = current;
     return switch (step) {
       case DRAIN -> drain(org);
       case GRAPH -> Map.of("graph_nodes", clearGraph(org));
       case FILES -> Map.of("files", (long) files.deleteAll(org.toString()));
       case DATABASE -> {
         List<String> keys = store.accountEmails(org).stream().map(accountKey).toList();
-        Map<String, Long> counts = store.deleteOrganizationData(org, keys);
+        // The store adds the counts to the job's record in the same transaction as the deletes.
+        store.deleteOrganizationData(org, job.jobId(), job.token(), keys);
         hooks.evict(org);
-        yield counts;
+        yield Map.of();
       }
-      case VERIFY -> verify(org);
+      case VERIFY -> verify(org, "_late");
+      case SETTLE -> verify(org, "_settled");
       case DONE -> Map.of();
     };
   }
@@ -322,6 +336,19 @@ public final class OffboardingActor extends AbstractBehavior<OffboardingActor.Co
       withOrg(org, () -> LoggerFactory.getLogger(OffboardingActor.class)
           .warn("offboarding drain did not finish in {}; going on", settings.drainTimeout()));
     }
+    // An indexing attempt already claimed may still write its chunks; wait (bounded) until none is live.
+    long until = System.nanoTime() + settings.drainTimeout().toNanos();
+    while (store.liveIndexingClaims(org, clock.instant().minus(settings.liveClaimWindow())) > 0) {
+      if (System.nanoTime() > until) {
+        throw new StepFailed(STILL_INDEXING);
+      }
+      try {
+        Thread.sleep(Math.max(10, Math.min(200, settings.drainTimeout().toMillis() / 10)));
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        throw new StepFailed(DRAIN_FAILED);
+      }
+    }
     hooks.evict(org);
     return Map.of();
   }
@@ -334,13 +361,15 @@ public final class OffboardingActor extends AbstractBehavior<OffboardingActor.Co
     return total;
   }
 
-  private Map<String, Long> verify(OrgId org) {
+  private Map<String, Long> verify(OrgId org, String suffix) {
     Map<String, Long> counts = new LinkedHashMap<>();
     if (graph.remaining(org) > 0) {
-      counts.put("graph_nodes_late", clearGraph(org));
+      counts.put("graph_nodes" + suffix, clearGraph(org));
     }
-    if (!files.list(org.toString()).isEmpty()) {
-      counts.put("files_late", (long) files.deleteAll(org.toString()));
+    // deleteAll also removes empty folders an interrupted upload left behind.
+    int late = files.deleteAll(org.toString());
+    if (late > 0) {
+      counts.put("files" + suffix, (long) late);
     }
     List<String> left = new ArrayList<>();
     if (graph.remaining(org) > 0) {
@@ -365,7 +394,7 @@ public final class OffboardingActor extends AbstractBehavior<OffboardingActor.Co
       case GRAPH -> GRAPH_FAILED;
       case FILES -> FILES_FAILED;
       case DATABASE -> DATABASE_FAILED;
-      case VERIFY, DONE -> VERIFY_FAILED;
+      case VERIFY, SETTLE, DONE -> VERIFY_FAILED;
     };
   }
 

@@ -34,6 +34,12 @@ public interface FileStore {
    */
   int deleteAll(String orgId);
 
+  /**
+   * Removes the folder {@code folderKey} if it is empty, then each parent that is left empty, up to and including the
+   * organization's own folder; answers how many folders were removed. A folder with any file stays.
+   */
+  int pruneEmpty(String orgId, String folderKey);
+
   /** Letters, digits, dot, dash and underscore. */
   Pattern ORG_ID = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
 

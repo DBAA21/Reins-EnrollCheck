@@ -90,6 +90,7 @@ public final class PolicyIndexer extends AbstractBehavior<PolicyIndexer.Command>
   static final String NO_TEXT = "No text could be read from this file. A scanned PDF needs a text layer.";
   static final String UNAVAILABLE = "The search index was not available.";
   static final String TOO_LONG = "Indexing took too long.";
+  static final String DELETING = "The organization is being deleted.";
 
   public static Behavior<Command> create(PolicyJobs jobs, PolicyIndex index, FileStore files,
       KnowledgeSettings settings, Clock clock) {
@@ -99,8 +100,18 @@ public final class PolicyIndexer extends AbstractBehavior<PolicyIndexer.Command>
   /** {@code minBackoff}: the first restart delay after an unexpected error (up to 30 times that). */
   public static Behavior<Command> create(PolicyJobs jobs, PolicyIndex index, FileStore files,
       KnowledgeSettings settings, Clock clock, Duration minBackoff) {
+    return create(jobs, index, files, settings, clock, minBackoff, org -> true);
+  }
+
+  /**
+   * {@code active}: whether an organization may still get chunks (DR-16); asked right before every index write, so a
+   * document of an organization that is being deleted is never written to the search index.
+   */
+  public static Behavior<Command> create(PolicyJobs jobs, PolicyIndex index, FileStore files,
+      KnowledgeSettings settings, Clock clock, Duration minBackoff,
+      java.util.function.Predicate<org.enrollcheck.core.store.OrgId> active) {
     return Behaviors.supervise(Behaviors.<Command>setup(ctx -> Behaviors.withTimers(timers ->
-            new PolicyIndexer(ctx, timers, jobs, index, files, settings, clock))))
+            new PolicyIndexer(ctx, timers, jobs, index, files, settings, clock, active))))
         .onFailure(SupervisorStrategy.restartWithBackoff(minBackoff, minBackoff.multipliedBy(30), 0.2));
   }
 
@@ -116,6 +127,7 @@ public final class PolicyIndexer extends AbstractBehavior<PolicyIndexer.Command>
   private final KnowledgeSettings settings;
   private final Clock clock;
   private final PolicyChunker chunker;
+  private final java.util.function.Predicate<org.enrollcheck.core.store.OrgId> active;
   private final Executor executor;
   /** This incarnation: a claim answered to a previous one is not ours. */
   private final UUID epoch = UUID.randomUUID();
@@ -123,8 +135,10 @@ public final class PolicyIndexer extends AbstractBehavior<PolicyIndexer.Command>
   private PolicyJobs.Job current;
 
   private PolicyIndexer(ActorContext<Command> ctx, TimerScheduler<Command> timers, PolicyJobs jobs, PolicyIndex index,
-      FileStore files, KnowledgeSettings settings, Clock clock) {
+      FileStore files, KnowledgeSettings settings, Clock clock,
+      java.util.function.Predicate<org.enrollcheck.core.store.OrgId> active) {
     super(ctx);
+    this.active = active;
     this.timers = timers;
     this.jobs = jobs;
     this.index = index;
@@ -317,6 +331,9 @@ public final class PolicyIndexer extends AbstractBehavior<PolicyIndexer.Command>
       return new Failed(NO_TEXT, false);
     }
     try {
+      if (!active.test(d.orgId())) {
+        return new Failed(DELETING, false); // DR-16: checked right before the write
+      }
       index.index(d.orgId(), d.pluginId(), d.id().toString(), result);
     } catch (RuntimeException e) {
       return new Failed(UNAVAILABLE, true);

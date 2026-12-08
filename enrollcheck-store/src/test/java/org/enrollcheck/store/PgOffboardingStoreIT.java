@@ -36,6 +36,8 @@ class PgOffboardingStoreIT {
   static PostgreSQLContainer pg;
   static PgDatabase db;
   static PgOffboardingStore store;
+  /** The platform admin who asks for deletions (request_organization_deletion checks the requester). */
+  static final UUID root = UUID.randomUUID();
   static final Instant NOW = Instant.parse("2026-12-07T12:00:00Z");
 
   @BeforeAll
@@ -49,6 +51,17 @@ class PgOffboardingStoreIT {
     db = PgDatabase.start(new PgDatabase.Settings(pg.getJdbcUrl(), "enrollcheck_app", "app-test-only",
         pg.getUsername(), pg.getPassword(), Duration.ofSeconds(5), 4));
     store = new PgOffboardingStore(db.dataSource());
+    try (Connection c = owner()) {
+      exec(c, "insert into users (id, org_id, name, email, role, password_hash, created_at) "
+          + "values (?, null, 'root', 'root@example.org', 'PLATFORM_ADMIN', 'h', now())", root);
+    }
+  }
+
+  /** Claims the job and moves it to DATABASE, as the actor would; answers the claim's token. */
+  static UUID atDatabase(UUID jobId) {
+    OffboardingJob claimed = claimJob(jobId, NOW.plus(Duration.ofDays(1)));
+    assertThat(store.advance(jobId, claimed.token(), OffboardingJob.Step.DATABASE, Map.of(), NOW)).isTrue();
+    return claimed.token();
   }
 
   @AfterAll
@@ -163,12 +176,13 @@ class PgOffboardingStoreIT {
     Map<String, Long> bBefore = footprint(b);
     assertThat(footprint(a).values()).as("A has a row in every place").allMatch(n -> n > 0);
 
-    OffboardingJob job = store.request(a.org(), UUID.randomUUID(), NOW);
+    OffboardingJob job = store.request(a.org(), root, NOW);
     assertThat(job.state()).isEqualTo(OffboardingJob.State.QUEUED);
     assertThat(job.step()).isEqualTo(OffboardingJob.Step.DRAIN);
     assertThat(store.accountEmails(a.org())).containsExactly(a.email());
 
-    Map<String, Long> counts = store.deleteOrganizationData(a.org(), List.of(a.accountKey()));
+    UUID token = atDatabase(job.jobId());
+    Map<String, Long> counts = store.deleteOrganizationData(a.org(), job.jobId(), token, List.of(a.accountKey()));
     assertThat(counts).containsEntry("audit_events", 2L).containsEntry("spring_session", 1L)
         .containsEntry("sign_in_attempts", 1L).containsEntry("organizations", 1L);
     assertThat(footprint(a).values()).as("nothing of A remains").allMatch(n -> n == 0);
@@ -186,7 +200,10 @@ class PgOffboardingStoreIT {
     });
 
     // Idempotent: again, nothing happens and nothing fails.
-    assertThat(store.deleteOrganizationData(a.org(), List.of(a.accountKey()))).isEmpty();
+    assertThat(store.deleteOrganizationData(a.org(), job.jobId(), token, List.of(a.accountKey())).values())
+        .allMatch(n -> n == 0);
+    assertThat(store.job(job.jobId()).orElseThrow().counts()).as("nothing counted twice").containsEntry("packets", 1L)
+        .containsEntry("audit_events", 2L);
     assertThat(footprint(b)).isEqualTo(bBefore);
   }
 
@@ -194,20 +211,32 @@ class PgOffboardingStoreIT {
   void theFunctionRefusesAnActiveOrganization() throws Exception {
     Seeded a = seed("Off active");
     Map<String, Long> before = footprint(a);
-    assertThatThrownBy(() -> store.deleteOrganizationData(a.org(), List.of(a.accountKey())))
-        .hasStackTraceContaining("is not being deleted");
+    assertThatThrownBy(() -> store.deleteOrganizationData(a.org(), UUID.randomUUID(), UUID.randomUUID(),
+        List.of(a.accountKey()))).hasStackTraceContaining("no deletion job holds");
     // Called directly by the app role too.
-    try (Connection c = app(); var ps = c.prepareStatement("select delete_organization_data(?, '{}')")) {
+    try (Connection c = app(); var ps = c.prepareStatement("select delete_organization_data(?, ?, ?, '{}')")) {
       ps.setObject(1, a.org().value());
-      assertThatThrownBy(ps::executeQuery).isInstanceOf(SQLException.class).hasMessageContaining("not being deleted");
+      ps.setObject(2, UUID.randomUUID());
+      ps.setObject(3, UUID.randomUUID());
+      assertThatThrownBy(ps::executeQuery).isInstanceOf(SQLException.class).hasMessageContaining("no deletion job");
     }
+    assertThat(footprint(a)).isEqualTo(before);
+    // A job at DATABASE for an organization that is ACTIVE (only the owner could set this up) is refused too.
+    OffboardingJob job = store.request(a.org(), root, NOW);
+    UUID token = atDatabase(job.jobId());
+    try (Connection c = owner()) {
+      exec(c, "update organizations set lifecycle = 'ACTIVE' where id = ?", a.org().value());
+    }
+    assertThatThrownBy(() -> store.deleteOrganizationData(a.org(), job.jobId(), token, List.of(a.accountKey())))
+        .hasStackTraceContaining("is not being deleted");
     assertThat(footprint(a)).isEqualTo(before);
   }
 
   @Test
   void aFailureHalfwayDeletesNothing() throws Exception {
     Seeded a = seed("Off atomic");
-    store.request(a.org(), UUID.randomUUID(), NOW);
+    OffboardingJob job = store.request(a.org(), root, NOW);
+    UUID token = atDatabase(job.jobId());
     Map<String, Long> before = footprint(a);
     try (Connection c = owner()) {
       // The last delete fails; every delete before it must be rolled back.
@@ -218,7 +247,7 @@ class PgOffboardingStoreIT {
           + "for each row execute function refuse_org_delete()");
     }
     try {
-      assertThatThrownBy(() -> store.deleteOrganizationData(a.org(), List.of(a.accountKey())))
+      assertThatThrownBy(() -> store.deleteOrganizationData(a.org(), job.jobId(), token, List.of(a.accountKey())))
           .hasStackTraceContaining("refused for the test");
       assertThat(footprint(a)).isEqualTo(before);
     } finally {
@@ -227,7 +256,7 @@ class PgOffboardingStoreIT {
         c.createStatement().execute("drop function refuse_org_delete()");
       }
     }
-    store.deleteOrganizationData(a.org(), List.of(a.accountKey()));
+    store.deleteOrganizationData(a.org(), job.jobId(), token, List.of(a.accountKey()));
     assertThat(footprint(a).values()).allMatch(n -> n == 0);
   }
 
@@ -247,7 +276,7 @@ class PgOffboardingStoreIT {
         owned.add(rs.getString(1));
       }
       var def = c.createStatement().executeQuery(
-          "select pg_get_functiondef('delete_organization_data(uuid, text[])'::regprocedure)");
+          "select pg_get_functiondef('delete_organization_data(uuid, uuid, uuid, text[])'::regprocedure)");
       def.next();
       String body = def.getString(1).toLowerCase();
       assertThat(owned).as("tables found in the catalog").contains("packets", "audit_events", "requirement_overrides",
@@ -302,10 +331,10 @@ class PgOffboardingStoreIT {
   @Test
   void theJobIsFencedByItsClaimToken() throws Exception {
     Seeded a = seed("Off fenced");
-    OffboardingJob job = store.request(a.org(), UUID.randomUUID(), NOW);
-    assertThatThrownBy(() -> store.request(a.org(), UUID.randomUUID(), NOW))
+    OffboardingJob job = store.request(a.org(), root, NOW);
+    assertThatThrownBy(() -> store.request(a.org(), root, NOW))
         .isInstanceOf(OffboardingStore.NotActiveException.class);
-    assertThatThrownBy(() -> store.request(OrgId.random(), UUID.randomUUID(), NOW))
+    assertThatThrownBy(() -> store.request(OrgId.random(), root, NOW))
         .isInstanceOf(OffboardingStore.NotActiveException.class);
 
     OffboardingJob claimed = claimJob(job.jobId(), NOW);
@@ -376,7 +405,7 @@ class PgOffboardingStoreIT {
     assertThat(approvals.unfinished()).extracting(r -> r.orgId()).contains(a.org(), b.org());
     assertThat(packets.withStatus(List.of("DONE"))).extracting(r -> r.orgId()).contains(a.org(), b.org());
 
-    store.request(a.org(), UUID.randomUUID(), NOW);
+    store.request(a.org(), root, NOW);
 
     assertThat(orgs.active(a.org())).isFalse();
     assertThat(orgs.active(b.org())).isTrue();
@@ -389,5 +418,104 @@ class PgOffboardingStoreIT {
       claimed.add(j.get().document().orgId());
     }
     assertThat(claimed).contains(b.org()).doesNotContain(a.org());
+  }
+
+  // ---- spec review finding 2: no deletion without a platform admin's request and the job's own claim ----------
+
+  @Test
+  void theAppRoleCantLockAnOrganizationOrDeleteItWithoutARequest() throws Exception {
+    Seeded a = seed("Off abuse");
+    Map<String, Long> before = footprint(a);
+    UUID orgAdmin;
+    try (Connection c = owner(); var rs = c.prepareStatement("select id from users where org_id = ?")) {
+      rs.setObject(1, a.org().value());
+      var r = rs.executeQuery();
+      r.next();
+      orgAdmin = r.getObject(1, UUID.class);
+    }
+    try (Connection c = app()) {
+      // The two-statement abuse: set the lifecycle, then call the function.
+      assertThatThrownBy(() -> exec(c, "update organizations set lifecycle = 'DELETING' where id = ?",
+          a.org().value())).isInstanceOf(SQLException.class).hasMessageContaining("permission denied");
+      assertThatThrownBy(() -> exec(c, "select delete_organization_data(?, ?, ?, '{}')", a.org().value(),
+          UUID.randomUUID(), UUID.randomUUID())).isInstanceOf(SQLException.class)
+          .hasMessageContaining("no deletion job");
+      // Nor can it make a job, change a job's organization, or delete an organization row itself.
+      assertThatThrownBy(() -> exec(c, "insert into org_offboardings (id, org_id, requested_by, requested_at, state, "
+          + "step, updated_at) values (?, ?, ?, now(), 'RUNNING', 'DATABASE', now())", UUID.randomUUID(),
+          a.org().value(), root)).isInstanceOf(SQLException.class).hasMessageContaining("permission denied");
+      assertThatThrownBy(() -> exec(c, "update org_offboardings set org_id = ? where false", a.org().value()))
+          .isInstanceOf(SQLException.class).hasMessageContaining("permission denied");
+      assertThatThrownBy(() -> exec(c, "update org_offboardings set usage = '[]' where false"))
+          .isInstanceOf(SQLException.class).hasMessageContaining("permission denied");
+      assertThatThrownBy(() -> exec(c, "delete from organizations where id = ?", a.org().value()))
+          .isInstanceOf(SQLException.class).hasMessageContaining("permission denied");
+      // The request function wants an active platform admin: an Org admin's id or an unknown one is refused.
+      for (UUID requester : List.of(orgAdmin, UUID.randomUUID())) {
+        assertThatThrownBy(() -> exec(c, "select request_organization_deletion(?, ?, ?, now())", a.org().value(),
+            requester, UUID.randomUUID())).isInstanceOf(SQLException.class)
+            .hasMessageContaining("only an active platform admin");
+      }
+      // What the app does need still works: renaming and saving settings (column-level UPDATE).
+      exec(c, "update organizations set name = name, time_zone = 'UTC', settings_updated_at = now() where id = ?",
+          a.org().value());
+    }
+    assertThatThrownBy(() -> store.request(a.org(), orgAdmin, NOW))
+        .isInstanceOf(OffboardingStore.NotAllowedException.class);
+    assertThat(count("select count(*) from organizations where id = ? and lifecycle = 'ACTIVE'", a.org().value()))
+        .isEqualTo(1);
+    assertThat(count("select count(*) from org_offboardings where org_id = ?", a.org().value())).isZero();
+    assertThat(footprint(a)).isEqualTo(before);
+  }
+
+  @Test
+  void theFunctionNeedsTheJobAtItsDatabaseStepUnderItsCurrentToken() throws Exception {
+    Seeded a = seed("Off token");
+    Map<String, Long> before = footprint(a);
+    OffboardingJob job = store.request(a.org(), root, NOW);
+    OffboardingJob claimed = claimJob(job.jobId(), NOW.plus(Duration.ofDays(1)));
+    assertThatThrownBy(() -> store.deleteOrganizationData(a.org(), job.jobId(), claimed.token(), List.of()))
+        .as("still at DRAIN").hasStackTraceContaining("no deletion job holds");
+    store.advance(job.jobId(), claimed.token(), OffboardingJob.Step.DATABASE, Map.of(), NOW);
+    assertThatThrownBy(() -> store.deleteOrganizationData(a.org(), job.jobId(), UUID.randomUUID(), List.of()))
+        .as("a stale token").hasStackTraceContaining("no deletion job holds");
+    Seeded other = seed("Off token other");
+    assertThatThrownBy(() -> store.deleteOrganizationData(other.org(), job.jobId(), claimed.token(), List.of()))
+        .as("another organization with this job").hasStackTraceContaining("no deletion job holds");
+    assertThat(footprint(a)).isEqualTo(before);
+    assertThat(store.deleteOrganizationData(a.org(), job.jobId(), claimed.token(), List.of(a.accountKey())))
+        .containsEntry("organizations", 1L);
+    assertThat(footprint(a).values()).allMatch(n -> n == 0);
+    assertThat(footprint(other).values()).allMatch(n -> n > 0);
+  }
+
+  /** Spec review finding 3: a job that failed at VERIFY is retried from DATABASE, which runs again and goes on. */
+  @Test
+  void aRetryAfterVerifyRunsTheDatabaseStepAgain() throws Exception {
+    Seeded a = seed("Off verify retry");
+    OffboardingJob job = store.request(a.org(), root, NOW);
+    UUID token = atDatabase(job.jobId());
+    store.deleteOrganizationData(a.org(), job.jobId(), token, List.of(a.accountKey()));
+    assertThat(store.advance(job.jobId(), token, OffboardingJob.Step.VERIFY, Map.of(), NOW)).isTrue();
+    assertThat(store.fail(job.jobId(), token, "Data of the organization is still there: table packets.", NOW))
+        .isTrue();
+    assertThat(store.retry(job.jobId(), NOW)).isTrue();
+    assertThat(store.job(job.jobId()).orElseThrow().step()).isEqualTo(OffboardingJob.Step.DATABASE);
+    OffboardingJob again = claimJob(job.jobId(), NOW.plus(Duration.ofDays(2)));
+    assertThat(store.deleteOrganizationData(a.org(), job.jobId(), again.token(), List.of(a.accountKey())).values())
+        .as("the organization is gone; nothing fails").allMatch(n -> n == 0);
+    assertThat(store.advance(job.jobId(), again.token(), OffboardingJob.Step.VERIFY, Map.of(), NOW)).isTrue();
+    assertThat(store.leftovers(a.org())).isEmpty();
+    assertThat(store.park(job.jobId(), again.token(), OffboardingJob.Step.SETTLE, Map.of(), NOW.plusSeconds(60),
+        NOW)).isTrue();
+    assertThat(store.claim(NOW.plusSeconds(30), Duration.ofMinutes(10))).as("parked until then")
+        .map(OffboardingJob::jobId).isNotEqualTo(java.util.Optional.of(job.jobId()));
+    OffboardingJob settle = claimJob(job.jobId(), NOW.plus(Duration.ofDays(3)));
+    assertThat(settle.step()).isEqualTo(OffboardingJob.Step.SETTLE);
+    assertThat(store.advance(job.jobId(), settle.token(), OffboardingJob.Step.DONE, Map.of(), NOW)).isTrue();
+    OffboardingJob done = store.job(job.jobId()).orElseThrow();
+    assertThat(done.state()).isEqualTo(OffboardingJob.State.DONE);
+    assertThat(done.counts()).containsEntry("packets", 1L);
+    assertThat(done.usage()).as("kept from the first run").isNotEmpty();
   }
 }

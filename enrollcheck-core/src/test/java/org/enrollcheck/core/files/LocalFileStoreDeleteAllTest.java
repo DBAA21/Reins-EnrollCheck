@@ -42,4 +42,22 @@ class LocalFileStoreDeleteAllTest {
       assertThatThrownBy(() -> store.list(bad)).as(bad).isInstanceOf(IllegalArgumentException.class);
     }
   }
+
+  /** Finding 5: an upload that lost the race leaves no empty folders; a folder with a file stays. */
+  @Test
+  void pruneEmptyRemovesOnlyEmptyFoldersUpToTheOrganization() throws Exception {
+    var store = new LocalFileStore(root);
+    store.put("org-a", "packets/p-1/01.md", "a".getBytes(StandardCharsets.UTF_8));
+    store.delete("org-a", "packets/p-1/01.md");
+    store.put("org-b", "packets/p-1/01.md", "b".getBytes(StandardCharsets.UTF_8));
+    store.put("org-b", "packets/p-2/01.md", "b".getBytes(StandardCharsets.UTF_8));
+    store.delete("org-b", "packets/p-2/01.md");
+
+    assertThat(store.pruneEmpty("org-a", "packets/p-1")).isEqualTo(3);
+    assertThat(root.resolve("org-a")).doesNotExist();
+    assertThat(store.pruneEmpty("org-b", "packets/p-2")).as("stops at a folder with a file").isEqualTo(1);
+    assertThat(root.resolve("org-b/packets/p-1/01.md")).hasContent("b");
+    assertThat(store.pruneEmpty("org-b", "packets/p-1")).as("not empty").isZero();
+    assertThat(store.pruneEmpty("org-a", "packets/none")).as("already gone").isZero();
+  }
 }

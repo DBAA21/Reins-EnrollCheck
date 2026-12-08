@@ -24,7 +24,16 @@ public class KnowledgeConfig {
   private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(KnowledgeConfig.class);
 
   @Bean(destroyMethod = "close")
-  KnowledgeBackend knowledgeBackend(@Value("${enrollcheck.web.knowledge:memory}") String choice, Environment env) {
+  KnowledgeBackend knowledgeBackend(@Value("${enrollcheck.web.knowledge:memory}") String choice, Environment env,
+      org.enrollcheck.core.store.OrganizationStore orgs) {
+    KnowledgeBackend backend = backend(choice, env);
+    // DR-16: a review's graph load is refused for an organization that is being deleted (checked before the write).
+    return new KnowledgeBackend(backend.name(), p -> new org.enrollcheck.core.knowledge.ActiveOrganizationKnowledge(
+        backend.stores().apply(p), orgs::active), backend.policies(), backend.ingest(), backend.resources(),
+        backend.graph());
+  }
+
+  private static KnowledgeBackend backend(String choice, Environment env) {
     if (choice.equals("auto")) {
       String uri = env.getProperty("NEO4J_URI");
       choice = uri == null || uri.isBlank() ? "memory" : "neo4j";

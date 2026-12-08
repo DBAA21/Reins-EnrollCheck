@@ -146,7 +146,8 @@ public final class ReviewSupervisor {
   /**
    * DR-16: the organization is being deleted. Its queued packets are answered {@link Rejected} with {@link
    * #ORGANIZATION_DELETED}, its running sessions are stopped (their callers get the same answer), and later packets of
-   * it are refused. Answered with the number of sessions stopped, once they are told to stop.
+   * it are refused. Answered with the number of sessions stopped once every one of them has terminated (so none of
+   * them writes afterwards from the actor); the caller bounds the wait with its ask timeout.
    */
   public record StopOrganization(org.enrollcheck.core.store.OrgId orgId, ActorRef<Integer> replyTo)
       implements Command {}
@@ -160,6 +161,9 @@ public final class ReviewSupervisor {
   private record SessionFinished(SessionActor.Finished finished) implements Command {}
 
   private record SessionEnded(String sessionId) implements Command {}
+
+  /** A StopOrganization caller and the sessions it still waits for (mutable set, actor-local). */
+  private record StopWaiting(java.util.Set<String> remaining, int count, ActorRef<Integer> replyTo) {}
 
   public sealed interface SubmitResult {}
 
@@ -205,6 +209,8 @@ public final class ReviewSupervisor {
     int[] active = {0};
     boolean[] accepting = {true};
     java.util.Set<org.enrollcheck.core.store.OrgId> stopped = new java.util.HashSet<>();
+    // DR-16: StopOrganization callers waiting for their stopped sessions to terminate.
+    java.util.List<StopWaiting> stopWaiting = new java.util.ArrayList<>();
     Runnable drain = () -> {
       while (active[0] < limit && !queue.isEmpty()) {
         SubmitPacket next = queue.poll();
@@ -293,6 +299,14 @@ public final class ReviewSupervisor {
         })
         .onMessage(SessionEnded.class, m -> {
           orgs.remove(m.sessionId());
+          var waitingStops = stopWaiting.iterator();
+          while (waitingStops.hasNext()) {
+            StopWaiting w = waitingStops.next();
+            if (w.remaining().remove(m.sessionId()) && w.remaining().isEmpty()) {
+              w.replyTo().tell(w.count());
+              waitingStops.remove();
+            }
+          }
           active[0]--;
           drain.run();
           var caller = waiting.remove(m.sessionId());
@@ -321,7 +335,7 @@ public final class ReviewSupervisor {
               it.remove();
             }
           }
-          int count = 0;
+          java.util.Set<String> stopping = new java.util.HashSet<>();
           for (var e : java.util.List.copyOf(orgs.entrySet())) {
             if (!e.getValue().equals(m.orgId())) {
               continue;
@@ -335,10 +349,14 @@ public final class ReviewSupervisor {
             if (session.isPresent()) {
               // SessionEnded follows; with no caller left waiting it only frees the slot.
               ctx.stop(session.get());
-              count++;
+              stopping.add(sessionId);
             }
           }
-          m.replyTo().tell(count);
+          if (stopping.isEmpty()) {
+            m.replyTo().tell(0);
+          } else {
+            stopWaiting.add(new StopWaiting(stopping, stopping.size(), m.replyTo()));
+          }
           return Behaviors.same();
         })
         .onMessage(ActiveSessions.class, m -> {

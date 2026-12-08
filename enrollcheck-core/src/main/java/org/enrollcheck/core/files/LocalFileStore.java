@@ -105,6 +105,33 @@ public final class LocalFileStore implements FileStore {
     return files;
   }
 
+  @Override
+  public int pruneEmpty(String orgId, String folderKey) {
+    Path org = orgFolder(orgId);
+    Path dir = path(orgId, folderKey);
+    int removed = 0;
+    try {
+      while (dir.startsWith(org) && Files.isDirectory(dir, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        try (var entries = Files.list(dir)) {
+          if (entries.findAny().isPresent()) {
+            break;
+          }
+        }
+        Files.delete(dir);
+        removed++;
+        if (dir.equals(org)) {
+          break;
+        }
+        dir = dir.getParent();
+      }
+    } catch (java.nio.file.DirectoryNotEmptyException | NoSuchFileException e) {
+      // a file arrived, or the folder went, meanwhile: nothing more to prune
+    } catch (IOException e) {
+      throw new UncheckedIOException("Can't remove an empty folder of organization " + orgId, e);
+    }
+    return removed;
+  }
+
   /** The organization's own folder, directly under the root. */
   private Path orgFolder(String orgId) {
     if (orgId == null || !ORG_ID.matcher(orgId).matches() || orgId.equals(".") || orgId.equals("..")) {

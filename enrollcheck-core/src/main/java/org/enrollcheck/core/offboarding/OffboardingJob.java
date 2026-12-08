@@ -23,9 +23,12 @@ public record OffboardingJob(UUID jobId, OrgId orgId, UUID requestedBy, Instant 
   /** QUEUED: waiting to be claimed; RUNNING: claimed; FAILED: gave up, the organization stays locked; DONE: deleted. */
   public enum State { QUEUED, RUNNING, FAILED, DONE }
 
-  /** In order. Every step can run again (after a restart or a retry) without harm. */
+  /**
+   * In order. Every step can run again (after a restart or a retry) without harm. SETTLE waits out the longest
+   * in-flight write (the job is parked until then), then deletes late nodes and files once more and checks again.
+   */
   public enum Step {
-    DRAIN, GRAPH, FILES, DATABASE, VERIFY, DONE;
+    DRAIN, GRAPH, FILES, DATABASE, VERIFY, SETTLE, DONE;
 
     public Step next() {
       return this == DONE ? DONE : values()[ordinal() + 1];

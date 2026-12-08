@@ -111,7 +111,8 @@ class OffboardingEndToEndIT {
         "--ENROLLCHECK_ENCRYPTION_KEY=" + Base64.getEncoder().encodeToString(key),
         "--ENROLLCHECK_ADMIN_EMAIL=root@example.org", "--ENROLLCHECK_ADMIN_PASSWORD=root-password-123",
         "--ENROLLCHECK_SEED_PASSWORD=",
-        "--enrollcheck.web.offboarding.poll-interval=200ms", "--enrollcheck.web.offboarding.retry-delay=100ms");
+        "--enrollcheck.web.offboarding.poll-interval=200ms", "--enrollcheck.web.offboarding.retry-delay=100ms",
+        "--enrollcheck.web.offboarding.settle-delay=1s");
     base = "http://127.0.0.1:" + app.getEnvironment().getProperty("local.server.port");
   }
 

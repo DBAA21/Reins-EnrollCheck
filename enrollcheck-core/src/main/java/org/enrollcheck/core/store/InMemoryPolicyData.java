@@ -185,4 +185,11 @@ public final class InMemoryPolicyData implements PolicyStore, PolicyJobs {
   public synchronized long rowsOf(OrgId orgId) {
     return documents.values().stream().filter(d -> d.orgId().equals(orgId)).count();
   }
+
+  /** DR-16: the organization's documents an indexer holds a claim on, taken at or after {@code since}. */
+  public synchronized long liveClaims(OrgId orgId, Instant since) {
+    return documents.values().stream().filter(d -> d.orgId().equals(orgId)
+        && (d.status() == Status.INDEXING || d.status() == Status.REMOVING) && d.claimToken() != null
+        && d.claimedAt() != null && !d.claimedAt().isBefore(since)).count();
+  }
 }
