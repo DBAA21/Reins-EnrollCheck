@@ -238,6 +238,7 @@ public class ReviewService implements DisposableBean {
   /**
    * As {@link #submit(Packet)}, and {@code onEvent} is called with every audit-log event of the session as it is
    * written (UI-04). It runs on an Akka thread, so it must not block. The listener actor stops when the review ends.
+   * The organization's policy snapshot is read here; without organization requirement changes.
    */
   public CompletionStage<ReviewSupervisor.SubmitResult> submit(org.enrollcheck.core.store.OrgId orgId, Packet packet,
       Consumer<TrajectoryEvent> onEvent) {
@@ -246,6 +247,40 @@ public class ReviewService implements DisposableBean {
       // Answered like a rejection, so the packet ends Failed with "The review could not start. Try again."
       return CompletableFuture.completedFuture(new ReviewSupervisor.Rejected(KNOWLEDGE_UNAVAILABLE));
     }
+    return start(orgId, packet, new org.enrollcheck.core.store.ReviewSnapshot(snapshot.get(),
+        org.enrollcheck.core.requirements.OrgRequirements.NONE), onEvent);
+  }
+
+  /**
+   * As above, with the organization's snapshot the caller read before it created the packet (DECISIONS "Lines S and
+   * R": policies and requirement changes together, KL-03..KL-05). Only the shared regulations are checked here.
+   */
+  public CompletionStage<ReviewSupervisor.SubmitResult> submit(org.enrollcheck.core.store.OrgId orgId, Packet packet,
+      org.enrollcheck.core.store.ReviewSnapshot snapshot, Consumer<TrajectoryEvent> onEvent) {
+    if (!sharedRegulationsReady(packet)) {
+      return CompletableFuture.completedFuture(new ReviewSupervisor.Rejected(KNOWLEDGE_UNAVAILABLE));
+    }
+    return start(orgId, packet, snapshot, onEvent);
+  }
+
+  /** Review finding 13: (Neo4j) the checklist's shared regulations must be ingested; the reason goes to the log. */
+  private boolean sharedRegulationsReady(Packet packet) {
+    try {
+      var plugin = registry.find(packet.pluginId());
+      if (plugin.isPresent() && !knowledge.ingest().apply(plugin.get()).ingested()) {
+        log.warn("Review of {} not started: {} ({})", packet.packetId(), NOT_INGESTED, plugin.get().id());
+        return false;
+      }
+      return true;
+    } catch (RuntimeException e) {
+      log.warn("Review of {} not started: {}: {}", packet.packetId(), KNOWLEDGE_UNAVAILABLE,
+          e.getClass().getSimpleName());
+      return false;
+    }
+  }
+
+  private CompletionStage<ReviewSupervisor.SubmitResult> start(org.enrollcheck.core.store.OrgId orgId, Packet packet,
+      org.enrollcheck.core.store.ReviewSnapshot snapshot, Consumer<TrajectoryEvent> onEvent) {
     // LM-03, LM-09: the organization's own models, resolved here (store and DNS reads stay off the actors).
     ReviewSupervisor.Models orgModels;
     try {
@@ -267,8 +302,9 @@ public class ReviewService implements DisposableBean {
       return CompletableFuture.failedFuture(e);
     }
     return AskPattern.<ReviewSupervisor.Command, ReviewSupervisor.SubmitResult>ask(system.supervisor(),
-            replyTo -> new ReviewSupervisor.SubmitPacket(orgId, packet, ReviewConfig.FULL, replyTo, events,
-                snapshot.get(), orgModels),
+            replyTo -> ReviewSupervisor.SubmitPacket.of(orgId, packet, ReviewConfig.FULL, replyTo)
+                .withProgress(events).withKnowledge(snapshot.knowledge()).withRequirements(snapshot.requirements())
+                .withModels(orgModels),
             reviewWait(packet), system.system().scheduler())
         .whenComplete((r, e) -> listener.tell(new Progress.Stop()));
   }

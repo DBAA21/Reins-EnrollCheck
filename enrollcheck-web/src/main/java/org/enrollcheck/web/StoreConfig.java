@@ -71,6 +71,12 @@ public class StoreConfig {
       return new org.enrollcheck.store.PgPolicyStore(db.dataSource());
     }
 
+    /** KL-04, KL-05: an organization's requirement changes, for the org-scoped RequirementRepository. */
+    @Bean
+    org.enrollcheck.core.store.RequirementStore requirementStore(PgDatabase db, Clock clock) {
+      return new org.enrollcheck.store.PgRequirementStore(db.dataSource(), clock);
+    }
+
     /** DR-12: the indexing queue across organizations, for the policy indexer only (review finding 11). */
     @Bean
     org.enrollcheck.core.store.PolicyJobs policyJobs(PgDatabase db) {
@@ -125,6 +131,13 @@ public class StoreConfig {
     @Bean
     org.enrollcheck.core.store.InMemoryPolicyData policyData() {
       return new org.enrollcheck.core.store.InMemoryPolicyData();
+    }
+
+    /** Requirement changes on the policy data's monitor, so saving one and removing its policy exclude each other. */
+    @Bean
+    org.enrollcheck.core.store.InMemoryRequirementData requirementData(
+        org.enrollcheck.core.store.InMemoryPolicyData policyData, Clock clock) {
+      return new org.enrollcheck.core.store.InMemoryRequirementData(policyData, clock);
     }
 
     @Bean

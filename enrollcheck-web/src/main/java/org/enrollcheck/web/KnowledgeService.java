@@ -37,11 +37,14 @@ public class KnowledgeService implements DisposableBean {
   private final WebSettings web;
   private final Clock clock;
   private final ActorRef<PolicyIndexer.Command> indexer;
+  /** KL-04: which citing requirement changes no longer apply; null in tests without requirement changes. */
+  private final RequirementRepository requirements;
 
   @Autowired
   public KnowledgeService(KnowledgeRepository repository, ReviewService reviews, OrganizationStore orgs,
       UploadScanner scanner, WebSettings web, Clock clock, PolicyJobs jobs, KnowledgeBackend backend,
-      FileStore files) {
+      FileStore files, RequirementRepository requirements) {
+    this.requirements = requirements;
     this.repository = repository;
     this.reviews = reviews;
     this.orgs = orgs;
@@ -120,13 +123,32 @@ public class KnowledgeService implements DisposableBean {
     return added;
   }
 
-  /** KL-02: false when the organization has no such listed document. */
+  /**
+   * KL-02: false when the organization has no such listed document. Owner decision 15: a document an active
+   * requirement change cites is not removed (409); removing it would silently loosen the organization's requirements.
+   */
   public boolean remove(OrgId orgId, String documentId) {
-    boolean removed = repository.requestRemoval(orgId, documentId);
+    var result = repository.requestRemoval(orgId, documentId,
+        requirements == null ? o -> false : requirements::superseded);
+    if (result instanceof org.enrollcheck.core.store.PolicyStore.Removal.Cited cited) {
+      throw new ConflictException(citedMessage(cited.citing()));
+    }
+    boolean removed = result instanceof org.enrollcheck.core.store.PolicyStore.Removal.Removed;
     if (removed) {
       indexer.tell(new PolicyIndexer.Wake());
     }
     return removed;
+  }
+
+  /** "This policy is cited by your requirement change ORG-1 on Library card. Undo ... in Admin → Requirements first." */
+  String citedMessage(List<org.enrollcheck.core.store.RequirementOverride> citing) {
+    List<String> names = citing.stream().map(o -> o.requirementId() + " on " + reviews.registry().find(o.pluginId())
+        .map(p -> p.requirements().displayName()).orElse(o.pluginId())).distinct().toList();
+    String which = names.size() == 1 ? "your requirement change " + names.get(0)
+        : "your requirement changes " + String.join(", ", names.subList(0, names.size() - 1)) + " and "
+            + names.get(names.size() - 1);
+    return "This policy is cited by " + which + ". Undo or remove " + (names.size() == 1 ? "that change" : "them")
+        + " in Admin → Requirements first.";
   }
 
   private static String extension(String fileName) {

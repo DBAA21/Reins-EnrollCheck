@@ -71,7 +71,9 @@ class IsolationSuiteTest {
       "GET /api/admin/model-connections", "POST /api/admin/model-connections/test",
       "PUT /api/admin/model-connections/{role}", "DELETE /api/admin/model-connections/{role}",
       // Settings (M5, DR-17): each organization reads and saves only its own; Org admin only.
-      "GET /api/admin/settings", "PUT /api/admin/settings");
+      "GET /api/admin/settings", "PUT /api/admin/settings",
+      // Organization requirements (KL-04, KL-05): each organization sees, cites and undoes only its own changes.
+      "GET /api/admin/requirements", "POST /api/admin/requirements", "DELETE /api/admin/requirements/{overrideId}");
 
   @Autowired MockMvc mvc;
   @Autowired org.enrollcheck.core.notify.Notifier notifier;
@@ -246,6 +248,15 @@ class IsolationSuiteTest {
         delete("/api/admin/knowledge/00000000-0000-0000-0000-000000000001")).andExpect(status().isForbidden());
   }
 
+  /** Staff and the platform admin never reach an organization's requirement changes (AC-04, TI-07). */
+  private void cannotManageRequirements(MockHttpSession s) throws Exception {
+    attempt("GET /api/admin/requirements", s, get("/api/admin/requirements")).andExpect(status().isForbidden());
+    attemptJson("POST /api/admin/requirements", s, post("/api/admin/requirements"),
+        "{\"type\":\"ADD\",\"pluginId\":\"library-card\"}").andExpect(status().isForbidden());
+    attempt("DELETE /api/admin/requirements/{overrideId}", s,
+        delete("/api/admin/requirements/00000000-0000-0000-0000-000000000001")).andExpect(status().isForbidden());
+  }
+
   /** All mapped API endpoints; a mapping without an HTTP method counts as "ANY", which is never listed. */
   private Set<String> endpoints() {
     Set<String> out = new TreeSet<>();
@@ -377,6 +388,28 @@ class IsolationSuiteTest {
     cannotReachPolicy(bea, ben, bPolicy, alex, dana);
     for (var s : List.of(dana, ben, root)) {
       cannotManageKnowledge(s);
+    }
+
+    // Organization requirements (KL-04, KL-05): A's change cites A's policy; B can't see it, undo it or cite A's policy.
+    String aChange = json(attemptJson("POST /api/admin/requirements", alex, post("/api/admin/requirements"),
+        "{\"type\":\"ADD\",\"pluginId\":\"library-card\",\"description\":\"A second proof of address\","
+            + "\"documentType\":\"proof_of_address\",\"policyChunkId\":\"" + aPolicy + "\"}")
+        .andExpect(status().isCreated())).get("overrideId").asText();
+    assertThat(json(attempt("GET /api/admin/requirements", bea, get("/api/admin/requirements")))
+        .findValuesAsText("overrideId")).doesNotContain(aChange);
+    assertThat(json(attempt("DELETE /api/admin/requirements/{overrideId}", bea,
+        delete("/api/admin/requirements/" + aChange)).andExpect(status().isNotFound())).get("message").asText())
+        .isEqualTo("There is no such requirement change.");
+    assertThat(json(attemptJson("POST /api/admin/requirements", bea, post("/api/admin/requirements"),
+        "{\"type\":\"ADD\",\"pluginId\":\"library-card\",\"description\":\"Cites the other's policy\","
+            + "\"documentType\":\"proof_of_address\",\"policyChunkId\":\"" + aPolicy + "\"}")
+        .andExpect(status().isBadRequest())).get("message").asText()).isEqualTo("Choose one of your policy passages.");
+    assertThat(json(mvc.perform(get("/api/admin/requirements").session(bea))).findValuesAsText("requirementId"))
+        .as("B's refused change left nothing").doesNotContain("ORG-1");
+    assertThat(json(mvc.perform(get("/api/admin/requirements").session(alex))).findValuesAsText("overrideId"))
+        .as("still there after B's delete").contains(aChange);
+    for (var s : List.of(dana, ben, root)) {
+      cannotManageRequirements(s);
     }
     // The platform admin sees installed checklists and shared regulations only: no organization's counts (TI-07).
     JsonNode platformPlugins = json(attempt("GET /api/platform/plugins", root, get("/api/platform/plugins"))

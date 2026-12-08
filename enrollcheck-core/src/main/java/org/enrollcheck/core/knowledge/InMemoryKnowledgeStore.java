@@ -20,7 +20,8 @@ import org.enrollcheck.core.plugin.ScopedPlugin;
  * Keeps one plugin's corpus and the loaded packets in memory, answering the same named queries as
  * the Neo4j store. Search scores passages by the share of query terms they contain. Used without
  * Neo4j (unit tests, {@code --store memory}). Organization policies come from the session's
- * {@link ScopedPlugin} snapshot, and only for the organization and ids of the scope (KL-03).
+ * {@link ScopedPlugin} snapshot, and only for the organization and ids of the scope (KL-03). Requirements are the
+ * plugin's own, as in the graph.
  */
 public final class InMemoryKnowledgeStore implements KnowledgeStore {
 
@@ -38,7 +39,7 @@ public final class InMemoryKnowledgeStore implements KnowledgeStore {
       return List.of();
     }
     Map<String, ScoredPassage> out = new LinkedHashMap<>();
-    for (Requirement r : plugin.requirements().requirements()) {
+    for (Requirement r : requirements().requirements()) {
       if (!requirementIds.contains(r.id())) {
         continue;
       }
@@ -92,7 +93,15 @@ public final class InMemoryKnowledgeStore implements KnowledgeStore {
 
   @Override
   public List<ScoredPassage> policiesFor(KnowledgeScope scope, String pluginId, Set<String> requirementIds, int k) {
-    return searchPolicies(scope, pluginId, KnowledgeStore.requirementsText(plugin, requirementIds), k);
+    return searchPolicies(scope, pluginId, KnowledgeStore.requirementsText(ScopedPlugin.bare(plugin), requirementIds), k);
+  }
+
+  /**
+   * The plugin's own requirements, never a session's merged ones: organization requirement changes reach the graph
+   * tools through the session's decorator, the same way for this store and Neo4j (KL-04).
+   */
+  private org.enrollcheck.api.RequirementSet requirements() {
+    return ScopedPlugin.bare(plugin).requirements();
   }
 
   /** The shared regulation passages: a session's plugin also carries its organization's policies (ScopedPlugin). */
@@ -153,7 +162,7 @@ public final class InMemoryKnowledgeStore implements KnowledgeStore {
 
   private List<Requirement> subjectTo(String packetId) {
     Set<String> ids = applicable.getOrDefault(packetId, Set.of());
-    return plugin.requirements().requirements().stream().filter(r -> ids.contains(r.id()))
+    return requirements().requirements().stream().filter(r -> ids.contains(r.id()))
         .sorted(Comparator.comparing(Requirement::id)).toList();
   }
 
@@ -171,7 +180,7 @@ public final class InMemoryKnowledgeStore implements KnowledgeStore {
       Map<String, Object> row = new LinkedHashMap<>();
       row.put("requirement", r.id());
       row.put("documentTypes", types.stream()
-          .map(t -> plugin.requirements().documentType(t).map(DocumentTypeDef::label).orElse(t)).toList());
+          .map(t -> requirements().documentType(t).map(DocumentTypeDef::label).orElse(t)).toList());
       row.put("citations", sections(r));
       out.add(new GraphRow(row));
     }
@@ -194,7 +203,7 @@ public final class InMemoryKnowledgeStore implements KnowledgeStore {
   }
 
   private List<GraphRow> citationsFor(String requirementId) {
-    return plugin.requirements().requirement(requirementId).stream()
+    return requirements().requirement(requirementId).stream()
         .flatMap(r -> r.citations().stream().sorted())
         .map(id -> plugin.corpus().passage(id).orElseThrow())
         .map(p -> new GraphRow(Map.of("chunkId", p.chunkId(), "section", p.section(), "text", p.text())))

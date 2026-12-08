@@ -54,7 +54,7 @@ final class JudgePrompts {
     StringBuilder sb = new StringBuilder("Findings to check:\n");
     for (Finding f : findings) {
       String requirement = plugin.requirements().requirement(f.requirementId())
-          .map(r -> r.description()).orElse("(unknown requirement)");
+          .map(ReviewerPrompts::describe).orElse("(unknown requirement)");
       sb.append("\n[").append(f.findingId()).append("] ").append(f.type()).append(" on ").append(f.requirementId())
           .append(" (").append(requirement).append(")\n");
       sb.append("  Claim: ").append(f.description()).append('\n');

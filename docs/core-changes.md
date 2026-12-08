@@ -78,3 +78,21 @@ the packet's as-of date, which the web tier now makes in the organization's zone
 | `enrollcheck-web`: `SettingsController`, `OrgTime`, `TimeSettings`, `TimeZones` (new); `AuthController`, `PlatformController`, `SeedData`, `PacketService` (as-of line), `EscalationNotices`, `WebApprover` (a default listener method with the escalation time), `UsageController`; `application.yml`, `application-local.yml` | New / changed | The Settings API and DR-17 |
 | `frontend`: `types.ts`, `format.ts`, `Auth.tsx`, `SettingsPage.tsx`, mock fixture, `format.test.ts`; vitest in `package.json` and CI | Changed (add-only) | Times in the organization's zone |
 
+## Line R: organization requirements (2026-12-07, branch `m5-org-requirements`)
+
+Core changes for KL-04 and KL-05 (none for a domain; the deny-list check passes). plugin-api unchanged (1.4.0).
+
+| Path | Change | Reason |
+|---|---|---|
+| `core.requirements`: `OrgRequirement` (Added, Tightened), `OrgRequirements`, `Tightening`, `RequirementMerge` | New | The per-review snapshot, the KL-05 limits and the merge |
+| `core.requirements.RuleEngine` | A tightened check's findings also cite its policy passage | Owner 15 |
+| `core.plugin.ScopedPlugin` | Carries `OrgRequirements` and the merged set; `of(…, requirements)`, `forView`, `requirementsOf`, `mergedOf`, `bare` | Everything reading `plugin.requirements()` sees the changes without an API change |
+| `core.plugin.PluginRegistry` | Refuses requirement ids starting `ORG-` | Reserved for organizations |
+| `core.actors.OrgRequirementKnowledge` | New decorator of the session's KnowledgeStore | Graph tools and retrieval, same for both backends (owner 10) |
+| `core.actors.ReviewSupervisor.SubmitPacket` | `requirements` component, `of(...)` + `with...` factories; two new rejections | |
+| `core.actors.SessionActor`, `ReviewerPrompts`, `JudgePrompts` | Wraps the store; SESSION_STARTED `orgRequirements`; ORG lines escaped and marked | Byte-identical without changes (`PromptByteIdentityTest`, incl. the pinned WITH_POLICIES hash) |
+| `core.knowledge.InMemoryKnowledgeStore` | Reads the bare plugin's requirements | Like the graph |
+| `core.store`: `RequirementOverride`, `RequirementStore`, `ReviewSnapshot`, `InMemoryRequirementData`; `PolicyStore.Removal` + `requestRemoval(org, doc, superseded)`; `InMemoryPolicyData` (shared monitor) | New / changed | Storage, snapshot, cited-policy guard |
+| `enrollcheck-store`: `V11__requirement_overrides.sql`, `PgRequirementStore`, `Pg` (transaction helper), `PgPolicyStore` (removal transaction) | New / changed | |
+
+`frontend`: no change (`git diff --stat origin/main -- frontend` is empty).

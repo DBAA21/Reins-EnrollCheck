@@ -46,6 +46,16 @@ public class KnowledgeRepository {
     return uuid(documentId).map(id -> store.requestRemoval(orgId, id)).orElse(false);
   }
 
+  /**
+   * KL-02, KL-04: as above, refused while an active requirement change cites the document; active changes {@code
+   * superseded} accepts are retired instead. A malformed id is not found.
+   */
+  public PolicyStore.Removal requestRemoval(OrgId orgId, String documentId,
+      java.util.function.Predicate<org.enrollcheck.core.store.RequirementOverride> superseded) {
+    return uuid(documentId).map(id -> store.requestRemoval(orgId, id, superseded))
+        .orElse(new PolicyStore.Removal.NotFound());
+  }
+
   /** Stores the file under the organization and records the QUEUED document. */
   public void add(PolicyDocument document, byte[] content) {
     files.put(document.orgId().toString(), document.fileKey(), content);
