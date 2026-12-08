@@ -34,7 +34,8 @@ public class AuthController {
 
   public record Login(String email, String password) {}
 
-  public record OrganizationRef(String orgId, String name) {}
+  /** {@code timeZone}: the organization's IANA zone (DR-17); the browser shows every time in it. */
+  public record OrganizationRef(String orgId, String name, String timeZone) {}
 
   /** {@code organization} is null only for a platform admin. */
   public record CurrentUser(String userId, String name, String email, String role, OrganizationRef organization) {}
@@ -48,9 +49,10 @@ public class AuthController {
   private final OrganizationStore orgs;
   private final Clock clock;
   private final SignInLimiter limiter;
+  private final OrgTime time;
 
   public AuthController(UserDetailsService accounts, PasswordEncoder encoder, SecurityContextRepository contexts,
-      UserStore users, OrganizationStore orgs, Clock clock, SignInLimiter limiter) {
+      UserStore users, OrganizationStore orgs, Clock clock, SignInLimiter limiter, OrgTime time) {
     var provider = new DaoAuthenticationProvider(accounts);
     provider.setPasswordEncoder(encoder);
     // The password is checked first and "active" after it, so a disabled account answers as slowly as a wrong
@@ -67,6 +69,7 @@ public class AuthController {
     this.orgs = orgs;
     this.clock = clock;
     this.limiter = limiter;
+    this.time = time;
   }
 
   @PostMapping("/api/auth/login")
@@ -126,7 +129,7 @@ public class AuthController {
 
   private CurrentUser current(SignedInUser u) {
     OrganizationRef org = u.orgId().flatMap(orgs::find)
-        .map(o -> new OrganizationRef(o.orgId().toString(), o.name())).orElse(null);
+        .map(o -> new OrganizationRef(o.orgId().toString(), o.name(), time.zone(o.orgId()).getId())).orElse(null);
     return new CurrentUser(u.userId().toString(), u.name(), u.email(), u.role().name(), org);
   }
 

@@ -60,3 +60,21 @@ portability measurement.
 | `core.secrets.Pseudonymizer` | New (HMAC-SHA256) | DR-14 stores emails and addresses only as keyed pseudonyms; crypto stays in `core.secrets` |
 | `core.store.SignInAttemptStore` (+ in-memory) | New | DR-14 |
 | `core.store.UsageStore`; `InMemoryPacketData` implements it | New | DR-15 |
+
+## Line S: organization settings and time zones (2026-12-07, branch `m5-org-settings`)
+
+Platform features (the Settings screen, DR-17), not domain changes; no domain words (the deny-list checks pass).
+enrollcheck-plugin-api is unchanged (1.4.0); the rule engine and `core.requirements` are unchanged (they judge against
+the packet's as-of date, which the web tier now makes in the organization's zone).
+
+| Path | Change | Reason |
+|---|---|---|
+| `core.store.OrganizationSettings` | New record | An organization's sender name, escalation contact, time zone and last save |
+| `core.store.OrganizationStore` | `create(name, timeZone)`, `createWithFirstAdmin(..., timeZone, ...)` (the old signatures are default methods), `settings`, `saveSettings` | Settings saved with the name in one step; the default zone written at creation |
+| `core.store.InMemoryOrganizationStore` | Implements the above; the duplicate check excludes the organization's own row | Tests and the CLI |
+| `core.store.UsageStore` | `monthly(orgId, from, to, zone)`; the old three-argument method is a default (UTC) | An Org admin's months in the organization's zone |
+| `core.store.InMemoryPacketData` | Months bucketed in the given zone | Same |
+| `enrollcheck-store`: `V10__organization_settings.sql`, `PgOrganizationStore`, `PgUsageStore` | New migration and methods | Same, on PostgreSQL |
+| `enrollcheck-web`: `SettingsController`, `OrgTime`, `TimeSettings`, `TimeZones` (new); `AuthController`, `PlatformController`, `SeedData`, `PacketService` (as-of line), `EscalationNotices`, `WebApprover` (a default listener method with the escalation time), `UsageController`; `application.yml`, `application-local.yml` | New / changed | The Settings API and DR-17 |
+| `frontend`: `types.ts`, `format.ts`, `Auth.tsx`, `SettingsPage.tsx`, mock fixture, `format.test.ts`; vitest in `package.json` and CI | Changed (add-only) | Times in the organization's zone |
+

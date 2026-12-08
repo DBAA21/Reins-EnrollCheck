@@ -20,6 +20,33 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
 - Next:
 -->
 
+### 2026-12-07 — Line S: organization settings and time zones (M5 Settings, DR-17; branch `m5-org-settings`)
+- Done, one commit per sub-slice (plan, staff review and owner decisions: DECISIONS "Line S"):
+  - **S1 (store):** V10 settings columns on `organizations` (no foreign key from `settings_updated_by`); `OrganizationSettings`; `OrganizationStore.settings` / `saveSettings` (name and settings in one step, duplicate name changes nothing, case-only rename allowed); `create` / `createWithFirstAdmin` with a zone.
+  - **S2 (Settings API):** `GET`/`PUT /api/admin/settings` with defaults, plain messages in form order, 409 for a taken name, a field-names-only log line; `/api/me` `organization.timeZone`; `OrgTime`, `TimeSettings` (`ENROLLCHECK_DEFAULT_TIME_ZONE`, UTC, refused at start in every profile when invalid), `TimeZones`; the default zone written into new organizations (platform API, seed); local demo organizations in New York and Los Angeles; the seed recognizes a renamed organization by its users.
+  - **S3 (DR-17 applied):** the as-of date in the organization's zone at submit and re-run (zone read before anything is written; 503 and nothing written on failure; zone logged, NFR-07); escalation notices to the Org admins plus the escalation contact, with the escalation time from the stored request in the organization's zone; Org admin usage months in the organization's zone (platform view UTC).
+  - **S4 (frontend, add-only):** instants shown in the organization's zone, plain dates never shifted, audit day headings in that zone; vitest 5.1.1 with `npm test` and a CI step.
+  - **S5:** this entry, DECISIONS "Line S" (with the amended DR-15 usage row, escalation row and sign-in API shape), docs/core-changes.md.
+- Approved test changes (old → new):
+  - `NoClientOrgIdTest`: any record field containing "organization" was flagged → only org-id names (`orgid` / `organizationid`, ignoring case and underscores) are flagged; new case `organizationNameIsNotAnOrgIdButEveryOrgIdSpellingIs`.
+  - `IsolationSuiteTest`: `GET` and `PUT /api/admin/settings` added to `COVERED`; new step `settingsStayInTheirOrganization` (B's save leaves A unchanged, each `/api/me` shows its own zone, Staff and the platform admin get 403). Nothing removed.
+  - `StartupRulesTest`: new `anInvalidDefaultTimeZoneRefusesToStart`, `theDefaultTimeZoneIsWrittenIntoNewOrganizations`.
+  - `SeedDataTest`: new `aSeededOrganizationGetsItsZoneOrThePlatformDefault`, `theLocalDemoOrganizationsAreInTwoZones`, `aRenamedOrganizationIsNotSeededAgainUnderItsOldName`.
+- Tests (new): core `OrganizationSettingsStoreTest`, `AsOfZoneBoundaryTest`; web `SettingsApiTest`, `OrgTimeTest`, `OrgAsOfDateTest`, `EscalationContactTest`, `OrgUsageMonthsTest`; store `PgOrganizationSettingsIT`; frontend `src/lib/format.test.ts`.
+- Evidence (locally only the tests for what changed, per CLAUDE.md; CI runs the full suite on every push):
+  - S1: `mvn -q test -pl enrollcheck-core -am -Dtest='OrganizationSettingsStoreTest,InMemoryStoresTest'` exit 0 (4 + 5 tests); `mvn -q verify -Pintegration -pl enrollcheck-store -am -Dit.test='PgOrganizationSettingsIT,PgStoresIT'` exit 0 (2/2, 16/16).
+  - S2: `mvn -q test -pl enrollcheck-web -am -Dtest='SettingsApiTest,NoClientOrgIdTest,IsolationSuiteTest,StartupRulesTest,SeedDataTest,AuthApiTest,AdminApiTest'` exit 0 (48, 2, 3, 9, 6, 7, 9 tests); `WebBoundaryTest,LogHygieneTest,CsrfTest,KnowledgeLogHygieneTest` exit 0 (7, 4, 4, 1).
+  - S3: 20 classes (`AsOfZoneBoundaryTest` 2, `OrgTimeTest` 7, `OrgAsOfDateTest` 5, `EscalationContactTest` 7, `OrgUsageMonthsTest` 4, `EscalationNoticesTest` 3, `WebApproverTest` 3, `UsageApiTest` 3, `PacketUploadRulesTest` 14, `RestartAndRerunTest` 1, `ApprovalTimerApiTest` 1, `DurableApprovalTimersTest` 4, `PromptByteIdentityTest` 4, `IsolationSuiteTest` 3, `LogHygieneTest` 4, `PacketApiTest` 11, `FailedReviewTest` 1, `ApprovalReconcileTest` 4, `ExpiryCheckTest` 5, `InMemoryPacketDataTest` 3) exit 0, 0 failures; integration `PgOrganizationSettingsIT` 3/3, `PgStoresIT` 16/16, `SessionPersistenceIT` 4/4, exit 0.
+  - S4: `npm run typecheck`, `npm test` (5/5), `npm run check:domain`, `npm run design:check`, `npm run build`, `npm run test:a11y` (31/31), all exit 0.
+  - CI (full suite): S1 and S2 green; see the coordinator's report for S3–S5.
+- Left / known issues:
+  - The email sender name is stored but not used in outbox entries (DECISIONS "Line S", open gap).
+  - The Settings select lists seven US zones (plus the current value); other accepted zones can be saved through the API only. DESIGN.md first if the list grows.
+  - CLI: `ReportHtmlWriter` formats in the server's zone; `review` has no organization.
+  - `docs/DECISIONS.md` also gets "Lines S and R" from PR #41; both append at the end of the file.
+- Tried but didn't work: sending the usage month boundaries as `java.sql.Timestamp` arrays: pgjdbc wrote them in the JVM's zone without an offset, so the boundaries were UTC midnights again (caught by `PgOrganizationSettingsIT`); they go as ISO text cast to timestamptz.
+- Next: the PR (coordinator), then line R rebases on it.
+
 ### 2026-12-06 — M3 line A: approvals and accounts (branch `m3-approvals`)
 - Done, one commit per sub-slice (plan, staff review and owner decisions: DECISIONS "M3 line A"):
   - **A1 (core):** durable ApprovalActor (hand-off mode): stored requests, reload and timer re-arm from due times, decisions with a deadline, a write-in-flight marker per request, incarnation and op ids on completions, in-actor load retry, audit-confirmed execution with capped attempts. `ExecutionGate` is the one caller of the executor; the session's `handingOff` phase stores requests before SESSION_COMPLETED; the `approvals` cluster singleton.

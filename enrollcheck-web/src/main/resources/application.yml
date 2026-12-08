@@ -58,6 +58,10 @@ management:
     defaults:
       enabled: false
 enrollcheck:
+  # DR-17: the platform default time zone, written into each new organization at creation (an IANA region id such as
+  # America/New_York, or UTC). A zone EnrollCheck doesn't accept stops the app at start, in every profile.
+  time:
+    default-zone: ${ENROLLCHECK_DEFAULT_TIME_ZONE:UTC}
   web:
     data-dir: ${ENROLLCHECK_DATA_DIR:data}       # DS-07: the same root as LocalFileStore
     # DR-14: sign-in limits. The key makes the stored HMAC pseudonyms of emails and addresses; prod requires it.

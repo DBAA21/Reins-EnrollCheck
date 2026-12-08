@@ -46,8 +46,7 @@ class NoClientOrgIdTest {
           }
         }
         for (String n : names) {
-          if (n.toLowerCase(Locale.ROOT).replace("_", "").contains("orgid")
-              || n.toLowerCase(Locale.ROOT).contains("organization")) {
+          if (looksLikeOrgId(n)) {
             found.add(info + " -> " + n);
           }
         }
@@ -55,5 +54,24 @@ class NoClientOrgIdTest {
     });
     assertThat(found).as("endpoints that accept an organization from the client").isEmpty();
     assertThat(mappings.getHandlerMethods()).as("the check saw the API").hasSizeGreaterThan(15);
+  }
+
+  /**
+   * An organization id by name (owner decision, line S): "orgid" or "organizationid" once case and underscores are
+   * ignored. Other organization fields, such as the Settings screen's organizationName, are not ids.
+   */
+  static boolean looksLikeOrgId(String name) {
+    String n = name.toLowerCase(Locale.ROOT).replace("_", "");
+    return n.contains("orgid") || n.contains("organizationid");
+  }
+
+  @Test
+  void organizationNameIsNotAnOrgIdButEveryOrgIdSpellingIs() {
+    assertThat(looksLikeOrgId("organizationName")).isFalse();
+    assertThat(java.util.stream.Stream.of("orgId", "org_id", "ORGID", "organizationId", "organization_id",
+        "OrganizationID", "targetOrgId")).allMatch(NoClientOrgIdTest::looksLikeOrgId);
+    // The Settings screen's body really carries organizationName, and the main check passes with it.
+    assertThat(java.util.Arrays.stream(SettingsController.Settings.class.getRecordComponents())
+        .map(java.lang.reflect.RecordComponent::getName)).contains("organizationName");
   }
 }

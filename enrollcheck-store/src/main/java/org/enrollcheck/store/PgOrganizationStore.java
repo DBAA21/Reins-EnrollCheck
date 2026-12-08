@@ -9,12 +9,16 @@ import java.util.UUID;
 import javax.sql.DataSource;
 import org.enrollcheck.core.store.OrgId;
 import org.enrollcheck.core.store.Organization;
+import org.enrollcheck.core.store.OrganizationSettings;
 import org.enrollcheck.core.store.OrganizationStore;
 import org.enrollcheck.core.store.StoreUnavailableException;
 import org.enrollcheck.core.store.UserAccount;
 
 /** {@link OrganizationStore} on PostgreSQL (tables {@code organizations}, {@code organization_plugins}). */
 public final class PgOrganizationStore implements OrganizationStore {
+
+  private static final String INSERT =
+      "insert into organizations (id, name, created_at, time_zone) values (?, ?, ?, ?)";
 
   private final Jdbc jdbc;
   private final Clock clock;
@@ -25,13 +29,14 @@ public final class PgOrganizationStore implements OrganizationStore {
   }
 
   @Override
-  public Organization create(String name) {
+  public Organization create(String name, String timeZone) {
     var org = new Organization(OrgId.random(), name, clock.instant());
     try {
-      jdbc.update("insert into organizations (id, name, created_at) values (?, ?, ?)", ps -> {
+      jdbc.update(INSERT, ps -> {
         ps.setObject(1, org.orgId().value());
         ps.setString(2, org.name());
         ps.setTimestamp(3, Jdbc.ts(org.createdAt()));
+        ps.setString(4, timeZone);
       });
     } catch (StoreUnavailableException e) {
       if (Jdbc.uniqueViolation(e)) {
@@ -44,7 +49,7 @@ public final class PgOrganizationStore implements OrganizationStore {
 
   /** One transaction: the organization, its plugins and its first admin, or nothing (AC-03). */
   @Override
-  public Organization createWithFirstAdmin(String name, Set<String> plugins,
+  public Organization createWithFirstAdmin(String name, Set<String> plugins, String timeZone,
       java.util.function.Function<OrgId, UserAccount> firstAdmin) {
     var org = new Organization(OrgId.random(), name, clock.instant());
     UserAccount admin = firstAdmin.apply(org.orgId());
@@ -53,10 +58,11 @@ public final class PgOrganizationStore implements OrganizationStore {
         boolean auto = c.getAutoCommit();
         c.setAutoCommit(false);
         try {
-          try (var ps = c.prepareStatement("insert into organizations (id, name, created_at) values (?, ?, ?)")) {
+          try (var ps = c.prepareStatement(INSERT)) {
             ps.setObject(1, org.orgId().value());
             ps.setString(2, org.name());
             ps.setTimestamp(3, Jdbc.ts(org.createdAt()));
+            ps.setString(4, timeZone);
             ps.executeUpdate();
           }
           try (var ps = c.prepareStatement(
@@ -100,6 +106,41 @@ public final class PgOrganizationStore implements OrganizationStore {
   public Optional<Organization> find(OrgId orgId) {
     return jdbc.queryOne("select id, name, created_at from organizations where id = ?",
         ps -> ps.setObject(1, orgId.value()), PgOrganizationStore::row);
+  }
+
+  @Override
+  public Optional<OrganizationSettings> settings(OrgId orgId) {
+    return jdbc.queryOne("select email_sender_name, escalation_contact_name, escalation_contact_email, time_zone, "
+        + "settings_updated_at, settings_updated_by from organizations where id = ?",
+        ps -> ps.setObject(1, orgId.value()),
+        rs -> new OrganizationSettings(rs.getString("email_sender_name"), rs.getString("escalation_contact_name"),
+            rs.getString("escalation_contact_email"), rs.getString("time_zone"),
+            Jdbc.instant(rs, "settings_updated_at"), rs.getObject("settings_updated_by", UUID.class)));
+  }
+
+  /** One UPDATE: the name and every setting change together, or nothing does (a duplicate name changes nothing). */
+  @Override
+  public boolean saveSettings(OrgId orgId, String name, OrganizationSettings s) {
+    try {
+      return jdbc.update("update organizations set name = ?, email_sender_name = ?, escalation_contact_name = ?, "
+          + "escalation_contact_email = ?, time_zone = ?, settings_updated_at = ?, settings_updated_by = ? "
+          + "where id = ?", ps -> {
+            ps.setString(1, name);
+            ps.setString(2, s.emailSenderName());
+            ps.setString(3, s.escalationContactName());
+            ps.setString(4, s.escalationContactEmail());
+            ps.setString(5, s.timeZone());
+            ps.setTimestamp(6, Jdbc.ts(s.updatedAt()));
+            ps.setObject(7, s.updatedBy());
+            ps.setObject(8, orgId.value());
+          }) == 1;
+    } catch (StoreUnavailableException e) {
+      // A unique violation is not transient, so it was not retried: the name belongs to another organization.
+      if (Jdbc.violated(e, "organizations_name_key")) {
+        throw new DuplicateNameException(name);
+      }
+      throw e;
+    }
   }
 
   @Override

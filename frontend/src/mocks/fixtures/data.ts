@@ -375,7 +375,7 @@ export const audit: Record<string, AuditEvent[]> = {
 };
 
 /** Synthetic people, one per role (DESIGN.md pattern k). */
-export const organization = { orgId: "org-0001", name: "Maple Grove Services" };
+export const organization = { orgId: "org-0001", name: "Maple Grove Services", timeZone: "America/New_York" };
 export const users: CurrentUser[] = [
   { userId: "u-0001", name: "Sam Rivera", email: "sam.rivera@example.org", role: "STAFF", organization },
   { userId: "u-0002", name: "Jordan Lee", email: "jordan.lee@example.org", role: "ORG_ADMIN", organization },

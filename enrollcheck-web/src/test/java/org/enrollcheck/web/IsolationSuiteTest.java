@@ -69,7 +69,9 @@ class IsolationSuiteTest {
       "POST /api/approvals/{actionId}", "POST /api/admin/users/{userId}",
       // Model connections (LM-03, LM-09): each organization sees and changes only its own.
       "GET /api/admin/model-connections", "POST /api/admin/model-connections/test",
-      "PUT /api/admin/model-connections/{role}", "DELETE /api/admin/model-connections/{role}");
+      "PUT /api/admin/model-connections/{role}", "DELETE /api/admin/model-connections/{role}",
+      // Settings (M5, DR-17): each organization reads and saves only its own; Org admin only.
+      "GET /api/admin/settings", "PUT /api/admin/settings");
 
   @Autowired MockMvc mvc;
   @Autowired org.enrollcheck.core.notify.Notifier notifier;
@@ -366,6 +368,8 @@ class IsolationSuiteTest {
     signIn("dana@example.org", SEED);
     signIn("ben@other.example", "ben-password-12");
 
+    settingsStayInTheirOrganization(alex, dana, bea, ben, root);
+
     // Organization knowledge (KL-01..KL-03, review finding 6): each organization's policies stay its own.
     String aPolicy = policy(alex, "# A rules\nProof of a local address carries a stamp.");
     String bPolicy = policy(bea, "# B rules\nProof of a local address is witnessed.");
@@ -429,6 +433,33 @@ class IsolationSuiteTest {
 
     // TI-06: every listed endpoint really ran in this test, not only appeared in the list.
     assertThat(tried).as("listed endpoints the suite never called").containsExactlyInAnyOrderElementsOf(COVERED);
+  }
+
+  /**
+   * M5 Settings, DR-17 (line S): B's Org admin saves B's settings; A's settings and zone don't change, each /api/me
+   * shows its own organization's zone, and Staff and the platform admin can't read or save settings (AC-04, TI-07).
+   */
+  private void settingsStayInTheirOrganization(MockHttpSession alex, MockHttpSession dana, MockHttpSession bea,
+      MockHttpSession ben, MockHttpSession root) throws Exception {
+    JsonNode aBefore = json(attempt("GET /api/admin/settings", alex, get("/api/admin/settings"))
+        .andExpect(status().isOk()));
+    String bSettings = "{\"organizationName\":\"Other organization\",\"emailSenderName\":\"B front desk\","
+        + "\"escalationContact\":{\"name\":\"Bea\",\"email\":\"bea@other.example\"},"
+        + "\"timeZone\":\"America/Los_Angeles\"}";
+    attemptJson("PUT /api/admin/settings", bea, put("/api/admin/settings"), bSettings).andExpect(status().isOk());
+    assertThat(json(attempt("GET /api/admin/settings", bea, get("/api/admin/settings"))).get("emailSenderName")
+        .asText()).isEqualTo("B front desk");
+    assertThat(json(attempt("GET /api/admin/settings", alex, get("/api/admin/settings")))).as("A unchanged")
+        .isEqualTo(aBefore);
+    assertThat(json(attempt("GET /api/me", ben, get("/api/me"))).get("organization").get("timeZone").asText())
+        .isEqualTo("America/Los_Angeles");
+    assertThat(json(attempt("GET /api/me", dana, get("/api/me"))).get("organization").get("timeZone").asText())
+        .isEqualTo(aBefore.get("timeZone").asText());
+    for (var s : List.of(dana, ben, root)) {
+      attempt("GET /api/admin/settings", s, get("/api/admin/settings")).andExpect(status().isForbidden());
+      attemptJson("PUT /api/admin/settings", s, put("/api/admin/settings"), bSettings)
+          .andExpect(status().isForbidden());
+    }
   }
 
   /** The model of every LLM call in the packet's audit log. */

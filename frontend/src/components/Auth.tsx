@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import type { CurrentUser, Role } from "@/api/types";
 import { useApi } from "@/api/context";
 import { ApiError } from "@/api/http-client";
+import { setDisplayZone } from "@/lib/format";
 
 // UI-13: signed-out people see only the sign-in page. AppShell reads this state; any request that finds the
 // session gone (401) signs the page out, and signing in again keeps the URL, so the asked-for page opens.
@@ -48,6 +49,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setExpired(false);
     setUser(null);
   }, [api]);
+
+  // DR-17: every time on the page is shown in the signed-in user's organization zone. Set here, during this render, so
+  // the pages below (rendered after it) already use it; the same value on every render.
+  setDisplayZone(user && typeof user === "object" ? user.organization?.timeZone : undefined);
 
   const auth: Auth =
     user === "loading" ? { state: "loading" }

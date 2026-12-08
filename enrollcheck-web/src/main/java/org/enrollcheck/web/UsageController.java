@@ -14,9 +14,10 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * DR-15: usage counts. An Org admin sees their own organization's last months; a platform admin sees one month for
- * every organization, as counts only (TI-07). Reviews are review sessions started (failed ones and re-runs included),
- * LLM calls are model responses, with their tokens; months are calendar months in UTC. Reviews run from the CLI are not
+ * DR-15: usage counts. An Org admin sees their own organization's last months, as calendar months in the
+ * organization's time zone (DR-17, line S); a platform admin sees one month for every organization, as counts only
+ * (TI-07), in UTC. Reviews are review sessions started (failed ones and re-runs included), LLM calls are model
+ * responses, with their tokens. Reviews run from the CLI are not
  * in the audit store and are not counted.
  */
 @RestController
@@ -34,8 +35,10 @@ public class UsageController {
   private final UsageStore usage;
   private final OrganizationStore orgs;
   private final Clock clock;
+  private final OrgTime time;
 
-  public UsageController(UsageStore usage, OrganizationStore orgs, Clock clock) {
+  public UsageController(UsageStore usage, OrganizationStore orgs, Clock clock, OrgTime time) {
+    this.time = time;
     this.usage = usage;
     this.orgs = orgs;
     this.clock = clock;
@@ -49,9 +52,11 @@ public class UsageController {
       throw new InvalidInputException(List.of("Choose between 1 and " + MAX_MONTHS + " months."));
     }
     var orgId = CurrentOrg.of(principal);
-    YearMonth now = YearMonth.now(clock.withZone(ZoneOffset.UTC));
+    // DR-17: the organization's calendar months, in its zone ("this month" too).
+    java.time.ZoneId zone = time.zone(orgId);
+    YearMonth now = YearMonth.from(clock.instant().atZone(zone));
     YearMonth from = now.minusMonths(months - 1L);
-    var found = usage.monthly(orgId, from, now);
+    var found = usage.monthly(orgId, from, now, zone);
     List<MonthView> out = new ArrayList<>();
     for (YearMonth m = now; !m.isBefore(from); m = m.minusMonths(1)) {
       YearMonth month = m;
@@ -62,7 +67,10 @@ public class UsageController {
     return out;
   }
 
-  /** Every organization's usage in {@code month} (YYYY-MM, UTC; this month by default). Platform admins only. */
+  /**
+   * Every organization's usage in {@code month} (YYYY-MM, a UTC calendar month, whatever each organization's zone; this
+   * month by default). Platform admins only.
+   */
   @GetMapping("/api/platform/usage")
   public List<OrganizationUsage> platform(@RequestParam(name = "month", required = false) String month) {
     YearMonth m;
