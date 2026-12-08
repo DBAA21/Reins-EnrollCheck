@@ -219,22 +219,7 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
         </TabsContent>
 
         <TabsContent value="documents" className="grid gap-xxl">
-          <ul className="overflow-hidden rounded-lg border border-hairline">
-            {packet.documents.map((d) => {
-              const status = worst(packet.findings.filter((f) => f.documentId === d.documentId)) ?? COMPLETE;
-              return (
-                <li key={d.documentId} className="flex flex-wrap items-center gap-md border-b border-hairline px-lg py-md last:border-b-0">
-                  <span className="min-w-0 flex-1">
-                    <span className="text-body-medium">{d.label}</span>
-                    <span className="block text-body-sm text-ink-muted">
-                      {d.fileName} · {plural(d.pages, "page")}
-                    </span>
-                  </span>
-                  <StatusTag status={status} />
-                </li>
-              );
-            })}
-          </ul>
+          <DocumentList packet={packet} />
           <section aria-labelledby="applicant" className="grid gap-sm">
             <h2 id="applicant" className="text-heading-sm">Applicant details</h2>
             <dl className="grid grid-cols-1 gap-x-xl gap-y-xs rounded-lg border border-hairline px-lg py-md md:grid-cols-[max-content_minmax(0,1fr)]">
@@ -304,5 +289,29 @@ function Checklist({ packet }: { packet: Packet }) {
         </details>
       )}
     </div>
+  );
+}
+
+/** Documents tab: one row per document; its name is a link to the document viewer (pattern m), as evidence links are. */
+export function DocumentList({ packet }: { packet: Packet }) {
+  return (
+    <ul className="overflow-hidden rounded-lg border border-hairline">
+      {packet.documents.map((d) => {
+        const status = worst(packet.findings.filter((f) => f.documentId === d.documentId)) ?? COMPLETE;
+        return (
+          <li key={d.documentId} className="flex flex-wrap items-center gap-md border-b border-hairline px-lg py-md last:border-b-0">
+            <span className="min-w-0 flex-1">
+              <Link to={`/packets/${packet.packetId}/documents/${d.documentId}`} className="text-body-medium">
+                {d.label}
+              </Link>
+              <span className="block text-body-sm text-ink-muted">
+                {d.fileName} · {plural(d.pages, "page")}
+              </span>
+            </span>
+            <StatusTag status={status} />
+          </li>
+        );
+      })}
+    </ul>
   );
 }
