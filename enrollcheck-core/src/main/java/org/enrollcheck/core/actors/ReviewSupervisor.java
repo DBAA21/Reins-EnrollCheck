@@ -11,6 +11,7 @@ import org.enrollcheck.core.approval.Approver;
 import org.enrollcheck.api.model.Packet;
 import org.enrollcheck.core.model.ReviewReport;
 import org.enrollcheck.core.knowledge.OrgKnowledge;
+import org.enrollcheck.core.requirements.OrgRequirements;
 import org.enrollcheck.core.plugin.PluginRegistry;
 import org.enrollcheck.core.plugin.ScopedPlugin;
 
@@ -38,14 +39,54 @@ public final class ReviewSupervisor {
    * policies. A snapshot of another organization or plugin is rejected before the session starts.
    * {@code models}: the organization's own clients (LM-03, LM-09), resolved by the caller before it sends this
    * message (never in the actor: it reads the store); null for the platform default.
+   * {@code requirements}: the organization's requirement changes for this packet's plugin (KL-04, KL-05), read with
+   * {@code knowledge} at submit; {@link OrgRequirements#NONE} without changes. A snapshot of another organization or
+   * plugin, or one citing a policy passage that is not in {@code knowledge}, is rejected before the session starts.
+   *
+   * <p>Build it with {@link #of} and the {@code with...} methods rather than more positional constructors.
    */
   public record SubmitPacket(org.enrollcheck.core.store.OrgId orgId, Packet packet,
       org.enrollcheck.core.model.ReviewConfig config, ActorRef<SubmitResult> replyTo,
-      ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress, OrgKnowledge knowledge, Models models)
+      ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress, OrgKnowledge knowledge, Models models,
+      OrgRequirements requirements)
       implements Command {
     public SubmitPacket {
       java.util.Objects.requireNonNull(orgId, "orgId");
       java.util.Objects.requireNonNull(knowledge, "knowledge");
+      java.util.Objects.requireNonNull(requirements, "requirements");
+    }
+
+    /** A packet of {@code orgId}: no live progress, no organization knowledge or requirements, default models. */
+    public static SubmitPacket of(org.enrollcheck.core.store.OrgId orgId, Packet packet,
+        org.enrollcheck.core.model.ReviewConfig config, ActorRef<SubmitResult> replyTo) {
+      return new SubmitPacket(orgId, packet, config, replyTo, null, OrgKnowledge.NONE, null, OrgRequirements.NONE);
+    }
+
+    /** With every audit-log event told to {@code listener} as it is written (UI-04); null for none. */
+    public SubmitPacket withProgress(ActorRef<org.enrollcheck.core.model.TrajectoryEvent> listener) {
+      return new SubmitPacket(orgId, packet, config, replyTo, listener, knowledge, models, requirements);
+    }
+
+    /** With the organization's policy snapshot (KL-03). */
+    public SubmitPacket withKnowledge(OrgKnowledge snapshot) {
+      return new SubmitPacket(orgId, packet, config, replyTo, progress, snapshot, models, requirements);
+    }
+
+    /** With the organization's requirement changes (KL-04, KL-05). */
+    public SubmitPacket withRequirements(OrgRequirements snapshot) {
+      return new SubmitPacket(orgId, packet, config, replyTo, progress, knowledge, models, snapshot);
+    }
+
+    /** With the organization's own models (LM-03); null for the platform default. */
+    public SubmitPacket withModels(Models clients) {
+      return new SubmitPacket(orgId, packet, config, replyTo, progress, knowledge, clients, requirements);
+    }
+
+    /** With organization knowledge and models, without requirement changes. */
+    public SubmitPacket(org.enrollcheck.core.store.OrgId orgId, Packet packet,
+        org.enrollcheck.core.model.ReviewConfig config, ActorRef<SubmitResult> replyTo,
+        ActorRef<org.enrollcheck.core.model.TrajectoryEvent> progress, OrgKnowledge knowledge, Models models) {
+      this(orgId, packet, config, replyTo, progress, knowledge, models, OrgRequirements.NONE);
     }
 
     /** Without organization knowledge, on the platform default models. */
@@ -156,7 +197,7 @@ public final class ReviewSupervisor {
       while (active[0] < limit && !queue.isEmpty()) {
         SubmitPacket next = queue.poll();
         var plugin = ScopedPlugin.of(registry.find(next.packet().pluginId()).orElseThrow(), next.orgId(),
-            next.knowledge());
+            next.knowledge(), next.requirements());
         String sessionId = UUID.randomUUID().toString();
         var session = ctx.spawn(
             SessionActor.create(next.orgId(), sessionId, next.packet(), next.config(), plugin,
@@ -184,6 +225,20 @@ public final class ReviewSupervisor {
           if (!m.knowledge().fits(m.orgId(), plugin.get().id())) {
             // KL-03: never review with another organization's (or another checklist's) policies.
             m.replyTo().tell(new Rejected("the organization knowledge given is for another organization or checklist"));
+            return Behaviors.same();
+          }
+          if (!m.requirements().fits(m.orgId(), plugin.get().id())) {
+            // KL-04: never review with another organization's (or another checklist's) requirement changes.
+            m.replyTo().tell(new Rejected(
+                "the organization requirements given are for another organization or checklist"));
+            return Behaviors.same();
+          }
+          var uncited = new java.util.LinkedHashSet<>(m.requirements().citedPassageIds());
+          uncited.removeAll(m.knowledge().passageIds());
+          if (!uncited.isEmpty()) {
+            // Fails closed: a change whose policy passage is not in the snapshot (removed meanwhile) can't be cited.
+            m.replyTo().tell(new Rejected("a requirement change cites a policy passage that is not in the review's "
+                + "knowledge snapshot: " + uncited));
             return Behaviors.same();
           }
           var known = plugin.get().requirements().documentTypes().stream()

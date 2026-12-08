@@ -199,7 +199,7 @@ public final class SessionActor {
     this.trajectory = new Trajectory(logger, "session");
     this.retriever = ctx.spawn(
         RetrieverActor.create(org.enrollcheck.core.plugin.ScopedPlugin.scopeOf(orgId, plugin), plugin.id(),
-            deps.knowledge().apply(plugin), trajectory.as("retriever")),
+            OrgRequirementKnowledge.wrap(deps.knowledge().apply(plugin), plugin), trajectory.as("retriever")),
         "retriever");
     this.reviewer = ctx.spawn(ReviewerActor.supervised(
         plugin, deps.llm(), retriever, settings, trajectory.as("reviewer"), deps.workerMinBackoff()), "reviewer");
@@ -247,10 +247,17 @@ public final class SessionActor {
   // ---- phases ------------------------------------------------------------------------------
 
   private Behavior<Command> start() {
-    trajectory.log(EventType.SESSION_STARTED, Map.of(
+    Map<String, Object> started = Map.of(
         "packetId", packet.packetId(), "pluginId", plugin.id(), "asOfDate", packet.asOfDate().toString(),
         "config", config.name(), "model", deps.llm().model(), "effort", settings.effort(), "caps", settings.caps(),
-        "applicableRequirements", List.copyOf(applicable), "judgeModel", deps.judgeLlm().model()));
+        "applicableRequirements", List.copyOf(applicable), "judgeModel", deps.judgeLlm().model());
+    var changes = orgRequirementsLog(plugin);
+    if (!changes.isEmpty()) {
+      // KL-04, KL-05: the organization's requirement changes this review applies, and the policy behind each.
+      started = new LinkedHashMap<>(started);
+      started.put("orgRequirements", changes);
+    }
+    trajectory.log(EventType.SESSION_STARTED, started);
     trajectory.log(EventType.PACKET_LOADED, Map.of("documents", packet.documents()));
     if (config == ReviewConfig.LLM_ONLY) {
       return startBaseline(State.initial());
@@ -259,6 +266,28 @@ public final class SessionActor {
         r -> new RetrieverActor.LoadPacket(packet, applicable, r),
         (res, err) -> err != null ? new StepFailed("graph load", err) : new GraphLoaded());
     return loadingGraph(State.initial());
+  }
+
+  /** The applied requirement changes as the audit log records them; empty without changes. */
+  static List<Map<String, Object>> orgRequirementsLog(EnrollCheckPlugin plugin) {
+    List<Map<String, Object>> out = new ArrayList<>();
+    for (var c : org.enrollcheck.core.plugin.ScopedPlugin.mergedOf(plugin).applied()) {
+      Map<String, Object> row = new LinkedHashMap<>();
+      row.put("overrideId", c.overrideId());
+      row.put("requirementId", c.requirementId());
+      if (c instanceof org.enrollcheck.core.requirements.OrgRequirement.Tightened t) {
+        row.put("kind", "TIGHTEN");
+        row.put("check", t.checkKind());
+        row.put("value", t.value());
+        row.put("unit", t.unit());
+      } else {
+        row.put("kind", "ADD");
+        row.put("check", "presence");
+      }
+      row.put("policyChunkId", c.policyChunkId());
+      out.add(row);
+    }
+    return out;
   }
 
   // ---- config 1: the model alone ------------------------------------------------------------

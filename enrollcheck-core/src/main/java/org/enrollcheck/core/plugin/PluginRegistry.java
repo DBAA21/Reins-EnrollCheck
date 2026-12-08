@@ -16,8 +16,9 @@ import org.enrollcheck.api.ReviewRule;
  * Finds plugins on the classpath with ServiceLoader (FR-02) and checks each one is consistent: its
  * requirements name its own id, every citation resolves in its corpus, and every rule points to a
  * known requirement. A corpus chunkId may not start with the reserved {@code policy:} prefix of organization
- * policies ({@link org.enrollcheck.core.knowledge.PassageScope#POLICY_PREFIX}), and a session's {@link ScopedPlugin}
- * is never registered.
+ * policies ({@link org.enrollcheck.core.knowledge.PassageScope#POLICY_PREFIX}), a requirement id may not start with
+ * the reserved {@code ORG-} prefix of organization requirements, and a session's {@link ScopedPlugin} is never
+ * registered.
  */
 public final class PluginRegistry {
 
@@ -62,6 +63,11 @@ public final class PluginRegistry {
       problems.add("requirements.yaml names plugin '" + set.pluginId() + "'");
     }
     for (Requirement r : set.requirements()) {
+      if (r.id().startsWith(org.enrollcheck.core.requirements.OrgRequirements.PREFIX)) {
+        // KL-04: ORG-<n> names a requirement an organization added; a plugin may not use the prefix.
+        problems.add("requirement " + r.id() + " uses the reserved prefix "
+            + org.enrollcheck.core.requirements.OrgRequirements.PREFIX);
+      }
       for (String chunkId : r.citations()) {
         if (p.corpus().passage(chunkId).isEmpty()) {
           problems.add("requirement " + r.id() + " cites unknown chunk " + chunkId);

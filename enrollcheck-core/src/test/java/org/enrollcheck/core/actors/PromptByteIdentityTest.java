@@ -11,6 +11,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.List;
 import org.enrollcheck.api.Passage;
 import org.enrollcheck.core.knowledge.OrgKnowledge;
+import org.enrollcheck.core.requirements.OrgRequirements;
 import org.enrollcheck.core.store.OrgId;
 import org.enrollcheck.api.model.Packet;
 import org.enrollcheck.core.llm.LlmMessage;
@@ -44,6 +45,8 @@ class PromptByteIdentityTest {
   static final String GROUNDED_BEFORE = "9606a61898114c440c7a658f37d4fab02d028bbbd65cc1ce7a867b733790de9b";
   /** The same for the LLM_ONLY baseline (config 1). */
   static final String BASELINE_BEFORE = "1ce26cd3e3257ea8363a4279de1a26e8ff59ec6938b05dc1e078c95f34288a6e";
+  /** A FULL review with one organization policy passage (line B), before line R. */
+  static final String WITH_POLICIES_BEFORE = "f699c8ef038daaf7630d8659fd62811a191533227e08fcc34299dc7dd3faead9";
 
   private static final ActorTestKit testKit = ActorTestKit.create();
 
@@ -77,6 +80,19 @@ class PromptByteIdentityTest {
     assertThat(hash(ReviewConfig.FULL, knowledge, org)).isNotEqualTo(FULL_BEFORE);
   }
 
+  /**
+   * Review M7 (line R): with organization policies and no requirement changes, the prompts are line B's, byte for
+   * byte. Recorded on main @ 6e8641f, before line R.
+   */
+  @Test
+  void policiesWithoutRequirementChangesKeepLineBsPrompts() throws Exception {
+    var org = OrgId.random();
+    var knowledge = OrgKnowledge.of(org, FakePlugin.ID, List.of(
+        new Passage("policy:doc-1#1", "Forms", "The request form is signed by the holder.", "Rules")));
+    assertThat(hash(ReviewConfig.FULL, knowledge, org)).isEqualTo(WITH_POLICIES_BEFORE);
+    assertThat(hash(ReviewConfig.FULL, knowledge, org, OrgRequirements.NONE)).isEqualTo(WITH_POLICIES_BEFORE);
+  }
+
   /** The FULL run really covers the Reviewer's three steps and the Judge, so the hash covers their prompts. */
   @Test
   void theFullRunCoversEveryPromptKind() throws Exception {
@@ -96,6 +112,11 @@ class PromptByteIdentityTest {
    * organization; otherwise for {@code org} with that snapshot.
    */
   String hash(ReviewConfig config, OrgKnowledge knowledge, OrgId org) throws Exception {
+    return hash(config, knowledge, org, null);
+  }
+
+  /** As above; with {@code requirements} not null, submitted through the named factory with that snapshot. */
+  String hash(ReviewConfig config, OrgKnowledge knowledge, OrgId org, OrgRequirements requirements) throws Exception {
     AtomicInteger judgeCalls = new AtomicInteger();
     FakeLlmClient llm = ReviewerScripts.happyPath(packet, req -> judgeCalls.incrementAndGet() == 1
         ? JudgeScripts.answer(req, id -> id.startsWith("llm#") ? "REJECTED" : "VERIFIED")
@@ -109,7 +130,10 @@ class PromptByteIdentityTest {
       harness.review(packet, config);
     } else {
       var probe = testKit.<ReviewSupervisor.SubmitResult>createTestProbe();
-      harness.supervisor().tell(new ReviewSupervisor.SubmitPacket(org, packet, config, probe.getRef(), null, knowledge));
+      harness.supervisor().tell(requirements == null
+          ? new ReviewSupervisor.SubmitPacket(org, packet, config, probe.getRef(), null, knowledge)
+          : ReviewSupervisor.SubmitPacket.of(org, packet, config, probe.getRef()).withKnowledge(knowledge)
+              .withRequirements(requirements));
       assertThat(probe.expectMessageClass(ReviewSupervisor.SubmitResult.class, java.time.Duration.ofSeconds(10)))
           .isInstanceOf(ReviewSupervisor.ReviewDone.class);
     }

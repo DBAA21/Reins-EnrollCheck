@@ -15,6 +15,7 @@ import org.enrollcheck.api.PacketFacts;
 import org.enrollcheck.api.Passage;
 import org.enrollcheck.api.Requirement;
 import org.enrollcheck.api.ReviewRule;
+import org.enrollcheck.core.plugin.ScopedPlugin;
 
 /**
  * Runs every applicable requirement's standard checks and the plugin's rules, in code, after field
@@ -56,7 +57,8 @@ public final class RuleEngine {
       return results;
     }
     boolean documentMissing = false;
-    for (CheckSpec check : req.checks()) {
+    for (int index = 0; index < req.checks().size(); index++) {
+      CheckSpec check = req.checks().get(index);
       String ruleId = req.id() + ":" + check.kind();
       if (documentMissing) {
         results.add(new RuleResult(ruleId, req.id(), RuleOutcome.SKIPPED, List.of()));
@@ -67,7 +69,7 @@ public final class RuleEngine {
         results.add(new RuleResult(ruleId, req.id(), RuleOutcome.NOT_IMPLEMENTED, List.of()));
         continue;
       }
-      results.add(toResult(ruleId, req, found.get().findings(), found.get().notes()));
+      results.add(toResult(ruleId, req, index, found.get().findings(), found.get().notes()));
       if (check.kind().equals("presence") && !found.get().findings().isEmpty()) {
         documentMissing = true;
       }
@@ -79,19 +81,25 @@ public final class RuleEngine {
       if (documentMissing) {
         results.add(new RuleResult(rule.ruleId(), req.id(), RuleOutcome.SKIPPED, List.of()));
       } else {
-        results.add(toResult(rule.ruleId(), req, rule.evaluate(facts), List.of()));
+        results.add(toResult(rule.ruleId(), req, -1, rule.evaluate(facts), List.of()));
       }
     }
     return results;
   }
 
-  /** FAIL with findings; otherwise INDETERMINATE if something could not be checked; otherwise PASS. */
-  private RuleResult toResult(String ruleId, Requirement req, List<CandidateFinding> candidates, List<String> notes) {
+  /**
+   * FAIL with findings; otherwise INDETERMINATE if something could not be checked; otherwise PASS. Findings cite the
+   * requirement's passages and, for the {@code checkIndex}-th check an organization made stricter (KL-05), also the
+   * organization's policy passage behind it; -1 for a plugin rule.
+   */
+  private RuleResult toResult(String ruleId, Requirement req, int checkIndex, List<CandidateFinding> candidates,
+      List<String> notes) {
     if (candidates.isEmpty()) {
       return new RuleResult(ruleId, req.id(), notes.isEmpty() ? RuleOutcome.PASS : RuleOutcome.INDETERMINATE,
           List.of(), notes);
     }
-    List<Citation> citations = citations(ruleId, req, plugin.corpus());
+    List<Citation> citations = citations(ruleId, req, plugin.corpus(),
+        checkIndex < 0 ? List.of() : ScopedPlugin.mergedOf(plugin).extraCitations(req.id(), checkIndex));
     List<Finding> findings = new ArrayList<>();
     int n = 1;
     String label = plugin.requirements().documentType(req.documentType())
@@ -105,9 +113,11 @@ public final class RuleEngine {
     return new RuleResult(ruleId, req.id(), RuleOutcome.FAIL, findings, notes);
   }
 
-  private static List<Citation> citations(String ruleId, Requirement req, Corpus corpus) {
+  private static List<Citation> citations(String ruleId, Requirement req, Corpus corpus, List<String> extra) {
     List<Citation> out = new ArrayList<>();
-    for (String chunkId : req.citations()) {
+    List<String> ids = new ArrayList<>(req.citations());
+    extra.stream().filter(id -> !ids.contains(id)).forEach(ids::add);
+    for (String chunkId : ids) {
       Passage p = corpus.passage(chunkId).orElseThrow(() -> new IllegalStateException(
           "requirement " + req.id() + " cites unknown chunk " + chunkId + " (PluginRegistry should have caught this)"));
       out.add(new Citation(ruleId, p.chunkId(), p.section()));
