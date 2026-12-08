@@ -35,7 +35,7 @@ class OnboardingPluginTest {
     assertThat(set.sensitivity("dateOfBirth")).contains(org.enrollcheck.api.SensitiveKind.DOB);
     assertThat(found.actionsRequiringApproval()).singleElement().satisfies(a -> {
       assertThat(a.id()).isEqualTo("document_request");
-      assertThat(a.draftTemplate()).contains("{{findings}}").contains("{{packetId}}");
+      assertThat(a.draftTemplate()).contains("{{findings}}").doesNotContain("{{packetId}}");
     });
   }
 

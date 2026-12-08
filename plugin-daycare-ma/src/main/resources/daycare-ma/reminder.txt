@@ -1,6 +1,6 @@
 Hello,
 
-While reviewing the enrollment records for packet {{packetId}}, we found the following items that still need attention:
+While reviewing your child's enrollment records, we found the following items that still need attention:
 
 {{findings}}
 

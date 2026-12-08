@@ -1,6 +1,6 @@
 Hello,
 
-While reviewing the onboarding paperwork for packet {{packetId}}, we found the following items that still need attention:
+While reviewing your onboarding paperwork, we found the following items that still need attention:
 
 {{findings}}
 
