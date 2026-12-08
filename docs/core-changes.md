@@ -96,3 +96,22 @@ Core changes for KL-04 and KL-05 (none for a domain; the deny-list check passes)
 | `enrollcheck-store`: `V11__requirement_overrides.sql`, `PgRequirementStore`, `Pg` (transaction helper), `PgPolicyStore` (removal transaction) | New / changed | |
 
 `frontend`: no change (`git diff --stat origin/main -- frontend` is empty).
+
+## Line O: organization offboarding (2026-12-07, branch `m5-offboarding`)
+
+DR-16, minimal (delete only). No domain words (CoreBoundaryTest passes); plugin-api unchanged (1.4.0).
+
+| Path | Change | Reason |
+|---|---|---|
+| `core.offboarding`: `OffboardingJob`, `OffboardingStore`, `InMemoryOffboardingStore`, `OrgGraph`, `OffboardingHooks`, `OffboardingSettings` | New | The job, its fenced queue, and what the host app does |
+| `core.actors.OffboardingActor` | New | DRAIN → GRAPH → FILES → DATABASE → VERIFY → DONE |
+| `core.actors.ReviewSupervisor` | `StopOrganization`, `ORGANIZATION_DELETED` | Stop and refuse an organization's reviews |
+| `core.actors.ApprovalActor` | `ForgetOrganization` (durable; attached mode answers at once) | Drop its requests and timers |
+| `core.llm.ModelResolver` | `evict`, `cached` | Drop clients holding decrypted keys |
+| `core.knowledge`: `NamedQuery` Kind.OFFBOARD + `COUNT_ORG_NODES` and four cypher files; `Neo4jGraph.deleteBatch`; `Neo4jOrgGraph`; `InMemoryPolicyIndex` is an `OrgGraph` | New / changed | Graph deletion through named queries only |
+| `core.files`: `FileStore.list/deleteAll`, `LocalFileStore` | New methods | The organization's folder with temporary files |
+| `core.store`: `OrganizationStore.active` (default); `InMemoryOrganizationStore` lifecycle; `removeOrganization`/`rowsOf` on the in-memory stores; `PacketStore`, `ApprovalStore` docs | Changed | In-memory parity |
+| `enrollcheck-store`: `V12__organization_offboarding.sql`, `PgOffboardingStore`; lifecycle filters in `PgPolicyJobs`, `PgApprovalStore`, `PgPacketData`; `PgOrganizationStore.active` | New / changed | |
+| `enrollcheck-web`: `OffboardingController`, `OffboardingService` (new); `SecurityConfig`, `CurrentAccountFilter`, `SignInLimiter.accountKey`, `PacketService`, `PacketRepository.evict`, `PacketProgress.forget`, `ReviewService.stopOrganization`, `KnowledgeBackend.graph`, `KnowledgeConfig`, `StoreConfig`; `pom.xml` testcontainers-neo4j (test) | New / changed | |
+
+`frontend`: no change.

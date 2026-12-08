@@ -20,6 +20,17 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
 - Next:
 -->
 
+### 2026-12-07 — Line O: organization offboarding (DR-16, minimal; branch `m5-offboarding`)
+- Done, one commit per sub-slice (owner decision: delete only; DECISIONS "Line O"):
+  - **O1 (storage):** V12 `organizations.lifecycle`, `org_offboardings`, `delete_organization_data` (guarded SECURITY DEFINER, one transaction, idempotent); `OffboardingStore` (PostgreSQL and in memory), `OrganizationStore.active`; lifecycle filters in `PgPolicyJobs.claim`, `PgApprovalStore.unfinished`, `PgPacketData.withStatus`; `FileStore.list/deleteAll`; OFFBOARD named queries and `Neo4jOrgGraph`.
+  - **O2 (actors):** `OffboardingActor`; `ReviewSupervisor.StopOrganization`; `ApprovalActor.ForgetOrganization`; `ModelResolver.evict`.
+  - **O3 (web):** `OffboardingController`/`OffboardingService` (platform API, exact name, lock at request, caches evicted), sign-in and session gate, `PacketService.create` 409, both store profiles wired.
+  - **O4:** the end-to-end integration test.
+- Tests (new): `PgOffboardingStoreIT` (function deletes one organization everywhere and leaves the other; refuses an ACTIVE one, also called by the app role; a failure halfway deletes nothing; coverage of every table with org_id or an FK to organizations; SECURITY DEFINER, owner, pinned search_path, grants; DS-02 still enforced; job fencing; background reads skip a deleting organization), `Neo4jOrgGraphIT`, `OffboardNamedQueryTest`, `LocalFileStoreDeleteAllTest`, `InMemoryOffboardingStoreTest`, `OffboardingActorTest` (order, resume after restart, stale token discarded, retry then FAILED then retry to DONE, bounded drain, VERIFY), `SupervisorStopOrganizationTest`, `DurableForgetOrganizationTest`, `ModelResolverEvictTest`, `OffboardingApiTest` (403 for Org admins and Staff, wrong/differently-cased name 400, lock at request, DONE leaves nothing, platform view fields), `OffboardingEndToEndIT`. Changed (approved, additions only): `IsolationSuiteTest` + the four endpoints and their cases.
+- Evidence (targeted, locally; CI runs the full suite): `PgOffboardingStoreIT` 7/7 and `PgStoresIT` 16/16; `Neo4jOrgGraphIT` 2/2, `Neo4jPolicyIndexIT` 7/7; core actor and store classes (21 classes) 0 failures; web: 23 classes incl. `IsolationSuiteTest` 3/3, `OffboardingApiTest` 3/3, `NoClientOrgIdTest` 2/2, 0 failures; `OffboardingEndToEndIT` 1/1. Mutation check: making the function also delete another organization's outbox rows fails `OffboardingEndToEndIT` (B's rows differ); reverted.
+- Left / known issues: see DECISIONS "Line O", "Later" (close, export, cancel, frontend). In-memory background queries don't filter by lifecycle.
+- Next: PR review by the owner; then the M5 docs.
+
 ### 2026-12-07 — Line R: organization requirements (KL-04 partly, KL-05, UI-14 in the browser; branch `m5-org-requirements`)
 - Done, one commit per sub-slice (plan, staff review and owner decisions 10–15: DECISIONS "Line R"):
   - **R1 (core):** `OrgRequirement`/`OrgRequirements`, `Tightening`, `RequirementMerge`; `ScopedPlugin` with merged requirements and `forView`; `RuleEngine` policy citation on a tightened check; `OrgRequirementKnowledge` decorator (graph tools and retrieval, both backends); `InMemoryKnowledgeStore` on the bare plugin's requirements; `SubmitPacket.of(...)`/`with...` and two supervisor rejections; ORG lines escaped and marked in prompts; `ORG-` reserved in `PluginRegistry`.
