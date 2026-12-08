@@ -26,7 +26,8 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
   - Packet review → Documents tab: each document's name links to the document viewer (`/packets/:packetId/documents/:documentId`, page 1).
   - docs/user-guide.md, docs/demo.md and the DECISIONS "docs/demo.md and docs/staff-guide.md" row no longer list these two gaps.
 - Evidence (in `frontend/`): `npm run typecheck` clean; `npm test` 11/11 (new: `ApprovalCard.test.tsx`, `PacketReviewPage.test.tsx`, `mock-client.test.ts`); `npm run check:domain`, `npm run design:check` pass; `npm run build` ok; `CI=true npm run test:a11y` 31/31.
-- Left / known issues: a failed decision still shows the generic toast *We couldn't save your decision.*, not the server's message.
+- Follow-up commit: a failed decision now shows the server's message (409 already decided, 403 escalated, 503 couldn't save or couldn't confirm) and reloads the list after a 403 or 409; the generic toast stays only when the server wasn't reached (`decisionFailed`, tested in `ApprovalsPage.test.ts`). DESIGN.md pattern d states the settled rule for escalated items (Org admin may approve, edit or reject; Staff can't). `npx -y @google/design.md@0.4.0 lint DESIGN.md`: 0 errors, 2 warnings, 1 info (same as before); `npm test` 16/16.
+- Left / known issues: —
 - Next: the browser run of the demo.
 
 ### 2026-12-07 — M5 docs: user guide and two-organization demo script (branch `m5-docs`)

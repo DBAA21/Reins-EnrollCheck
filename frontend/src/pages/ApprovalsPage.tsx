@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ArrowLeft, Inbox } from "lucide-react";
 import type { Action, ActionStatus } from "@/api/types";
 import { useApi, useLoad } from "@/api/context";
+import { ApiError } from "@/api/http-client";
 import { ApprovalCard } from "@/components/ApprovalCard";
 import { useRole } from "@/components/Auth";
 import { PageHeader } from "@/components/AppShell";
@@ -53,8 +54,10 @@ export function ApprovalsPage() {
             : { tone: "success", title: "Approved. The document request was saved to the outbox." },
       );
       data.reload();
-    } catch {
-      toast({ tone: "danger", title: "We couldn't save your decision.", body: "Nothing changed. Try again in a minute." });
+    } catch (e) {
+      const failed = decisionFailed(e);
+      toast(failed.toast);
+      if (failed.reload) data.reload();
     }
   };
 
@@ -110,6 +113,18 @@ export function ApprovalsPage() {
       </Tabs>
     </>
   );
+}
+
+/**
+ * A decision that failed. The server's reply says what happened (DECISIONS "Approval races and request origins"):
+ * 409 already decided, 403 escalated (Org admin only), 503 "couldn't save" (nothing changed) or "couldn't confirm"
+ * (refresh to see), so its message is shown as it is. Only when the server wasn't reached does the generic copy apply.
+ * After a 403 or 409 the request changed state, so the list is loaded again.
+ */
+export function decisionFailed(e: unknown): { toast: { tone: "danger"; title: string; body?: string }; reload: boolean } {
+  if (e instanceof ApiError && e.status > 0 && e.message)
+    return { toast: { tone: "danger", title: e.message }, reload: e.status === 403 || e.status === 409 };
+  return { toast: { tone: "danger", title: "We couldn't save your decision.", body: "Nothing changed. Try again in a minute." }, reload: false };
 }
 
 /** DESIGN.md pattern d: one queue row is one button; two lines, so nothing wraps in the narrow column. */
