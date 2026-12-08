@@ -14,16 +14,38 @@ const STEPS: { phase: ReviewPhase; label: string }[] = [
   { phase: "PREPARING", label: "Preparing document requests" },
 ];
 
-export function ReviewProgress({ phase, startedAt }: { phase: ReviewPhase; startedAt?: string }) {
+/** How long a quick review keeps its finished steps on screen before the results open. */
+export const HOLD_MS = 1500;
+/** A review that took at least this long opens its results right away: no added wait on a slow review. */
+export const QUICK_MS = 5000;
+
+/**
+ * UI-04: milliseconds to wait before opening the results, so a review that finished in a blink still shows its
+ * steps checked for a moment. Zero for a slow review and for one that stopped (its error is on the next page).
+ */
+export function resultsDelay(startedAtMs: number, finishedAtMs: number, phase: ReviewPhase) {
+  if (phase === "FAILED") return 0;
+  return finishedAtMs - startedAtMs < QUICK_MS ? HOLD_MS : 0;
+}
+
+/**
+ * `finished`: the review has reached `phase` and nothing more runs before the results open, so every step up to
+ * and including it is checked (PREPARING then means its document requests are waiting for approval).
+ */
+export function ReviewProgress({ phase, startedAt, finished = false }: { phase: ReviewPhase; startedAt?: string; finished?: boolean }) {
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [now, setNow] = useState(Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
-  const current = phase === "DONE" ? STEPS.length : STEPS.findIndex((s) => s.phase === phase);
+  const at = STEPS.findIndex((s) => s.phase === phase);
+  const current = phase === "DONE" ? STEPS.length : finished && at >= 0 ? at + 1 : at;
   const elapsed = startedAt ? Math.max(0, Math.round((now - Date.parse(startedAt)) / 1000)) : 0;
-  const label = current < STEPS.length ? STEPS[current]!.label : "Review finished";
+  const label =
+    current < STEPS.length ? STEPS[current]!.label
+    : phase === "PREPARING" ? "Review finished. Its document requests are waiting for approval."
+    : "Review finished";
 
   return (
     <section aria-labelledby="progress-title" className="grid gap-md rounded-lg border border-hairline p-xl">

@@ -15,7 +15,8 @@ import { useToast } from "@/components/Toast";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { WIDE, useMediaQuery } from "@/hooks/useMediaQuery";
-import { COMPLETE, byTone, requirementStatus, shown, worst } from "@/lib/status";
+import { COMPLETE, requirementStatus, shown, worst } from "@/lib/status";
+import { documentName, documentsNeeded, issuesToDecide, mergeMissing } from "@/lib/labels";
 import { formatDate, plural } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -118,15 +119,16 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
   const visible = packet.findings.filter(shown);
   const dismissed = packet.findings.filter((f) => f.status !== "REJECTED" && f.dismissedBy);
   const finished = packet.status !== "UPLOADED"; // REVIEWING and FAILED returned above
-  const tones = byTone(visible);
+  const tones = { applicant: documentsNeeded(visible), staff: issuesToDecide(visible) };
   const waiting = packet.actions.filter((a) => a.status === "PENDING_APPROVAL").length;
   const needsLook = visible.filter((f) => f.status === "UNVERIFIED");
   const regular = visible.filter((f) => f.status !== "UNVERIFIED");
 
-  const open = (f: Finding) => (c: Citation, opener: HTMLElement) => setCitation({ c, opener, requirementId: f.requirementId });
-  const dismiss = async (findingId: string, reason: string) => {
+  const open = (c: Citation, opener: HTMLElement, f: Finding) => setCitation({ c, opener, requirementId: f.requirementId });
+  const dismiss = async (findingIds: string[], reason: string) => {
     try {
-      await api.dismissFinding(packet.packetId, findingId, reason);
+      // One row can stand for several findings about the same document; dismissing it dismisses each of them.
+      for (const id of findingIds) await api.dismissFinding(packet.packetId, id, reason);
       toast({ tone: "success", title: "Issue dismissed. It no longer counts for this packet." });
       reload();
     } catch (e) {
@@ -139,8 +141,8 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
     toast({ tone: "success", title: "Marked as reviewed." });
     reload();
   };
-  const row = (f: Finding, showDocument = false) => (
-    <FindingRow key={f.findingId} finding={f} packet={packet} showDocument={showDocument} onDismiss={finished ? dismiss : undefined} onOpenCitation={open(f)} onMarkReviewed={markReviewed} onReveal={onReveal} />
+  const row = (f: Finding, showDocument = false, others: Finding[] = []) => (
+    <FindingRow key={f.findingId} finding={f} others={others} packet={packet} showDocument={showDocument} onDismiss={finished ? dismiss : undefined} onOpenCitation={open} onMarkReviewed={markReviewed} onReveal={onReveal} />
   );
 
   return (
@@ -166,7 +168,7 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
 
       <Tabs defaultValue="issues">
         <TabsList aria-label="Packet sections">
-          <TabsTrigger value="issues">Issues ({visible.length})</TabsTrigger>
+          <TabsTrigger value="issues">Issues ({issueRows(visible, packet)})</TabsTrigger>
           <TabsTrigger value="requirements">Requirements ({packet.requirements.length})</TabsTrigger>
           <TabsTrigger value="documents">Documents ({packet.documents.length})</TabsTrigger>
         </TabsList>
@@ -187,7 +189,9 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
           {groupByDocument(regular, packet).map((g) => (
             <section key={g.key} aria-labelledby={`g-${g.key}`} className="grid gap-sm">
               <h2 id={`g-${g.key}`} className="text-heading-sm">{g.label}</h2>
-              <ul className="overflow-hidden rounded-lg border border-hairline">{g.findings.map((f) => row(f))}</ul>
+              <ul className="overflow-hidden rounded-lg border border-hairline">
+                {g.missing ? mergeMissing(g.findings).map((m) => row(m.lead, false, m.others)) : g.findings.map((f) => row(f))}
+              </ul>
             </section>
           ))}
           {dismissed.length > 0 && (
@@ -247,23 +251,33 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
   );
 }
 
-function groupByDocument(findings: Finding[], packet: Packet) {
-  const groups = new Map<string, { key: string; label: string; findings: Finding[] }>();
+/**
+ * DESIGN.md pattern b: one list group per document, titled with its name, and one "Not in packet" group for every
+ * finding that isn't about a document in the packet (its rows merge findings about the same missing document).
+ */
+export function groupByDocument(findings: Finding[], packet: Packet) {
+  const groups = new Map<string, { key: string; label: string; missing: boolean; findings: Finding[] }>();
   for (const f of findings) {
     const doc = packet.documents.find((d) => d.documentId === f.documentId);
-    const key = doc?.documentId ?? `missing-${f.requirementId}`;
-    const label = doc?.label ?? "Not in packet";
-    if (!groups.has(key)) groups.set(key, { key, label, findings: [] });
+    const key = doc ? `doc-${doc.documentId}` : "not-in-packet";
+    if (!groups.has(key)) groups.set(key, { key, label: doc ? documentName(doc) : "Not in packet", missing: !doc, findings: [] });
     groups.get(key)!.findings.push(f);
   }
   return [...groups.values()];
+}
+
+/** The number of issue rows shown: findings about the same missing document are one row (one issue to people). */
+export function issueRows(visible: Finding[], packet: Packet) {
+  const needsLook = visible.filter((f) => f.status === "UNVERIFIED");
+  const groups = groupByDocument(visible.filter((f) => f.status !== "UNVERIFIED"), packet);
+  return needsLook.length + groups.reduce((n, g) => n + (g.missing ? mergeMissing(g.findings).length : g.findings.length), 0);
 }
 
 function Checklist({ packet }: { packet: Packet }) {
   const applies = packet.requirements.filter((r) => r.status !== "NOT_APPLICABLE");
   const notApplicable = packet.requirements.filter((r) => r.status === "NOT_APPLICABLE");
   const row = (r: Packet["requirements"][number]) => {
-    const docs = r.documentIds.map((id) => packet.documents.find((d) => d.documentId === id)?.label).filter(Boolean);
+    const docs = r.documentIds.flatMap((id) => packet.documents.filter((d) => d.documentId === id).map(documentName));
     return (
       <li key={r.requirementId} className="flex flex-wrap items-center gap-md border-b border-hairline px-lg py-md last:border-b-0">
         <span className="min-w-0 flex-1">
@@ -302,7 +316,7 @@ export function DocumentList({ packet }: { packet: Packet }) {
           <li key={d.documentId} className="flex flex-wrap items-center gap-md border-b border-hairline px-lg py-md last:border-b-0">
             <span className="min-w-0 flex-1">
               <Link to={`/packets/${packet.packetId}/documents/${d.documentId}`} className="text-body-medium">
-                {d.label}
+                {documentName(d)}
               </Link>
               <span className="block text-body-sm text-ink-muted">
                 {d.fileName} · {plural(d.pages, "page")}

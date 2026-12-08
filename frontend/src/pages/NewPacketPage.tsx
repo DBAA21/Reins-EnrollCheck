@@ -7,7 +7,7 @@ import { ApiError } from "@/api/http-client";
 import { PageHeader, useActivePlugin } from "@/components/AppShell";
 import { FileDropzone, type PickedFile } from "@/components/FileDropzone";
 import { Notification } from "@/components/Notification";
-import { ReviewProgress } from "@/components/ReviewProgress";
+import { ReviewProgress, resultsDelay } from "@/components/ReviewProgress";
 import { EmptyState, ErrorState, LoadingRows } from "@/components/States";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -50,17 +50,34 @@ function NewPacketForm({ plugins }: { plugins: Plugin[] }) {
   const [submitting, setSubmitting] = useState(false);
   const [started, setStarted] = useState<{ packetId: string; at: string } | null>(null);
   const [phase, setPhase] = useState<ReviewPhase>("READING");
+  const [finished, setFinished] = useState(false);
   const summaryRef = useRef<HTMLDivElement>(null);
   const plugin = plugins.find((p) => p.id === pluginId) ?? null;
   useActivePlugin(plugin);
 
   useEffect(() => {
     if (!started) return;
-    return api.watchReview(started.packetId, (p) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let leaving = false;
+    const stop = api.watchReview(started.packetId, (p) => {
       setPhase(p);
       // From PREPARING on, the packet page takes over: a review that asks for approval waits there, not in DONE.
-      if (p === "PREPARING" || p === "DONE" || p === "FAILED") navigate(`/packets/${started.packetId}`);
+      if ((p === "PREPARING" || p === "DONE" || p === "FAILED") && !leaving) {
+        leaving = true;
+        const open = () => navigate(`/packets/${started.packetId}`);
+        // UI-04: a quick review keeps its checked steps on screen for a moment; a slow one opens right away.
+        const wait = resultsDelay(Date.parse(started.at), Date.now(), p);
+        if (wait === 0) open();
+        else {
+          setFinished(true);
+          timer = setTimeout(open, wait);
+        }
+      }
     });
+    return () => {
+      stop();
+      clearTimeout(timer);
+    };
   }, [api, navigate, started]);
 
   function validate(): Errors {
@@ -79,7 +96,7 @@ function NewPacketForm({ plugins }: { plugins: Plugin[] }) {
     return (
       <>
         <PageHeader title="New packet" />
-        <ReviewProgress phase={phase} startedAt={started.at} />
+        <ReviewProgress phase={phase} startedAt={started.at} finished={finished} />
       </>
     );
   }

@@ -8,7 +8,7 @@ import { EmptyState, ErrorState, LoadingRows } from "@/components/States";
 import { Button } from "@/components/ui/button";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { formatDateTime } from "@/lib/format";
-import { QueueRow } from "@/pages/ApprovalsPage";
+import { QueueRow, usePacketIssues } from "@/pages/ApprovalsPage";
 
 // DESIGN.md pattern l: approved document requests saved to the outbox, read-only (FR-18). The notification is the
 // requirement's "simulated" label, written without "send" or "sent" (pattern h).
@@ -16,6 +16,9 @@ export function OutboxPage() {
   const data = useLoad((api) => api.listOutbox(), []);
   const [selected, setSelected] = useState<string | null>(null);
   const sideBySide = useMediaQuery("(min-width: 1024px)");
+  const saved = data.state === "ready" ? data.data : [];
+  const shownAction = saved.find((a) => a.actionId === selected) ?? (sideBySide ? saved[0] : undefined);
+  const issues = usePacketIssues(shownAction?.findingLabels?.length ? undefined : shownAction?.packetId);
   const header = (
     <PageHeader title="Outbox">
       <Notification tone="info" title="EnrollCheck doesn't email anyone yet.">
@@ -69,7 +72,7 @@ export function OutboxPage() {
                 </Button>
               </div>
             )}
-            <ApprovalCard action={current} onDecide={async () => {}} />
+            <ApprovalCard action={current} issues={issues} onDecide={async () => {}} />
           </div>
         )}
       </div>

@@ -470,6 +470,9 @@ export class MockApiClient implements ApiClient {
     if (a.status !== "PENDING_APPROVAL" && a.status !== "ESCALATED") throw new ApiError(409, "Someone already decided on this document request.");
     a.decidedBy = this.user.name;
     a.decidedAt = new Date().toISOString();
+    // Like the server: the staff note and the escalation note belong to an undecided request only.
+    delete a.staffNote;
+    delete a.decisionNote;
     if (d.decision === "REJECT") {
       a.status = "REJECTED";
       a.reason = d.reason;

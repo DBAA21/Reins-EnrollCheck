@@ -170,6 +170,12 @@ export interface Action {
   hidesSensitive?: boolean;
   /** Set when the draft was edited before approval (UI-08); the server may not send it yet. */
   editedBy?: string;
+  /** Only while waiting or escalated: a note for staff, shown outside the email text (it isn't part of the email). */
+  staffNote?: string;
+  /** ESCALATED only: why it escalated, in one plain sentence written by the server. */
+  decisionNote?: string;
+  /** The issues the request is based on, in `findingIds` order, named for people. */
+  findingLabels?: { findingId: string; label: string }[];
 }
 
 export type AuditEventType =
