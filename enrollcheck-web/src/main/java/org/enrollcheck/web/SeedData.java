@@ -20,7 +20,9 @@ import org.springframework.stereotype.Component;
  * DR-18: the organizations with their users for local runs and tests, loaded only in the local and test profiles (never
  * in prod). Two organizations, so isolation can be seen and tried (M4). Users get the password from {@code
  * ENROLLCHECK_SEED_PASSWORD}, so no password sits in the repo (AC-02); without it the seed is skipped. Each
- * organization is seeded once, by name: one that exists is left alone (review finding 12).
+ * organization is seeded once: one that exists by name, or one whose seed users already exist (it may have been renamed
+ * on the Settings screen), is left alone (review finding 12, line S). An organization may name its time zone (DR-17);
+ * otherwise it gets the platform default, as any new organization does.
  *
  * <p>In the local profile only, an organization may also get sample policy documents: every file in {@code
  * <samples-dir>/<policies>/<pluginId>/} (the repo's {@code samples/} folder), added through the normal upload path, so
@@ -39,10 +41,22 @@ public class SeedData {
   public record Settings(String samplesDir, List<Org> organizations) {
     public record User(String name, String email, Role role) {}
 
-    /** {@code policies}: a folder under {@code samplesDir} with one sub-folder per checklist id; may be null. */
-    public record Org(String name, List<User> users, String policies) {
+    /**
+     * {@code policies}: a folder under {@code samplesDir} with one sub-folder per checklist id; may be null. {@code
+     * timeZone}: an IANA region id or UTC (DR-17); null for the platform default.
+     */
+    public record Org(String name, List<User> users, String policies, String timeZone) {
+      @org.springframework.boot.context.properties.bind.ConstructorBinding
       public Org {
         users = users == null ? List.of() : List.copyOf(users);
+        if (timeZone != null && !TimeZones.allowed(timeZone)) {
+          throw new IllegalArgumentException("The seed organization " + name + " has a time zone EnrollCheck doesn't "
+              + "accept: " + timeZone + ". Use an IANA region id such as America/New_York, or UTC.");
+        }
+      }
+
+      public Org(String name, List<User> users, String policies) {
+        this(name, users, policies, null);
       }
     }
 
@@ -65,13 +79,16 @@ public class SeedData {
       return;
     }
     boolean local = env.matchesProfiles("local");
+    String defaultZone = new TimeSettings(env.getProperty("enrollcheck.time.default-zone")).defaultZone();
     for (var o : settings.organizations()) {
       boolean exists = orgs.all().stream()
           .anyMatch(x -> x.name().toLowerCase(Locale.ROOT).equals(o.name().toLowerCase(Locale.ROOT)));
-      if (exists) {
+      // Renamed since it was seeded: its users are still there (emails are unique across organizations).
+      boolean renamed = o.users().stream().anyMatch(u -> users.findByEmail(u.email()).isPresent());
+      if (exists || renamed) {
         continue;
       }
-      var org = orgs.create(o.name());
+      var org = orgs.create(o.name(), o.timeZone() == null ? defaultZone : o.timeZone());
       reviews.registry().ids().forEach(id -> orgs.setPluginEnabled(org.orgId(), id, true));
       int added = 0;
       for (var u : o.users()) {

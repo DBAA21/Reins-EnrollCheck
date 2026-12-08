@@ -35,8 +35,11 @@ public class PlatformController {
   private final UserStore users;
   private final AccountService accounts;
   private final ReviewService reviews;
+  private final OrgTime time;
 
-  public PlatformController(OrganizationStore orgs, UserStore users, AccountService accounts, ReviewService reviews) {
+  public PlatformController(OrganizationStore orgs, UserStore users, AccountService accounts, ReviewService reviews,
+      OrgTime time) {
+    this.time = time;
     this.orgs = orgs;
     this.users = users;
     this.accounts = accounts;
@@ -72,8 +75,10 @@ public class PlatformController {
         Role.ORG_ADMIN, admin.password());
     try {
       // All or nothing (AC-03). Until Org admins choose on the Domains screen (PI-01), a new organization starts
-      // with every installed plugin.
+      // with every installed plugin. DR-17: it gets the platform default zone, written now, so a later change of
+      // ENROLLCHECK_DEFAULT_TIME_ZONE moves no existing organization.
       var org = orgs.createWithFirstAdmin(name, java.util.Set.copyOf(reviews.registry().ids()),
+          time.defaultZone().getId(),
           orgId -> new org.enrollcheck.core.store.UserAccount(prepared.userId(), orgId, prepared.name(),
               prepared.email(), prepared.role(), prepared.passwordHash(), true, prepared.createdAt(), null));
       return view(org);

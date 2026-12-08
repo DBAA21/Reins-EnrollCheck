@@ -95,6 +95,25 @@ class StartupRulesTest {
     }
   }
 
+  /** DR-17: an invalid platform default zone stops the app in every profile, naming the variable. */
+  @Test
+  void anInvalidDefaultTimeZoneRefusesToStart() {
+    for (String zone : java.util.List.of("Mars/Olympus", "+05:00", "US/Eastern")) {
+      assertThatThrownBy(() -> start("test", "--ENROLLCHECK_DEFAULT_TIME_ZONE=" + zone))
+          .satisfies(e -> assertThat(root(e).getMessage()).contains("ENROLLCHECK_DEFAULT_TIME_ZONE").contains(zone));
+    }
+  }
+
+  /** DR-17: a valid platform default is written into each seeded organization at creation. */
+  @Test
+  void theDefaultTimeZoneIsWrittenIntoNewOrganizations() {
+    try (var ctx = start("test", "--ENROLLCHECK_DEFAULT_TIME_ZONE=America/Chicago")) {
+      var orgs = ctx.getBean(OrganizationStore.class);
+      assertThat(orgs.all()).isNotEmpty().allSatisfy(o ->
+          assertThat(orgs.settings(o.orgId()).orElseThrow().timeZone()).isEqualTo("America/Chicago"));
+    }
+  }
+
   @Test
   void withoutASeedPasswordTheSeedIsSkipped() {
     try (var ctx = start("test", "--ENROLLCHECK_SEED_PASSWORD=")) {

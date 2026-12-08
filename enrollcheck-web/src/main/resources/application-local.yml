@@ -8,16 +8,19 @@ enrollcheck:
     # otherwise in memory. ENROLLCHECK_WEB_KNOWLEDGE=memory|neo4j forces one.
     knowledge: ${ENROLLCHECK_WEB_KNOWLEDGE:auto}
   # DR-18, M4: two demo organizations, so isolation can be tried; each with the sample policies in
-  # samples/<policies>/<checklist id>/, added through the normal upload path (local only).
+  # samples/<policies>/<checklist id>/, added through the normal upload path (local only). DR-17: in two time zones,
+  # so the same event reads as each organization's local time.
   seed:
     samples-dir: ${ENROLLCHECK_SAMPLES_DIR:samples}
     organizations:
       - name: Demo organization
+        time-zone: America/New_York
         users:
           - { name: Org admin (demo), email: orgadmin@example.org, role: ORG_ADMIN }
           - { name: Staff (demo), email: staff@example.org, role: STAFF }
         policies: org-knowledge/demo-organization
       - name: Second demo organization
+        time-zone: America/Los_Angeles
         users:
           - { name: Org admin (second demo), email: orgadmin2@example.org, role: ORG_ADMIN }
           - { name: Staff (second demo), email: staff2@example.org, role: STAFF }
