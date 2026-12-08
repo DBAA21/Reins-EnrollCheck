@@ -21,7 +21,7 @@ import org.enrollcheck.core.store.RequirementStore;
 import org.enrollcheck.core.store.ReviewSnapshot;
 
 /**
- * An organization's requirement changes on PostgreSQL (V10). Every statement filters by {@code org_id} (TI-01). A save
+ * An organization's requirement changes on PostgreSQL (V11). Every statement filters by {@code org_id} (TI-01). A save
  * runs in one transaction: a per-organization-and-plugin advisory lock (ORG-n numbering, the cap, one value per
  * check), the cited document read {@code FOR SHARE} while READY (a concurrent removal, which takes it {@code FOR
  * UPDATE}, waits or wins), the passage check and the insert.

@@ -93,6 +93,6 @@ Core changes for KL-04 and KL-05 (none for a domain; the deny-list check passes)
 | `core.actors.SessionActor`, `ReviewerPrompts`, `JudgePrompts` | Wraps the store; SESSION_STARTED `orgRequirements`; ORG lines escaped and marked | Byte-identical without changes (`PromptByteIdentityTest`, incl. the pinned WITH_POLICIES hash) |
 | `core.knowledge.InMemoryKnowledgeStore` | Reads the bare plugin's requirements | Like the graph |
 | `core.store`: `RequirementOverride`, `RequirementStore`, `ReviewSnapshot`, `InMemoryRequirementData`; `PolicyStore.Removal` + `requestRemoval(org, doc, superseded)`; `InMemoryPolicyData` (shared monitor) | New / changed | Storage, snapshot, cited-policy guard |
-| `enrollcheck-store`: `V10__requirement_overrides.sql`, `PgRequirementStore`, `Pg` (transaction helper), `PgPolicyStore` (removal transaction) | New / changed | |
+| `enrollcheck-store`: `V11__requirement_overrides.sql`, `PgRequirementStore`, `Pg` (transaction helper), `PgPolicyStore` (removal transaction) | New / changed | |
 
 `frontend`: no change (`git diff --stat origin/main -- frontend` is empty).

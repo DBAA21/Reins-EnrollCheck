@@ -135,7 +135,8 @@ class ReviewKnowledgeStartTest {
         KnowledgeBackend.memory(), broken);
     var store = TestRepos.repository(web, stores);
     packets = new PacketService(reviews, store, web, new PacketProgress(), new WebApprover(), null,
-        UploadScanner.NONE, new RequirementRepository(new PoliciesThen(broken), reviews));
+        UploadScanner.NONE, java.time.Clock.systemUTC(), null,
+        new RequirementRepository(new PoliciesThen(broken), reviews));
     var form = Path.of("..", "plugin-stub", "samples", "missing-address", "application_form.md");
 
     org.assertj.core.api.Assertions.assertThatThrownBy(() -> packets.create(TestRepos.ORG, "library-card",
