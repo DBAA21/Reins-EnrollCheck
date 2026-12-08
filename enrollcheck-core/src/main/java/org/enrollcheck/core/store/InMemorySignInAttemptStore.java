@@ -60,4 +60,11 @@ public final class InMemorySignInAttemptStore implements SignInAttemptStore {
   public synchronized List<Attempt> all() {
     return List.copyOf(attempts);
   }
+
+  /** DR-16: removes the attempts of these accounts (their keys); answers how many. */
+  public synchronized long removeAccounts(java.util.Collection<String> accountKeys) {
+    int before = attempts.size();
+    attempts.removeIf(a -> accountKeys.contains(a.accountKey()));
+    return before - attempts.size();
+  }
 }

@@ -101,7 +101,9 @@ public final class PgApprovalStore implements ApprovalStore {
 
   @Override
   public List<PendingApproval> unfinished() {
+    // DR-16: requests of an organization that is being deleted are not reloaded (no timers, no runs).
     return jdbc.query("select " + COLUMNS + " from approval_requests where state in ('OPEN', 'ESCALATED', 'APPROVED') "
+        + "and exists (select 1 from organizations o where o.id = approval_requests.org_id and o.lifecycle = 'ACTIVE') "
         + "order by created_at", ps -> { }, PgApprovalStore::row);
   }
 

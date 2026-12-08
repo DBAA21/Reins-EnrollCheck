@@ -34,4 +34,16 @@ public final class InMemoryModelConnectionStore implements ModelConnectionStore 
   public boolean delete(OrgId orgId, ModelRole role) {
     return rows.remove(new Key(orgId, role)) != null;
   }
+
+  /** DR-16: removes the organization's connections; answers how many. */
+  public long removeOrganization(OrgId orgId) {
+    var mine = rows.keySet().stream().filter(k -> k.orgId().equals(orgId)).toList();
+    mine.forEach(rows::remove);
+    return mine.size();
+  }
+
+  /** DR-16: how many connections the organization still has. */
+  public long rowsOf(OrgId orgId) {
+    return rows.keySet().stream().filter(k -> k.orgId().equals(orgId)).count();
+  }
 }

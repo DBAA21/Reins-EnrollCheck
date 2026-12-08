@@ -68,4 +68,11 @@ public final class InMemoryUserStore implements UserStore {
   public void recordSignIn(UUID userId, Instant at) {
     users.computeIfPresent(userId, (k, u) -> u.signedInAt(at));
   }
+
+  /** DR-16: removes the organization's users; answers how many. */
+  public synchronized long removeOrganization(OrgId orgId) {
+    var mine = users.values().stream().filter(u -> orgId.equals(u.orgId())).map(UserAccount::userId).toList();
+    mine.forEach(users::remove);
+    return mine.size();
+  }
 }

@@ -108,6 +108,13 @@ public final class PgOrganizationStore implements OrganizationStore {
         ps -> ps.setObject(1, orgId.value()), PgOrganizationStore::row);
   }
 
+  /** DR-16: exists and is not being deleted. */
+  @Override
+  public boolean active(OrgId orgId) {
+    return jdbc.queryOne("select 1 from organizations where id = ? and lifecycle = 'ACTIVE'",
+        ps -> ps.setObject(1, orgId.value()), rs -> true).isPresent();
+  }
+
   @Override
   public Optional<OrganizationSettings> settings(OrgId orgId) {
     return jdbc.queryOne("select email_sender_name, escalation_contact_name, escalation_contact_email, time_zone, "

@@ -16,6 +16,8 @@ public final class InMemoryOrganizationStore implements OrganizationStore {
   private final Map<OrgId, Organization> orgs = new ConcurrentHashMap<>();
   private final Map<OrgId, Set<String>> plugins = new ConcurrentHashMap<>();
   private final Map<OrgId, OrganizationSettings> settings = new ConcurrentHashMap<>();
+  /** DR-16: organizations being deleted. */
+  private final Set<OrgId> deleting = ConcurrentHashMap.newKeySet();
 
   /** Without users: {@link #createWithFirstAdmin} is then unavailable. */
   public InMemoryOrganizationStore(Clock clock) {
@@ -114,5 +116,36 @@ public final class InMemoryOrganizationStore implements OrganizationStore {
       }
       return next;
     });
+  }
+
+  @Override
+  public boolean active(OrgId orgId) {
+    return orgs.containsKey(orgId) && !deleting.contains(orgId);
+  }
+
+  /** DR-16: the organization becomes DELETING; false when there is none or it already is. */
+  public synchronized boolean markDeleting(OrgId orgId) {
+    return orgs.containsKey(orgId) && deleting.add(orgId);
+  }
+
+  /** DR-16: whether the organization is DELETING. */
+  public boolean deleting(OrgId orgId) {
+    return deleting.contains(orgId);
+  }
+
+  /**
+   * DR-16: removes the organization, its plugins and settings; answers per kind how many. Removes nothing unless it is
+   * DELETING.
+   */
+  public synchronized Map<String, Long> remove(OrgId orgId) {
+    if (!deleting.contains(orgId) || !orgs.containsKey(orgId)) {
+      return Map.of();
+    }
+    long plugs = plugins.getOrDefault(orgId, Set.of()).size();
+    plugins.remove(orgId);
+    settings.remove(orgId);
+    orgs.remove(orgId);
+    deleting.remove(orgId);
+    return Map.of("organization_plugins", plugs, "organizations", 1L);
   }
 }

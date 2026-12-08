@@ -73,7 +73,9 @@ public final class PgPacketData implements PacketStore, ReviewStore, AuditStore,
 
   @Override
   public List<PacketRow> withStatus(List<String> statuses) {
-    return jdbc.query("select * from packets where status = any (?)",
+    // DR-16: the startup sweeps across organizations skip one that is being deleted.
+    return jdbc.query("select * from packets where status = any (?) and exists (select 1 from organizations o "
+        + "where o.id = packets.org_id and o.lifecycle = 'ACTIVE')",
         ps -> ps.setArray(1, ps.getConnection().createArrayOf("text", statuses.toArray())), PgPacketData::packet);
   }
 

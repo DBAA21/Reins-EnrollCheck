@@ -18,6 +18,7 @@ public interface PacketStore {
   /** The organization's packets, newest first. */
   List<PacketRow> packets(OrgId orgId);
 
-  /** FR-25: at start, packets in any of these statuses in every organization, to mark a cut-off review Failed. */
+  /** FR-25: at start, packets in any of these statuses in every organization, to mark a cut-off review Failed.
+   * PostgreSQL skips organizations that are being deleted (DR-16). */
   List<PacketRow> withStatus(List<String> statuses);
 }

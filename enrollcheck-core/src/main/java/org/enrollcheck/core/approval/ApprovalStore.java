@@ -46,6 +46,7 @@ public interface ApprovalStore {
   /**
    * The requests of every organization that are still OPEN, ESCALATED or APPROVED: what the ApprovalActor reloads
    * after a restart. The one cross-organization read; only the ApprovalActor uses it.
+   * PostgreSQL skips organizations that are being deleted (DR-16).
    */
   List<PendingApproval> unfinished();
 

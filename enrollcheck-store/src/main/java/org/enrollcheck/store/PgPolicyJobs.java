@@ -28,10 +28,12 @@ public final class PgPolicyJobs implements PolicyJobs {
   private static final String CLAIM = """
       with next as (
         select id from policy_documents
-        where (status = 'QUEUED' and (not_before is null or not_before <= ?))
+        where ((status = 'QUEUED' and (not_before is null or not_before <= ?))
            or (status = 'INDEXING' and claimed_at < ?)
            or (status = 'REMOVING' and (claimed_at is null or claimed_at < ?)
-               and (not_before is null or not_before <= ?))
+               and (not_before is null or not_before <= ?)))
+          -- DR-16: nothing is indexed or removed for an organization that is being deleted.
+          and exists (select 1 from organizations o where o.id = policy_documents.org_id and o.lifecycle = 'ACTIVE')
         order by uploaded_at, id
         limit 1
         for update skip locked)

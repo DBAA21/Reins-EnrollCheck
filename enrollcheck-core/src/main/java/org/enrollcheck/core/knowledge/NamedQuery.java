@@ -58,13 +58,22 @@ public enum NamedQuery {
    * filters apply before ORDER BY and LIMIT, so another organization's chunks can't crowd out valid hits.
    */
   SEARCH_POLICIES(Kind.READ, "search-policies", Set.of("orgId", "pluginId", "allowed", "embedding", "k")),
-  COUNT_POLICY_CHUNKS(Kind.READ, "count-policy-chunks", Set.of("orgId", "documentId"));
+  COUNT_POLICY_CHUNKS(Kind.READ, "count-policy-chunks", Set.of("orgId", "documentId")),
+
+  /**
+   * DR-16: deleting one organization's nodes in batches (each returns {@code deleted}), and counting what is left.
+   * Only the offboarding job runs them ({@link Neo4jGraph#deleteBatch}); every one is scoped by the orgId.
+   */
+  OFFBOARD_DELETE_POLICY_CHUNKS(Kind.OFFBOARD, "offboard-delete-policy-chunks", Set.of("orgId", "limit")),
+  OFFBOARD_DELETE_PACKET_NODES(Kind.OFFBOARD, "offboard-delete-packet-nodes", Set.of("orgId", "limit")),
+  OFFBOARD_DELETE_ORG_NODES(Kind.OFFBOARD, "offboard-delete-org-nodes", Set.of("orgId", "limit")),
+  COUNT_ORG_NODES(Kind.READ, "count-org-nodes", Set.of("orgId"));
 
   /**
    * SCHEMA and INGEST run only from the ingest command; PACKET at packet load; POLICY from organization knowledge
-   * indexing (one organization's policy chunks); READ anywhere.
+   * indexing (one organization's policy chunks); OFFBOARD from the organization deletion job (DR-16); READ anywhere.
    */
-  public enum Kind { SCHEMA, INGEST, PACKET, POLICY, READ }
+  public enum Kind { SCHEMA, INGEST, PACKET, POLICY, OFFBOARD, READ }
 
   private final Kind kind;
   private final String resource;

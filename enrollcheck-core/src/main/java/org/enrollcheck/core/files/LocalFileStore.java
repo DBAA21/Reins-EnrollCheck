@@ -69,6 +69,54 @@ public final class LocalFileStore implements FileStore {
     }
   }
 
+  @Override
+  public java.util.List<String> list(String orgId) {
+    Path org = orgFolder(orgId);
+    if (!Files.isDirectory(org, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+      return java.util.List.of();
+    }
+    try (var walk = Files.walk(org)) {
+      return walk.filter(p -> !Files.isDirectory(p, java.nio.file.LinkOption.NOFOLLOW_LINKS))
+          .map(p -> org.relativize(p).toString().replace('\\', '/')).sorted().toList();
+    } catch (IOException e) {
+      throw new UncheckedIOException("Can't list the files of organization " + orgId, e);
+    }
+  }
+
+  @Override
+  public int deleteAll(String orgId) {
+    Path org = orgFolder(orgId);
+    if (!Files.exists(org, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+      return 0;
+    }
+    int files = 0;
+    // Deepest paths first. Walking doesn't follow links: a link is removed itself, never what it points at.
+    try (var walk = Files.walk(org)) {
+      for (Path p : walk.sorted(java.util.Comparator.reverseOrder()).toList()) {
+        boolean dir = Files.isDirectory(p, java.nio.file.LinkOption.NOFOLLOW_LINKS);
+        Files.delete(p);
+        if (!dir) {
+          files++;
+        }
+      }
+    } catch (IOException e) {
+      throw new UncheckedIOException("Can't delete the files of organization " + orgId, e);
+    }
+    return files;
+  }
+
+  /** The organization's own folder, directly under the root. */
+  private Path orgFolder(String orgId) {
+    if (orgId == null || !ORG_ID.matcher(orgId).matches() || orgId.equals(".") || orgId.equals("..")) {
+      throw new IllegalArgumentException("not a valid organization id: " + orgId);
+    }
+    Path org = root.resolve(orgId).normalize();
+    if (!root.equals(org.getParent())) {
+      throw new IllegalArgumentException("not a valid organization id: " + orgId);
+    }
+    return org;
+  }
+
   private Path path(String orgId, String key) {
     FileStore.check(orgId, key);
     Path org = root.resolve(orgId).normalize();
