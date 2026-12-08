@@ -33,12 +33,7 @@ public final class AuditLines {
       case LLM_REQUEST -> step(str(p, "purpose")) + ": request sent";
       case LLM_RESPONSE -> step(str(p, "purpose")) + ": answer received";
       case TOOL_CALL -> "Looked up information" + (Boolean.TRUE.equals(p.get("isError")) ? " (it didn't work)" : "");
-      case RULE_RESULT -> "Requirement " + str(p, "requirementId") + ": " + switch (str(p, "outcome")) {
-        case "PASS" -> "met";
-        case "FAIL" -> count(p.get("findingIds"), "issue") + " found";
-        case "NOT_APPLICABLE" -> "does not apply";
-        default -> "could not be checked";
-      };
+      case RULE_RESULT -> ruleResult(p);
       case FINDING_PROPOSED -> "Issue found: " + findingSummary(p.get("finding"));
       case VERDICT -> "Second check " + switch (str(p, "status")) {
         case "VERIFIED" -> "confirmed issue " + str(p, "findingId");
@@ -67,6 +62,35 @@ public final class AuditLines {
       case FINDING_DISMISSED -> str(p, "user") + " dismissed issue " + str(p, "findingId") + reason(p);
       case FINDING_REVIEWED -> str(p, "user") + " marked issue " + str(p, "findingId") + " as reviewed";
       case VALUE_REVEALED -> str(p, "user") + " showed a hidden value: " + str(p, "label");
+    };
+  }
+
+  /**
+   * One RULE_RESULT is one check of a requirement, not the whole requirement (demo polish P6): a requirement with
+   * three checks logs three results, so each line names its check ("Requirement R-1, signature check: passed").
+   */
+  private static String ruleResult(Map<String, Object> p) {
+    String requirement = "Requirement " + str(p, "requirementId");
+    String outcome = str(p, "outcome");
+    if (outcome.equals("NOT_APPLICABLE")) {
+      return requirement + ": does not apply";
+    }
+    String check = checkName(str(p, "ruleId"));
+    return requirement + (check.isEmpty() ? "" : ", " + check + " check") + ": " + switch (outcome) {
+      case "PASS" -> "passed";
+      case "FAIL" -> count(p.get("findingIds"), "issue") + " found";
+      case "SKIPPED" -> "skipped, the document is missing";
+      default -> "could not be checked";
+    };
+  }
+
+  /** The check part of a rule id ({@code <requirementId>:<check>}) in plain words; empty without one. */
+  private static String checkName(String ruleId) {
+    int colon = ruleId.indexOf(':');
+    String kind = colon < 0 ? "" : ruleId.substring(colon + 1);
+    return switch (kind) {
+      case "presence" -> "on-file";
+      default -> kind.replace('-', ' ').replace('_', ' ').strip();
     };
   }
 

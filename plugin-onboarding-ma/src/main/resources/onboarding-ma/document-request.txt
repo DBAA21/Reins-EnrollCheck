@@ -1,6 +1,6 @@
 Hello,
 
-While reviewing the onboarding paperwork for packet {{packetId}}, we found the following items that still need attention:
+While reviewing your onboarding paperwork, we found the following items that still need attention:
 
 {{findings}}
 
@@ -8,5 +8,3 @@ Please complete or correct these forms and return them to the human resources of
 
 Thank you,
 Human resources
-
-(This is a draft prepared for staff review. It is not sent until a staff member approves it.)

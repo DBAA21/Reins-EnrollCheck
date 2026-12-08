@@ -35,8 +35,16 @@ class OnboardingPluginTest {
     assertThat(set.sensitivity("dateOfBirth")).contains(org.enrollcheck.api.SensitiveKind.DOB);
     assertThat(found.actionsRequiringApproval()).singleElement().satisfies(a -> {
       assertThat(a.id()).isEqualTo("document_request");
-      assertThat(a.draftTemplate()).contains("{{findings}}").contains("{{packetId}}");
+      assertThat(a.draftTemplate()).contains("{{findings}}").doesNotContain("{{packetId}}");
     });
+  }
+
+  /** Demo polish P1: the email to the employee holds no staff-only note; staff see that note outside the email. */
+  @Test
+  void theDocumentRequestHasNoStaffOnlyNote() {
+    assertThat(plugin.actionsRequiringApproval()).singleElement()
+        .satisfies(a -> assertThat(a.draftTemplate()).doesNotContain("staff review").doesNotContain("(This is a draft")
+            .endsWith("Human resources\n"));
   }
 
   /** Every citation names a passage of the corpus: no requirement rests on text that isn't there. */

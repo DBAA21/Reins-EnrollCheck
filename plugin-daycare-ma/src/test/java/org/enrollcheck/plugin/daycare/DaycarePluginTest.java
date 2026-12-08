@@ -36,7 +36,15 @@ class DaycarePluginTest {
             tuple("parentEmail", ApplicantField.Type.EMAIL, true));
     assertThat(plugin.requirements().sensitiveFields()).containsOnlyKeys("childDateOfBirth", "doseDates", "exemptionType");
     assertThat(plugin.actionsRequiringApproval()).singleElement()
-        .satisfies(a -> assertThat(a.draftTemplate()).contains("{{findings}}").contains("{{packetId}}"));
+        .satisfies(a -> assertThat(a.draftTemplate()).contains("{{findings}}").doesNotContain("{{packetId}}"));
+  }
+
+  /** Demo polish P1: the email to the family holds no staff-only note; staff see that note outside the email. */
+  @Test
+  void theDocumentRequestHasNoStaffOnlyNote() {
+    assertThat(new DaycarePlugin().actionsRequiringApproval()).singleElement()
+        .satisfies(a -> assertThat(a.draftTemplate()).doesNotContain("staff review").doesNotContain("(This is a draft")
+            .endsWith("Program enrollment staff\n"));
   }
 
   @Test

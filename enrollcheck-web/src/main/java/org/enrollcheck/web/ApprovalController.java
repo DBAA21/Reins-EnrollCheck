@@ -98,12 +98,14 @@ public class ApprovalController {
     for (PendingApproval row : store.approvals(orgId, s.packetId())) {
       stored.add(row.actionId());
       out.add(ApiViews.action(row, s, name, email, maxReminders(), reviews.settings().approvalTiming(),
-          decisions.get(row.actionId())).addressed(plugin, s).flagged(sensitive));
+          decisions.get(row.actionId())).addressed(plugin, s).flagged(sensitive)
+          .labelled(report.get().findings(), sensitive));
     }
     for (var a : stored.isEmpty() ? report.get().actions() : List.<org.enrollcheck.core.model.Action>of()) {
       {
         out.add(ApiViews.action(a, s, name, email, report.get().finishedAt(), 0, maxReminders(), null,
-            decisions.get(a.actionId())).addressed(plugin, s).flagged(sensitive));
+            decisions.get(a.actionId())).addressed(plugin, s).flagged(sensitive)
+            .labelled(report.get().findings(), sensitive));
       }
     }
     return out;
@@ -179,7 +181,8 @@ public class ApprovalController {
       var decided = new PacketRepository.Decided(accepted.row().decidedAt(), accepted.row().reason(), edited != null);
       return ResponseEntity.ok(ApiViews.action(accepted.row(), s, ApiViews.applicantName(s, plugin),
           ApiViews.email(s, plugin.get()), maxReminders(), reviews.settings().approvalTiming(), decided)
-          .addressed(plugin.get(), s));
+          .addressed(plugin.get(), s).labelled(store.report(orgId, s.packetId()).map(r -> r.findings())
+              .orElse(List.of()), store.sensitive(orgId, s.packetId(), plugin.get())));
     }
     var refused = ((ApprovalActor.Refused) reply).reason();
     return switch (refused) {

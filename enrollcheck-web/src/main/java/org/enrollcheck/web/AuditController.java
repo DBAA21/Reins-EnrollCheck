@@ -166,6 +166,7 @@ public class AuditController {
         continue;
       }
       var rows = store.approvals(orgId, s.packetId());
+      var sv = store.sensitive(orgId, s.packetId(), plugin.get());
       if (!rows.isEmpty()) {
         var decisions = store.decisions(orgId, s.packetId());
         for (var row : rows) {
@@ -173,7 +174,7 @@ public class AuditController {
             out.add(ApiViews.action(row, s, ApiViews.applicantName(s, plugin), ApiViews.email(s, plugin.get()),
                 reviews.settings().approvalTiming().maxReminders(), reviews.settings().approvalTiming(),
                 decisions.get(row.actionId())).addressed(plugin.get(), s)
-                .flagged(store.sensitive(orgId, s.packetId(), plugin.get())));
+                .flagged(sv).labelled(report.get().findings(), sv));
           }
         }
         continue;
@@ -182,7 +183,7 @@ public class AuditController {
         if (a.status() == org.enrollcheck.core.model.ActionStatus.EXECUTED) {
           out.add(ApiViews.action(a, s, ApiViews.applicantName(s, plugin), ApiViews.email(s, plugin.get()),
               report.get().finishedAt(), 0, reviews.settings().approvalTiming().maxReminders(), null)
-              .addressed(plugin.get(), s).flagged(store.sensitive(orgId, s.packetId(), plugin.get())));
+              .addressed(plugin.get(), s).flagged(sv).labelled(report.get().findings(), sv));
         }
       }
     }
