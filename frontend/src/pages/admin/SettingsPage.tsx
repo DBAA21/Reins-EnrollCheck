@@ -8,6 +8,7 @@ import { useToast } from "@/components/Toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { useAuth } from "@/components/Auth";
 
 // DESIGN.md pattern l "Settings" (requirements section 5, DR-17): one form, one "Save settings".
 const ZONES = [
@@ -27,6 +28,7 @@ export function SettingsPage() {
 function SettingsForm({ initial }: { initial: OrgSettings }) {
   const api = useApi();
   const toast = useToast();
+  const { auth, signedIn } = useAuth();
   const id = useId();
   const [v, setV] = useState(initial);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -66,12 +68,16 @@ function SettingsForm({ initial }: { initial: OrgSettings }) {
         }
         setBusy(true);
         try {
-          setV(await api.saveSettings({
+          const saved = await api.saveSettings({
             ...v,
             organizationName: v.organizationName.trim(),
             emailSenderName: v.emailSenderName.trim(),
             escalationContact: { name: v.escalationContact.name.trim(), email: v.escalationContact.email.trim() },
-          }));
+          });
+          setV(saved);
+          // DR-17: the signed-in organization now has this name and zone; every time on the page follows it.
+          if (auth.state === "signedIn" && auth.user.organization)
+            signedIn({ ...auth.user, organization: { ...auth.user.organization, name: saved.organizationName, timeZone: saved.timeZone } });
           toast({ tone: "success", title: "Settings saved." });
         } catch (x) {
           setServer(x instanceof ApiError ? x.problems : ["Something went wrong. Try again."]);

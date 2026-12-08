@@ -263,8 +263,11 @@ export interface CurrentUser {
   name: string;
   email: string;
   role: Role;
-  /** Null only for a platform admin, who belongs to no organization. */
-  organization: { orgId: string; name: string } | null;
+  /**
+   * Null only for a platform admin, who belongs to no organization. `timeZone`: the organization's IANA zone (DR-17);
+   * every time is shown in it. Optional so an older server still works (times then follow the browser).
+   */
+  organization: { orgId: string; name: string; timeZone?: string } | null;
 }
 
 /** GET /api/admin/knowledge: one of the organization's policy documents (KL-01, KL-02, DR-12). */
