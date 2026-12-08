@@ -39,8 +39,12 @@ public class AuditController {
 
   private final KnowledgeRepository knowledge;
 
-  public AuditController(PacketRepository store, ReviewService reviews, KnowledgeRepository knowledge) {
+  private final RequirementRepository requirements;
+
+  public AuditController(PacketRepository store, ReviewService reviews, KnowledgeRepository knowledge,
+      RequirementRepository requirements) {
     this.knowledge = knowledge;
+    this.requirements = requirements;
     this.store = store;
     this.reviews = reviews;
   }
@@ -125,7 +129,8 @@ public class AuditController {
       @RequestBody(required = false) Note note, Principal principal) {
     var orgId = CurrentOrg.of(principal);
     Finding f = finding(orgId, packetId, findingId);
-    var plugin = reviews.registry().find(packet(orgId, packetId).pluginId()).orElseThrow();
+    // Review H2: judged with the requirements the review ran with, as the packet view shows it (KL-04).
+    var plugin = requirements.viewPlugin(orgId, packet(orgId, packetId)).orElseThrow();
     if (ApiViews.supported(f, plugin, knowledge.citations(orgId, plugin.id()))) {
       throw new ConflictException("This issue's sources check out, so there is nothing to mark as reviewed.");
     }

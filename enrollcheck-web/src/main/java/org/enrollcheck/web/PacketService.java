@@ -57,6 +57,11 @@ public class PacketService implements DisposableBean {
   private final OrgTime time;
   /** DR-13: the malware-scan hook, called on every uploaded file. */
   private final UploadScanner scanner;
+  /**
+   * KL-03..KL-05: the organization's policies and requirement changes, read before a packet is created; null in tests
+   * that build the service by hand, where the review service reads the policies itself (and there are no changes).
+   */
+  private RequirementRepository requirements;
   /** Report reading and packet.json writes happen here, never on an Akka thread (NFR-05). */
   private final ExecutorService io = Executors.newSingleThreadExecutor(r -> {
     Thread t = new Thread(r, "enrollcheck-web-io");
@@ -67,8 +72,9 @@ public class PacketService implements DisposableBean {
   @Autowired
   public PacketService(ReviewService reviews, PacketRepository store, WebSettings web, PacketProgress progress,
       WebApprover approver, org.enrollcheck.core.store.OrganizationStore orgs, UploadScanner scanner, Clock clock,
-      OrgTime time) {
+      OrgTime time, RequirementRepository requirements) {
     this(reviews, store, web, progress, approver, orgs, clock, scanner, time);
+    this.requirements = requirements;
   }
 
   /** Without live progress, a web approver or the enabled-plugin check (tests). */
@@ -293,6 +299,11 @@ public class PacketService implements DisposableBean {
       throw new UploadException(problems);
     }
 
+    // DECISIONS "Lines S and R": what the review needs from the organization (its knowledge and requirement changes
+    // here, its time zone below) is read before anything is written. A failed read answers 503 and leaves nothing.
+    org.enrollcheck.core.store.ReviewSnapshot snapshot = requirements == null ? null
+        : requirements.snapshot(orgId, plugin.id());
+
     // DR-02: a UUID, never a counter.
     String packetId = UUID.randomUUID().toString();
     // DR-17: today in the organization's zone, read before any file or row is written; an unreadable zone fails the
@@ -330,7 +341,10 @@ public class PacketService implements DisposableBean {
 
     Instant now = clock.instant();
     StoredPacket created = new StoredPacket(packetId, pluginId, answers, asOf, stored, now, PacketStatus.UPLOADED,
-        null, null, null, null, Map.of(), rerunOf, orgId.toString()).reviewing(now);
+        null, null, null, null, Map.of(), rerunOf, orgId.toString())
+        .withRequirements(snapshot == null ? org.enrollcheck.core.requirements.OrgRequirements.NONE
+            : snapshot.requirements())
+        .reviewing(now);
     try {
       store.save(created);
     } catch (RuntimeException e) {
@@ -339,15 +353,16 @@ public class PacketService implements DisposableBean {
       throw e;
     }
     progress.start(packetId);
-    reviews.submit(orgId, packet, e -> {
-          progress.onEvent(packetId, e);
-          // Wait mode only: the packet waits while its session does. In hand-off mode requests show once the report
-          // is saved (their audit log is complete then), so the packet stays Reviewing until finish().
-          if (!reviews.handOff() && e.eventType() == org.enrollcheck.core.model.EventType.APPROVAL_REQUESTED) {
-            String sessionId = e.sessionId();
-            io.execute(() -> waitingForApproval(orgId, packetId, sessionId));
-          }
-        })
+    java.util.function.Consumer<org.enrollcheck.core.model.TrajectoryEvent> onEvent = e -> {
+      progress.onEvent(packetId, e);
+      // Wait mode only: the packet waits while its session does. In hand-off mode requests show once the report
+      // is saved (their audit log is complete then), so the packet stays Reviewing until finish().
+      if (!reviews.handOff() && e.eventType() == org.enrollcheck.core.model.EventType.APPROVAL_REQUESTED) {
+        String sessionId = e.sessionId();
+        io.execute(() -> waitingForApproval(orgId, packetId, sessionId));
+      }
+    };
+    (snapshot == null ? reviews.submit(orgId, packet, onEvent) : reviews.submit(orgId, packet, snapshot, onEvent))
         .whenCompleteAsync((result, failure) -> finish(created, result, failure), io);
     return created;
   }

@@ -5,6 +5,7 @@ import static org.enrollcheck.web.KnowledgeTestSupport.json;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -107,6 +108,32 @@ class KnowledgeApiTest {
         .session(admin)))).isEmpty();
     mvc.perform(delete("/api/admin/knowledge/" + id).session(admin)).andExpect(status().isNotFound());
     mvc.perform(delete("/api/admin/knowledge/not-a-document").session(admin)).andExpect(status().isNotFound());
+  }
+
+  /**
+   * KL-04, owner decision 15: a policy an organization requirement change cites can't be removed (409, naming the
+   * change and its checklist and pointing to Admin → Requirements); once the change is undone, it can.
+   */
+  @Test
+  void removingACitedPolicyIs409UntilTheChangeIsUndone() throws Exception {
+    var k = new KnowledgeTestSupport(mvc);
+    var admin = k.organization("Knowledge org cited", "kit@knowledge-cited.example");
+    String chunk = k.readyPolicy(admin, "library-card", "desk rules.md", "# Desk\nTwo proofs of address.");
+    String doc = chunk.substring("policy:".length(), chunk.indexOf('#'));
+    String change = json(mvc.perform(post("/api/admin/requirements").session(admin).contentType("application/json")
+        .content("{\"type\":\"ADD\",\"pluginId\":\"library-card\",\"description\":\"A second proof of address\","
+            + "\"documentType\":\"proof_of_address\",\"policyChunkId\":\"" + chunk + "\"}"))
+        .andExpect(status().isCreated())).get("overrideId").asText();
+
+    JsonNode refused = json(mvc.perform(delete("/api/admin/knowledge/" + doc).session(admin))
+        .andExpect(status().isConflict()));
+    assertThat(refused.get("message").asText()).isEqualTo("This policy is cited by your requirement change ORG-1 on "
+        + "Library card application (example). Undo or remove that change in Admin → Requirements first.");
+    assertThat(json(mvc.perform(get("/api/admin/knowledge").session(admin))).findValuesAsText("documentId"))
+        .as("still listed").contains(doc);
+
+    mvc.perform(delete("/api/admin/requirements/" + change).session(admin)).andExpect(status().isNoContent());
+    mvc.perform(delete("/api/admin/knowledge/" + doc).session(admin)).andExpect(status().isNoContent());
   }
 
   @Test

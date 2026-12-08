@@ -30,10 +30,12 @@ public class PacketController {
   private final ApprovalController approvals;
 
   private final KnowledgeRepository knowledge;
+  private final RequirementRepository requirements;
 
   public PacketController(PacketService packets, PacketRepository store, ReviewService reviews, PacketProgress progress,
-      ApprovalController approvals, KnowledgeRepository knowledge) {
+      ApprovalController approvals, KnowledgeRepository knowledge, RequirementRepository requirements) {
     this.knowledge = knowledge;
+    this.requirements = requirements;
     this.packets = packets;
     this.store = store;
     this.reviews = reviews;
@@ -85,7 +87,8 @@ public class PacketController {
   public ApiViews.PacketView get(@PathVariable("packetId") String packetId, Principal principal) {
     var orgId = CurrentOrg.of(principal);
     var s = store.find(orgId, packetId).orElseThrow(() -> new NotFoundException("There is no packet " + packetId + "."));
-    var plugin = reviews.registry().find(s.pluginId())
+    // KL-04: with the organization requirements the review ran with, so an added one has its name, row and rules.
+    var plugin = requirements.viewPlugin(orgId, s)
         .orElseThrow(() -> new NotFoundException("The checklist of packet " + packetId + " is no longer installed."));
     // Review finding 7: actions as their stored requests show them now, not the report's frozen copy.
     return ApiViews.packet(s, store.report(orgId, packetId), plugin, reviews.settings().approvalTiming().maxReminders(),
