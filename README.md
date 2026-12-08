@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/assets/readme/banner.svg" alt="EnrollCheck pixel-art banner: a stack of documents under a magnifying glass, with the status chips Missing, Expired and Verified. Document packet review you can check." width="100%" />
+  <img src="docs/assets/readme/banner.svg" alt="EnrollCheck hand-drawn banner: a stack of documents under a magnifying glass, with the tags missing, expired and verified. Document packet review you can check." width="100%" />
 </p>
 
 <div align="center">
@@ -15,7 +15,7 @@
 <img src="https://img.shields.io/badge/status-course%20project-0b4f8a" alt="Status: course project" />
 <img src="https://img.shields.io/badge/license-MIT-1a6332" alt="License: MIT" />
 
-[Quickstart](#quickstart) · [How a review works](#how-a-review-works) · [Architecture](#architecture) · [Write a plugin](#write-a-plugin) · [Evaluation](#evaluation) · [Docs](#documentation)
+[Quickstart](#quickstart) · [How a review works](#how-a-review-works) · [Architecture](#architecture) · [Write a plugin](#write-a-plugin) · [Docs](#documentation)
 
 </div>
 
@@ -44,7 +44,6 @@ organization turns on the domains it needs and works only with its own data.
 - [Architecture](#architecture)
 - [Organizations and isolation](#organizations-and-isolation)
 - [Write a plugin](#write-a-plugin)
-- [Evaluation](#evaluation)
 - [Quickstart](#quickstart)
 - [Repository layout](#repository-layout)
 - [Status](#status)
@@ -84,22 +83,11 @@ organization turns on the domains it needs and works only with its own data.
    approves.**
 7. **Outbox.** The approved (and possibly edited) draft is written to the organization's outbox.
 
-```mermaid
-stateDiagram-v2
-    direction LR
-    [*] --> PROPOSED
-    PROPOSED --> PENDING_APPROVAL
-    PENDING_APPROVAL --> APPROVED: a person approves (may edit)
-    PENDING_APPROVAL --> REJECTED: a person rejects
-    PENDING_APPROVAL --> ESCALATED: reminders run out
-    ESCALATED --> APPROVED: Org admin approves
-    ESCALATED --> REJECTED: Org admin rejects
-    APPROVED --> EXECUTED: written to the outbox
-    EXECUTED --> [*]
-    REJECTED --> [*]
-```
+<p align="center">
+  <img src="docs/assets/readme/lifecycle.svg" alt="Hand-drawn action lifecycle: proposed, pending approval, approved, executed. A person can reject. When reminders run out it escalates to the Org admin, who approves or rejects. A note says timer to approved never happens." width="100%" />
+</p>
 
-<sub>Action lifecycle. There is no edge from a timer to <code>APPROVED</code>: the audit suite checks that no
+<sub>Action lifecycle. No timer ever leads to <code>approved</code>: the audit suite checks that no
 <code>ACTION_EXECUTED</code> event exists without an earlier approval by a user of that organization.</sub>
 
 ## A tour of the web app
@@ -147,47 +135,9 @@ Seven actors run each review behind a thin web layer that signs users in and sco
 organization. The supervisor spawns **one `SessionActor` per packet**, which asks three workers in turn, sends actions
 to the `ApprovalActor`, and stops itself once the report is stored.
 
-```mermaid
-flowchart TB
-    UI["Web app<br/>staff · Org admins · platform admins"]
-    CLI["CLI<br/>ingest · review · eval"]
-    WEB["Web layer<br/>sign-in and roles · REST API<br/>orgId always from the session"]
-    REG["Plugin registry<br/>ServiceLoader"]
-    SUP["ReviewSupervisor<br/>cluster singleton"]
-    SES["SessionActor<br/>one per packet, stops itself<br/>retrieve → review → judge → approve"]
-    RET["RetrieverActor<br/>vector search + named graph queries"]
-    REV["ReviewerActor<br/>LLM tool loop, rules as tools"]
-    JDG["JudgeActor<br/>code pre-check, then LLM verdict"]
-    APR["ApprovalActor<br/>remind · escalate · outbox"]
-    TRJ["TrajectoryLogger<br/>append-only"]
-    PG[("PostgreSQL<br/>accounts · packets · findings · audit")]
-    NEO[("Neo4j 5<br/>knowledge · graph · vectors")]
-    LLM["LlmClient<br/>Anthropic · OpenAI-compatible"]
-
-    UI -->|HTTP| WEB
-    WEB -->|submit, status| SUP
-    CLI -->|submit, eval| SUP
-    REG -->|plugins| SUP
-    SUP -->|spawn| SES
-    SES -->|ask| RET
-    SES -->|ask| REV
-    SES -->|ask| JDG
-    JDG -.->|rejected, ≤ 2 rounds| REV
-    SES -->|actions| APR
-    WEB -->|approve / reject| APR
-    SES -.->|tell| TRJ
-    RET --> NEO
-    REV --> LLM
-    JDG --> LLM
-    TRJ --> PG
-    SES --> PG
-    WEB --> PG
-
-    classDef main stroke-width:3px
-    classDef ext stroke-dasharray:4 3
-    class SES main
-    class PG,NEO,LLM ext
-```
+<p align="center">
+  <img src="docs/assets/readme/architecture.svg" alt="Hand-drawn actor diagram. The web app and CLI submit work through the web layer and the supervisor, which spawns one SessionActor per packet. The session asks the Retriever, Reviewer and Judge, sends actions to the ApprovalActor and tells the TrajectoryLogger every step. Stores: Neo4j, the LLM client, PostgreSQL and the outbox." width="100%" />
+</p>
 
 Every external call (model, Neo4j, database) returns a `CompletionStage` that is piped back to the actor, so no actor
 blocks. Files, models, email and encryption each sit behind one adapter (`FileStore`, `LlmClient`, `Notifier`,
@@ -215,23 +165,9 @@ blocks. Files, models, email and encryption each sit behind one adapter (`FileSt
 
 ## Organizations and isolation
 
-```mermaid
-flowchart LR
-    subgraph A["Organization A"]
-        UA["Staff of A"]
-    end
-    subgraph B["Organization B"]
-        UB["Staff of B"]
-    end
-    UA & UB --> S["Session<br/>orgId comes from here, never from the request"]
-    S --> DAL["One org-scoped data-access layer"]
-    DAL --> PA[("A's packets, findings,<br/>audit log, outbox")]
-    DAL --> PB[("B's packets, findings,<br/>audit log, outbox")]
-    S --> K["Retrieval"]
-    K --> SH["Shared regulations<br/>per plugin, read-only"]
-    K --> KA["A's own policies"]
-    K --> KB["B's own policies"]
-```
+<p align="center">
+  <img src="docs/assets/readme/isolation.svg" alt="Two organizations, A and B. Their requests pass through the sign-in session, which supplies the orgId, and one org-scoped data layer, into separate stores. A request from B toward A's data is stopped at a wall. Both read the same shared regulations, stored once per plugin and read-only." width="100%" />
+</p>
 
 - Every organization-owned row carries `orgId`, and every read and write goes through one org-scoped layer.
 - Shared regulations are stored **once per plugin**, never copied per organization, and only platform admins ingest them.
@@ -242,48 +178,16 @@ flowchart LR
 ## Write a plugin
 
 <p align="center">
-  <img src="docs/assets/readme/plugins.svg" alt="Three plugin cartridges, Domain A, Domain B and Your domain, plug into the EnrollCheck core through ServiceLoader and enrollcheck-plugin-api. Each plugin brings requirements.yaml, review rules, a regulation corpus and approval actions." width="100%" />
+  <img src="docs/assets/readme/plugins.svg" alt="Hand-drawn plugin pieces, domain A, domain B and your domain, above the EnrollCheck core. Your domain slides into its socket. Each plugin brings requirements.yaml, review rules, a regulation corpus and approval actions." width="100%" />
 </p>
 
 A domain is **one JAR** that implements `EnrollCheckPlugin` from the thin `enrollcheck-plugin-api` module. The core
 finds it with Java's `ServiceLoader` and never imports plugin code; one installed plugin serves every organization that
 enables it.
 
-```java
-public interface EnrollCheckPlugin {
-    String id();                                 // matches the packet manifest's pluginId
-    RequirementSet requirements();               // parsed from requirements.yaml
-    List<ReviewRule> rules();                    // checks beyond the core's standard ones
-    Corpus corpus();                             // shared regulation passages with section labels
-    Set<ActionType> actionsRequiringApproval();  // each with a draft template
-    default BusinessCalendar calendar() { return BusinessCalendar.usFederal(); }
-}
-```
-
-Most of a plugin is data. `requirements.yaml` uses one domain-free schema; the web app builds its upload form from
-`applicantFields`, and the standard checks run straight from `checks`:
-
-```yaml
-plugin: my-domain
-displayName: My domain
-applicantFields:
-  - { id: applicantName, label: Applicant name, type: text, required: true }
-  - { id: startDate, label: Start date, type: date, required: true }
-documentTypes:
-  - id: signed-agreement
-    label: Signed agreement
-    fields: [applicantName, signedDate, applicantSignature]
-requirements:
-  - id: MD-01
-    description: Agreement signed by the applicant within 3 business days of the start date
-    documentType: signed-agreement
-    appliesWhen: always
-    checks:
-      - presence
-      - signature: { field: applicantSignature }
-      - deadline: { field: signedDate, within: 3, unit: businessDays, after: startDate }
-    citations: [ my-regulation#section-2 ]
-```
+Most of a plugin is data: a `requirements.yaml` in one domain-free schema declares the upload form's fields, the
+document types, each requirement with the condition it applies under, its checks and its citations. The standard
+checks run straight from it; only logic they cannot express needs a Java rule.
 
 | A plugin brings | Form |
 | --- | --- |
@@ -299,31 +203,6 @@ in tests), checked by ArchUnit; every plugin asset lives inside the plugin modul
 `enrollcheck-bom`; and a deny-list test fails the build if domain words leak into the core or the frontend. Adding a
 domain needs no core, web or frontend change. The reference plugins currently in `plugin-*/` are kept extractable this
 way and will move to their own repositories.
-
-## Evaluation
-
-The `eval` command runs three configurations over a plugin's labeled, synthetic test set, in a dedicated evaluation
-organization, and records actions without executing them.
-
-| Config | Reviewer receives | Verification | Shows |
-| --- | --- | --- | --- |
-| 1 · LLM only | Packet text and requirement list in the prompt; no tools | None | Baseline |
-| 2 · LLM + RAG + graph | Knowledge search, graph queries and the rule runner as tools | None | What grounding adds |
-| 3 · Full system | Same tools as config 2 | Code pre-check, Judge, revision loop | What verification adds |
-
-It reports **precision, recall, unsupported-claim rate** (a claim is supported when its citation resolves and its
-quote appears on the cited page) and **time and tokens per packet**, as `results.csv` plus a `summary.md`. Runs are
-kept in [`eval/results/`](eval/results/). One snapshot, a reference plugin on 20 test packets with Claude
-(2026-12-03, [summary](eval/results/daycare-ma-claude-20261203-004200/summary.md)):
-
-| Config | Precision | Recall | Unsupported rate | Mean time | Unverified (sent to a person) |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 1 · LLM only | 0.93 | 0.78 | 0.00 | 5.2 s | n/a |
-| 2 · LLM + RAG + graph | 0.84 | 0.89 | 0.00 | 16.5 s | n/a |
-| 3 · Full system | 0.88 | 0.78 | 0.00 | 20.1 s | 3 |
-
-<sub>Model outputs are not deterministic; small test sets move a lot between runs. The same audit found 0 executed
-actions without an approval in all 60 trajectories.</sub>
 
 ## Quickstart
 
@@ -376,7 +255,6 @@ tests (needs Docker; the API tests skip without a key). CI runs both on every pu
 | [`frontend`](frontend) | React + TypeScript + Tailwind staff app, tokens generated from DESIGN.md |
 | [`enrollcheck-bom`](enrollcheck-bom) | Versions for plugins, so they build outside this repository |
 | `plugin-*` | Reference domain plugins and a minimal stub; each will move to its own repository |
-| [`eval`](eval) | Evaluation results |
 
 ## Status
 
@@ -407,5 +285,6 @@ The day-by-day log, with the commands run and their output, is in [docs/PROGRESS
 
 ## License
 
-[MIT](LICENSE). The README art is generated by [`tools/readme_art.py`](tools/readme_art.py) from DESIGN.md colors.
+[MIT](LICENSE). The README illustrations are generated by [`tools/readme_art.py`](tools/readme_art.py); their handwriting
+font is Kalam ([SIL OFL 1.1](docs/assets/readme/fonts/OFL.txt)).
 All people, documents and emails in screenshots and samples are synthetic.
