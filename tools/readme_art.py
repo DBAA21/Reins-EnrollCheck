@@ -687,11 +687,65 @@ def lifecycle():
     return s.svg()
 
 
+# ================================================================ organizations and roles
+def roles():
+    s = Svg(1280, 500, 71, "Organizations and roles",
+            "Hand-drawn org chart. The EnrollCheck platform, run by platform admins, holds many organizations. "
+            "Each organization has Org admins and staff and enables the domains it needs.")
+    # platform
+    s.add(f'<ellipse cx="640" cy="78" rx="250" ry="58" fill="{KRAFT}" class="pulse"/>')
+    s.rrect(430, 36, 420, 86, KRAFT_L, INK, 2.8, 22)
+    s.icon("crown", 486, 78, 1.0, accent=KRAFT)
+    s.text(530, 74, "EnrollCheck platform", 28, True, anchor="start")
+    s.text(530, 102, "one installation, many organizations", 17, muted=True, anchor="start")
+    s.add('<g class="bob">')
+    s.icon("person", 1000, 70, 1.15, accent=KRAFT)
+    s.add("</g>")
+    s.text(1040, 62, "platform admin", 22, True, anchor="start")
+    s.text(1040, 86, "creates organizations,", 16, muted=True, anchor="start")
+    s.text(1040, 106, "installs plugins,", 16, muted=True, anchor="start")
+    s.text(1040, 126, "ingests shared regulations", 16, muted=True, anchor="start")
+    s.arrow([(870, 78), (920, 76), (962, 74)], MUTE, 2, head=False)
+    # branches
+    for x, c in [(330, CLAY), (950, SKY)]:
+        d = s.arrow([(640, 124), ((640 + x) / 2, 150), (x, 186)], c, 2.6, dashed=True)
+        s.dot(d, c, 6, 2.6, 0 if c == CLAY else 1.3, ring=False)
+    orgs = [(90, "Organization A", CLAY, CLAY_L, ["domain A", "domain B"]),
+            (710, "Organization B", SKY, SKY_L, ["domain B"])]
+    for x, name, c, l, doms in orgs:
+        s.rrect(x, 190, 480, 280, l, INK, 2.8, 22)
+        s.icon("house", x + 46, 232, 0.75, accent=c)
+        s.text(x + 82, 244, name, 26, True, anchor="start")
+        people = [(x + 90, "Org admin", ["users · domains", "knowledge · settings", "model connection"], "bob2"),
+                  (x + 260, "Staff", ["upload packets", "read findings", "approve drafts"], "bob3")]
+        for px, role, lines, cls in people:
+            s.add(f'<g class="{cls}">')
+            s.icon("person", px, 302, 1.0, accent=c)
+            if role == "Staff":
+                s.icon("person", px + 40, 306, 0.85, accent=c)
+            s.add("</g>")
+            s.text(px + (20 if role == "Staff" else 0), 354, role, 21, True)
+            for i, t in enumerate(lines):
+                s.text(px + (20 if role == "Staff" else 0), 380 + i * 21, t, 16, muted=True)
+        # enabled domains
+        for i, dname in enumerate(doms):
+            cy = 290 + i * 70
+            s.add(f'<g class="wiggle" style="animation-delay:{i * .7}s">')
+            s.rrect(x + 370, cy - 26, 92, 52, "#fff", c, 2.2, 12)
+            s.icon("puzzle", x + 392, cy, 0.6, accent=c)
+            s.text(x + 430, cy + 6, dname.split()[1], 20, True)
+            s.add("</g>")
+        s.text(x + 416, 452, "enabled domains", 15, muted=True)
+    s.sparkle(60, 90, 9, CLAY, .2)
+    s.sparkle(1225, 160, 8, OLIVE, 1.0)
+    return s.svg()
+
+
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "docs", "assets", "readme")
     os.makedirs(out, exist_ok=True)
     for name, fn in [("banner", banner), ("pipeline", pipeline), ("architecture", architecture),
-                     ("isolation", isolation), ("plugins", plugins), ("lifecycle", lifecycle)]:
+                     ("isolation", isolation), ("plugins", plugins), ("lifecycle", lifecycle), ("roles", roles)]:
         p = os.path.join(out, name + ".svg")
         with open(p, "w") as f:
             f.write(fn())

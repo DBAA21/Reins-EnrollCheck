@@ -15,7 +15,7 @@
 <img src="https://img.shields.io/badge/status-course%20project-0b4f8a" alt="Status: course project" />
 <img src="https://img.shields.io/badge/license-MIT-1a6332" alt="License: MIT" />
 
-[Quickstart](#quickstart) · [How a review works](#how-a-review-works) · [Architecture](#architecture) · [Write a plugin](#write-a-plugin) · [Docs](#documentation)
+[Quickstart](#quickstart) · [How a review works](#how-a-review-works) · [Architecture](#architecture) · [Write a plugin](#write-a-plugin)
 
 </div>
 
@@ -39,6 +39,7 @@ organization turns on the domains it needs and works only with its own data.
 <summary><kbd>Contents</kbd></summary>
 
 - [What it is, and what it is not](#what-it-is-and-what-it-is-not)
+- [Organizations and roles](#organizations-and-roles)
 - [How a review works](#how-a-review-works)
 - [A tour of the web app](#a-tour-of-the-web-app)
 - [Architecture](#architecture)
@@ -46,8 +47,6 @@ organization turns on the domains it needs and works only with its own data.
 - [Write a plugin](#write-a-plugin)
 - [Quickstart](#quickstart)
 - [Repository layout](#repository-layout)
-- [Status](#status)
-- [Documentation](#documentation)
 - [License](#license)
 
 </details>
@@ -60,6 +59,17 @@ organization turns on the domains it needs and works only with its own data.
 | A **domain-free core** on Akka Typed, with all domain rules, regulations and templates in plugins | A legal opinion. Findings point to the regulation passage so a person can decide |
 | A **human-in-the-loop** reviewer: findings are verified, actions wait for approval, timeouts never approve | An email robot. Approved drafts go to the organization's outbox; nothing is sent on its own |
 | **Model-agnostic** behind one `LlmClient`: the platform default, or the organization's own Anthropic or OpenAI-compatible model | Hosted. It is a course project you run yourself; the [deployment notes](docs/deployment.md) describe the later shape |
+
+## Organizations and roles
+
+<p align="center">
+  <img src="docs/assets/readme/roles.svg" alt="Hand-drawn org chart. The EnrollCheck platform, run by platform admins, holds many organizations. Each organization has Org admins and staff and enables the domains it needs." width="100%" />
+</p>
+
+One installation serves many **organizations**. A **platform admin** creates them, installs plugins and ingests the
+shared regulations. Inside an organization, **Org admins** manage users, enabled domains, private knowledge, settings
+and the model connection, and **staff** upload packets, read findings and approve drafts. Every user belongs to
+exactly one organization.
 
 ## How a review works
 
@@ -255,33 +265,6 @@ tests (needs Docker; the API tests skip without a key). CI runs both on every pu
 | [`frontend`](frontend) | React + TypeScript + Tailwind staff app, tokens generated from DESIGN.md |
 | [`enrollcheck-bom`](enrollcheck-bom) | Versions for plugins, so they build outside this repository |
 | `plugin-*` | Reference domain plugins and a minimal stub; each will move to its own repository |
-
-## Status
-
-A CSYE7374 final project, built in five milestones ([requirements, section 17](docs/requirements.md)):
-
-| Milestone | Scope |
-| --- | --- |
-| M1 · Skeleton end to end | Store, sign-in and roles, orgId everywhere, actors, LLM client, REST API, first screen |
-| M2 · First domain | Requirements, rules, cited corpus, Neo4j graph, real reviewer with tools, labeled test set |
-| M3 · Judge, approvals, audit | Pre-check, Judge loop, timers and escalation, outbox, audit log |
-| M4 · Second domain, isolation | A second plugin with no core change, organization knowledge, isolation suite |
-| M5 · Polish | Document viewer, organization requirements, model connections, offboarding, user guide, demo |
-
-The day-by-day log, with the commands run and their output, is in [docs/PROGRESS.md](docs/PROGRESS.md).
-
-## Documentation
-
-| | |
-| --- | --- |
-| [Requirements](docs/requirements.md) | Requirements and acceptance criteria (v0.3) |
-| [Decisions](docs/DECISIONS.md) | Every design choice and its status |
-| [Running](docs/running.md) | Configuration, Docker, profiles, REST API, report page |
-| [User guide](docs/user-guide.md) | For staff and Org admins |
-| [Demo script](docs/demo.md) | The two-organization browser demo |
-| [Deployment](docs/deployment.md) | The intended hosted shape (description only) |
-| [Design system](DESIGN.md) | Tokens, components and copy rules for the UI |
-| [Workflow](docs/WORKFLOW.md) | How each slice is planned, built and reviewed |
 
 ## License
 
