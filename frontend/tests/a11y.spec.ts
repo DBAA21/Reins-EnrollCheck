@@ -248,7 +248,7 @@ test("Organizations: list, installed checklists, create one", async ({ page }) =
   await page.goto("/?as=platform-admin");
   await expect(page.getByRole("cell", { name: "Harbor Point Learning" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Installed checklists" })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Maple Grove Services" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Maple Grove Services" })).toHaveAttribute("href", "/organizations/org-0001");
   await expectNoViolations(page, "organizations list");
   await page.getByRole("button", { name: "Create organization" }).click();
   const dialog = page.getByRole("dialog");
@@ -264,6 +264,45 @@ test("Organizations: list, installed checklists, create one", async ({ page }) =
   await dialog.getByLabel("Organization name").fill("Riverside Family Center");
   await dialog.getByRole("button", { name: "Create organization" }).click();
   await expect(page.getByRole("cell", { name: "Riverside Family Center" })).toBeVisible();
+});
+
+// DESIGN.md pattern l "Organization page" (TI-07, DR-15, DR-16).
+test("Organization page: counts and usage, deletion that stops, Try again, deleted", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.goto("/?as=platform-admin");
+  await page.getByRole("link", { name: "Maple Grove Services" }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Maple Grove Services" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: "Usage" })).toBeVisible();
+  await expect(page.getByRole("cell", { name: "1,284,300" })).toBeVisible();
+  await expectNoViolations(page, "organization page");
+
+  await page.goto("/organizations/org-0003");
+  await expect(page.getByRole("heading", { level: 1, name: "Northfield Staffing Co." })).toBeVisible();
+  await page.getByRole("button", { name: "Delete organization" }).click();
+  const dialog = page.getByRole("dialog", { name: "Delete Northfield Staffing Co.?" });
+  await dialog.getByLabel("Type the organization's name to confirm").fill("northfield staffing co.");
+  await dialog.getByRole("button", { name: "Delete organization" }).click();
+  await expect(dialog.getByText("Type the organization's name exactly as it is shown.")).toBeVisible();
+  await expectNoViolations(page, "delete organization error");
+  await dialog.getByLabel("Type the organization's name to confirm").fill("Northfield Staffing Co.");
+  await dialog.getByRole("button", { name: "Delete organization" }).click();
+  await expect(page.getByText("Deleting this organization")).toBeVisible();
+  await expectNoViolations(page, "deletion running");
+
+  await page.getByRole("link", { name: "Back to Organizations" }).click();
+  await expect(page.getByText("Deleting", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Northfield Staffing Co." }).click();
+  await expect(page.getByText("The deletion stopped")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("The organization's files could not be deleted.")).toBeVisible();
+  await expectNoViolations(page, "deletion stopped");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(page.getByText("Northfield Staffing Co. was deleted.")).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByText(/^Removed [\d,]+ records, 312 graph nodes and 18 files\.$/)).toBeVisible();
+  await page.getByRole("link", { name: "Back to Organizations" }).last().click();
+  await expect(page.getByRole("link", { name: "Harbor Point Learning" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Northfield Staffing Co." })).toHaveCount(0);
+  await page.goto("/organizations/org-0003");
+  await expect(page.getByRole("heading", { name: "This page doesn't exist" })).toBeVisible();
 });
 
 // Frontend slice F4 (DESIGN.md patterns l and m, KL-04, KL-05, LM-03, LM-06, LM-07).

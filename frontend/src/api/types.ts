@@ -317,6 +317,34 @@ export interface PlatformPlugin {
   ingest: { status: "READY" | "INDEXING" | "FAILED" | "NOT_INGESTED"; finishedAt: string | null; error?: string };
 }
 
+/** GET /api/platform/usage?month=YYYY-MM: one row per organization for a UTC calendar month (DR-15). */
+export interface OrganizationUsage {
+  orgId: string;
+  name: string;
+  month: string;
+  reviews: number;
+  llmCalls: number;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+/**
+ * /api/platform/organizations/deletions (DR-16): a deletion job and, once DONE, its record. State, step, times,
+ * a fixed error sentence and counts per place (table names, `graph_nodes`, `files`); no organization data (TI-07).
+ */
+export interface OrganizationDeletion {
+  jobId: string;
+  orgId: string;
+  state: "QUEUED" | "RUNNING" | "FAILED" | "DONE";
+  step: "DRAIN" | "GRAPH" | "FILES" | "DATABASE" | "VERIFY" | "SETTLE" | "DONE";
+  attempts: number;
+  requestedAt: string;
+  updatedAt: string | null;
+  finishedAt: string | null;
+  lastError: string | null;
+  counts: Record<string, number>;
+}
+
 /** GET /api/packets/{id}/documents/{docId}/pages (DESIGN.md pattern m). Offsets are into a page's text. */
 export interface DocumentPages {
   documentId: string;
