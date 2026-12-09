@@ -16,6 +16,8 @@ import type {
   RequirementGroup,
   NewOrganization,
   Organization,
+  OrganizationDeletion,
+  OrganizationUsage,
   PlatformPlugin,
   CurrentUser,
   Decision,
@@ -101,6 +103,16 @@ export interface ApiClient {
   createOrganization(org: NewOrganization): Promise<Organization>;
   /** GET /api/platform/plugins */
   listPlatformPlugins(): Promise<PlatformPlugin[]>;
+  /** GET /api/platform/usage?month=YYYY-MM: every organization's counts for one UTC month (DR-15) */
+  listPlatformUsage(month: string): Promise<OrganizationUsage[]>;
+  /** POST /api/platform/organizations/delete `{organizationName}`: the exact name confirms it; no orgId (TI-02, DR-16) */
+  deleteOrganization(organizationName: string): Promise<OrganizationDeletion>;
+  /** GET /api/platform/organizations/deletions */
+  listDeletions(): Promise<OrganizationDeletion[]>;
+  /** GET /api/platform/organizations/deletions/{jobId} */
+  getDeletion(jobId: string): Promise<OrganizationDeletion>;
+  /** POST /api/platform/organizations/deletions/{jobId}/retry: a FAILED deletion runs again from its step */
+  retryDeletion(jobId: string): Promise<OrganizationDeletion>;
 
   /** GET /api/packets/{id}/documents/{docId}/pages (DESIGN.md pattern m) */
   getDocumentPages(packetId: string, documentId: string): Promise<DocumentPages>;

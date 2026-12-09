@@ -415,6 +415,19 @@ export const organizations: Organization[] = [
   { orgId: "org-0003", name: "Northfield Staffing Co.", createdAt: at(60 * 5), userCount: 1, enabledPluginIds: [] },
 ];
 
+/** Platform → usage (DR-15): per organization, this month first, then the months before. Made-up counts. */
+export const usage: Record<string, { reviews: number; llmCalls: number; inputTokens: number; outputTokens: number }[]> = {
+  "org-0001": [
+    { reviews: 38, llmCalls: 214, inputTokens: 1_284_300, outputTokens: 96_410 },
+    { reviews: 52, llmCalls: 301, inputTokens: 1_802_950, outputTokens: 133_120 },
+    { reviews: 11, llmCalls: 64, inputTokens: 371_200, outputTokens: 27_830 },
+  ],
+  "org-0002": [{ reviews: 6, llmCalls: 33, inputTokens: 198_040, outputTokens: 14_220 }],
+};
+
+/** In the demo, the first deletion of these organizations stops at "removing files", so "Try again" can be seen. */
+export const deletionStopsOnce = ["org-0003"];
+
 export const platformPlugins: PlatformPlugin[] = [
   { pluginId: "daycare-ma", displayName: "Childcare enrollment (Massachusetts)", version: "1.4.0", sharedPassageCount: 120, ingest: { status: "READY", finishedAt: at(60 * 24 * 3) } },
   { pluginId: "onboarding-ma", displayName: "Employee onboarding (Massachusetts)", version: "1.4.0", sharedPassageCount: 26, ingest: { status: "READY", finishedAt: at(60 * 24 * 3) } },

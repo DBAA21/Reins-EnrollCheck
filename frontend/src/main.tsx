@@ -15,6 +15,7 @@ import { AuditLogPage } from "@/pages/AuditLogPage";
 import { DesignPage } from "@/pages/DesignPage";
 import { NewPacketPage } from "@/pages/NewPacketPage";
 import { NotFoundPage } from "@/pages/NotFoundPage";
+import { OrganizationPage } from "@/pages/OrganizationPage";
 import { OrganizationsPage } from "@/pages/OrganizationsPage";
 import { OutboxPage } from "@/pages/OutboxPage";
 import { AdminLayout } from "@/pages/admin/AdminLayout";
@@ -49,6 +50,7 @@ const router = createBrowserRouter([
       { path: "/packets/:packetId/documents/:documentId", element: <RequireRole roles={ORG_ROLES}><DocumentViewerPage /></RequireRole> },
       { path: "/approvals", element: <RequireRole roles={ORG_ROLES}><ApprovalsPage /></RequireRole> },
       { path: "/outbox", element: <RequireRole roles={ORG_ROLES}><OutboxPage /></RequireRole> },
+      { path: "/organizations/:orgId", element: <RequireRole roles={["PLATFORM_ADMIN"]}><OrganizationPage /></RequireRole> },
       {
         path: "/admin",
         element: <RequireRole roles={["ORG_ADMIN"]}><AdminLayout /></RequireRole>,

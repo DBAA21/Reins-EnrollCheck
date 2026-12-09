@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { Building2, Plus } from "lucide-react";
-import type { Organization, PlatformPlugin } from "@/api/types";
+import { Link } from "react-router";
+import type { Organization, OrganizationDeletion, PlatformPlugin } from "@/api/types";
 import { useApi, useLoad } from "@/api/context";
 import { ApiError } from "@/api/http-client";
 import { PageHeader } from "@/components/AppShell";
@@ -14,12 +15,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { formatDate } from "@/lib/format";
-import { INGEST_STATUS } from "@/lib/status";
+import { DELETION_STATUS, INGEST_STATUS } from "@/lib/status";
 
 // DESIGN.md pattern l "Organizations": the platform admin's home (AC-03). It shows counts and names only, never an
-// organization's packets or knowledge (TI-07), so rows aren't links.
+// organization's packets or knowledge (TI-07); a name opens the Organization page (usage and deletion).
 export function OrganizationsPage() {
-  const data = useLoad(async (a) => ({ orgs: await a.listOrganizations(), plugins: await a.listPlatformPlugins() }), []);
+  const data = useLoad(async (a) => {
+    const [orgs, plugins, deletions] = await Promise.all([a.listOrganizations(), a.listPlatformPlugins(), a.listDeletions()]);
+    return { orgs, plugins, deletions };
+  }, []);
   const header = (
     <PageHeader title="Organizations" actions={data.state === "ready" && <CreateDialog onDone={data.reload} />} />
   );
@@ -31,7 +35,7 @@ export function OrganizationsPage() {
         <ErrorState title="We couldn't load the organizations." action={<Button onClick={data.reload}>Try again</Button>} />
       </>
     );
-  const { orgs, plugins } = data.data;
+  const { orgs, plugins, deletions } = data.data;
   const names = (ids: string[]) =>
     ids.map((id) => plugins.find((p) => p.pluginId === id)?.displayName ?? id).join(", ") || "None";
   return (
@@ -40,7 +44,7 @@ export function OrganizationsPage() {
       {orgs.length === 0 ? (
         <EmptyState icon={Building2} title="No organizations yet">Create the first one and its Org admin.</EmptyState>
       ) : (
-        <OrgTable orgs={orgs} names={names} />
+        <OrgTable orgs={orgs} names={names} deletions={deletions} />
       )}
       <section aria-labelledby="installed" className="mt-xxxl grid gap-sm">
         <h2 id="installed" className="text-heading-md">Installed checklists</h2>
@@ -53,7 +57,10 @@ export function OrganizationsPage() {
   );
 }
 
-function OrgTable({ orgs, names }: { orgs: Organization[]; names: (ids: string[]) => string }) {
+function OrgTable({ orgs, names, deletions }: { orgs: Organization[]; names: (ids: string[]) => string; deletions: OrganizationDeletion[] }) {
+  // The latest deletion of each organization decides its tag; a finished one has left the list.
+  const latest = (orgId: string) =>
+    deletions.filter((d) => d.orgId === orgId).sort((x, y) => y.requestedAt.localeCompare(x.requestedAt))[0];
   return (
     <Table>
       <TableHeader>
@@ -67,7 +74,15 @@ function OrgTable({ orgs, names }: { orgs: Organization[]; names: (ids: string[]
       <TableBody>
         {orgs.map((o) => (
           <TableRow key={o.orgId}>
-            <TableCell className="text-body-medium">{o.name}</TableCell>
+            <TableCell>
+              <span className="flex flex-wrap items-center gap-sm">
+                <Link to={`/organizations/${o.orgId}`} className="text-body-medium">{o.name}</Link>
+                {(() => {
+                  const d = latest(o.orgId);
+                  return d && d.state !== "DONE" && <StatusTag status={DELETION_STATUS(d)} />;
+                })()}
+              </span>
+            </TableCell>
             <TableCell className="tabular-nums">{o.userCount}</TableCell>
             <TableCell>{names(o.enabledPluginIds)}</TableCell>
             <TableCell className="text-body-sm text-ink-muted tabular-nums">{formatDate(o.createdAt)}</TableCell>
