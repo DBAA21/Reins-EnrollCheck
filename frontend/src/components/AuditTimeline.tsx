@@ -125,6 +125,46 @@ function plainSummary(e: Pick<AuditEvent, "eventType" | "summary" | "payload">):
   return e.summary;
 }
 
+/**
+ * DESIGN.md pattern e: the text after the label. A summary that only repeats the label is left out, and one that
+ * starts with it ("Issue found: …" next to the label "Issue found") drops it, so the label shows once.
+ */
+export function rowSummary(
+  e: Pick<AuditEvent, "eventType" | "summary" | "payload">,
+  findings: { findingId: string; summary: string }[] = [],
+): string {
+  const label = eventInfo(e.eventType).label;
+  const text = eventSummary(e, findings).trim();
+  if (text === label) return "";
+  const prefix = `${label}: `;
+  return text.toLowerCase().startsWith(prefix.toLowerCase()) ? text.slice(prefix.length) : text;
+}
+
+/** Issue events: the same issue reported by two requirements (the same missing document) reads the same. */
+const ISSUE_EVENTS: ReadonlySet<AuditEventType> = new Set<AuditEventType>(["FINDING_PROPOSED", "VERDICT"]);
+
+/**
+ * The rows of one day, in order (demo polish round 2): back-to-back issue events that read exactly the same (the same
+ * missing document found by two requirements, then confirmed twice) are one row. The row keeps every event, so its
+ * technical details still show each one; nothing is dropped from the log.
+ */
+export function auditRows(events: AuditEvent[], findings: { findingId: string; summary: string }[] = []): AuditEvent[][] {
+  const rows: AuditEvent[][] = [];
+  for (const e of events) {
+    const last = rows[rows.length - 1];
+    const head = last?.[0];
+    const same =
+      head !== undefined &&
+      ISSUE_EVENTS.has(e.eventType) &&
+      head.eventType === e.eventType &&
+      (head.user ?? null) === (e.user ?? null) &&
+      rowSummary(head, findings) === rowSummary(e, findings);
+    if (same) last!.push(e);
+    else rows.push([e]);
+  }
+  return rows;
+}
+
 export function AuditTimeline({
   events,
   downloadUrl,
@@ -186,8 +226,8 @@ export function AuditTimeline({
         <section key={day} className="grid gap-sm" aria-label={day}>
           <h2 className="text-heading-sm">{day}</h2>
           <ol className="overflow-hidden rounded-lg border border-hairline">
-            {list.map((e) => (
-              <AuditRow key={e.seq} event={e} findings={findings} />
+            {auditRows(list, findings).map((row) => (
+              <AuditRow key={row[0]!.seq} events={row} findings={findings} />
             ))}
           </ol>
         </section>
@@ -196,16 +236,15 @@ export function AuditTimeline({
   );
 }
 
-function AuditRow({ event: e, findings }: { event: AuditEvent; findings: { findingId: string; summary: string }[] }) {
+function AuditRow({ events, findings }: { events: AuditEvent[]; findings: { findingId: string; summary: string }[] }) {
   const [open, setOpen] = useState(false);
+  const e = events[0]!;
   const meta = eventInfo(e.eventType);
   const Icon = e.eventType === "VERDICT" && /reject|disagree/i.test(e.summary) ? ShieldAlert : meta.icon;
-  const raw = JSON.stringify(e.payload, null, 2);
   const detailsId = `audit-details-${e.seq}`;
   const toggle = open ? "Hide technical details" : "Show technical details";
-  // DESIGN.md pattern e: one compact row; a summary that only repeats the label isn't shown twice.
-  const text = eventSummary(e, findings);
-  const summary = text.trim() === meta.label ? "" : text;
+  // DESIGN.md pattern e: one compact row; the label shows once.
+  const summary = rowSummary(e, findings);
   return (
     <li className="border-b border-hairline last:border-b-0">
       <div className="grid min-h-12 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-md py-xxs pr-xxs pl-lg">
@@ -238,36 +277,48 @@ function AuditRow({ event: e, findings }: { event: AuditEvent; findings: { findi
         </Tooltip>
       </div>
       {open && (
-        <div id={detailsId} className="grid gap-sm px-lg pb-md">
-          <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-md gap-y-xxs text-body-sm">
-            <dt className="text-ink-muted">Component</dt>
-            <dd><code className="text-code">{e.actor}</code></dd>
-            <dt className="text-ink-muted">Event</dt>
-            <dd><code className="text-code">{e.eventType}</code></dd>
-            <dt className="text-ink-muted">Sequence</dt>
-            <dd><code className="text-code">{e.seq}</code></dd>
-            {e.model && (<><dt className="text-ink-muted">Model</dt><dd><code className="text-code">{e.model}</code></dd></>)}
-            {e.latencyMs !== undefined && (<><dt className="text-ink-muted">Duration</dt><dd>{e.latencyMs.toLocaleString("en-US")} ms</dd></>)}
-            {(e.inputTokens !== undefined || e.outputTokens !== undefined) && (
-              <><dt className="text-ink-muted">Tokens</dt><dd>{(e.inputTokens ?? 0).toLocaleString("en-US")} in / {(e.outputTokens ?? 0).toLocaleString("en-US")} out</dd></>
-            )}
-          </dl>
-          <div className="relative rounded-md bg-surface">
-            <Button
-              variant="ghost"
-              type="button"
-              className="absolute top-xxs right-xxs"
-              onClick={() => navigator.clipboard?.writeText(raw)}
-            >
-              <Copy aria-hidden="true" />
-              Copy
-            </Button>
-            <pre className="max-h-[360px] overflow-auto px-md py-sm pr-[110px] font-mono text-code whitespace-pre-wrap" tabIndex={0} aria-label="Raw JSON">
-              {raw}
-            </pre>
-          </div>
+        <div id={detailsId} className="grid gap-lg px-lg pb-md">
+          {events.map((d) => (
+            <EventDetails key={d.seq} event={d} />
+          ))}
         </div>
       )}
     </li>
+  );
+}
+
+/** One event's technical details: internal names, IDs and the raw JSON (DESIGN.md pattern e). */
+function EventDetails({ event: e }: { event: AuditEvent }) {
+  const raw = JSON.stringify(e.payload, null, 2);
+  return (
+    <div className="grid gap-sm">
+      <dl className="grid grid-cols-[max-content_minmax(0,1fr)] gap-x-md gap-y-xxs text-body-sm">
+        <dt className="text-ink-muted">Component</dt>
+        <dd><code className="text-code">{e.actor}</code></dd>
+        <dt className="text-ink-muted">Event</dt>
+        <dd><code className="text-code">{e.eventType}</code></dd>
+        <dt className="text-ink-muted">Sequence</dt>
+        <dd><code className="text-code">{e.seq}</code></dd>
+        {e.model && (<><dt className="text-ink-muted">Model</dt><dd><code className="text-code">{e.model}</code></dd></>)}
+        {e.latencyMs !== undefined && (<><dt className="text-ink-muted">Duration</dt><dd>{e.latencyMs.toLocaleString("en-US")} ms</dd></>)}
+        {(e.inputTokens !== undefined || e.outputTokens !== undefined) && (
+          <><dt className="text-ink-muted">Tokens</dt><dd>{(e.inputTokens ?? 0).toLocaleString("en-US")} in / {(e.outputTokens ?? 0).toLocaleString("en-US")} out</dd></>
+        )}
+      </dl>
+      <div className="relative rounded-md bg-surface">
+        <Button
+          variant="ghost"
+          type="button"
+          className="absolute top-xxs right-xxs"
+          onClick={() => navigator.clipboard?.writeText(raw)}
+        >
+          <Copy aria-hidden="true" />
+          Copy
+        </Button>
+        <pre className="max-h-[360px] overflow-auto px-md py-sm pr-[110px] font-mono text-code whitespace-pre-wrap" tabIndex={0} aria-label="Raw JSON">
+          {raw}
+        </pre>
+      </div>
+    </div>
   );
 }
