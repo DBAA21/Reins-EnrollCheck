@@ -39,4 +39,29 @@ class AuditLinesTest {
         line("R-1:expiry", "INDETERMINATE", List.of()));
     assertThat(lines).doesNotHaveDuplicates();
   }
+
+  private static TrajectoryEvent event(EventType type, Map<String, Object> payload) {
+    return new TrajectoryEvent("s", 1, Instant.EPOCH, "web", type, payload, null, null, null);
+  }
+
+  @Test
+  void aRevisedRequestNamesTheIssuesItNoLongerAsksAboutAndThePerson() {
+    var one = event(EventType.APPROVAL_REVISED, Map.of("actionId", "a-1", "user", "dana",
+        "removedFindingIds", List.of("R-1:presence#1"), "findingIds", List.of("R-2:presence#1")));
+    assertThat(AuditLines.summary(one))
+        .isEqualTo("Document request updated: it no longer asks about issue R-1:presence#1");
+    assertThat(AuditLines.user(one)).isEqualTo("dana");
+    var two = event(EventType.APPROVAL_REVISED, Map.of("user", "dana", "removedFindingIds", List.of("a", "b")));
+    assertThat(AuditLines.summary(two)).isEqualTo("Document request updated: it no longer asks about issues a, b");
+  }
+
+  @Test
+  void aWithdrawnRequestSaysNothingWasSavedAndNamesThePerson() {
+    var e = event(EventType.APPROVAL_WITHDRAWN, Map.of("actionId", "a-1", "user", "dana",
+        "removedFindingIds", List.of("a"), "reason", "every issue it asked about was dismissed"));
+    assertThat(AuditLines.summary(e)).isEqualTo(
+        "Document request withdrawn: every issue it asked about was dismissed. Nothing was saved to the outbox");
+    assertThat(AuditLines.user(e)).isEqualTo("dana");
+    assertThat(AuditLines.user(event(EventType.APPROVAL_WITHDRAWN, Map.of()))).isNull();
+  }
 }

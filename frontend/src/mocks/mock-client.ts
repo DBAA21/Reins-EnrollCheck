@@ -14,6 +14,8 @@ export class MockApiClient implements ApiClient {
   readonly demo = true;
   private packets = clone(fixtures.packets);
   private actions = clone(fixtures.actions);
+  /** Document requests withdrawn after a dismissal: audit log only (DESIGN.md pattern d). */
+  private withdrawn = new Set<string>();
   private audit = clone(fixtures.audit);
   private users = clone(fixtures.adminUsers);
   private enabled = new Set(fixtures.enabledPlugins);
@@ -102,7 +104,7 @@ export class MockApiClient implements ApiClient {
     await wait();
     const p = this.packets.find((x) => x.packetId === packetId);
     if (!p) throw new Error("not-found");
-    return { ...clone(p), actions: clone(this.actions.filter((a) => a.packetId === packetId)) };
+    return { ...clone(p), actions: clone(this.actions.filter((a) => a.packetId === packetId && !this.withdrawn.has(a.actionId))) };
   }
 
   watchReview(packetId: string, onPhase: (phase: ReviewPhase) => void) {
@@ -180,6 +182,32 @@ export class MockApiClient implements ApiClient {
     f.dismissedBy = this.user.name;
     f.dismissReason = reason;
     this.log(packetId, "FINDING_DISMISSED", `Dismissed issue ${findingId}: ${reason}`, { findingId, reason });
+    this.reviseRequests(packetId, findingId);
+  }
+
+  /**
+   * Like the server (RequestRevisions): a document request still waiting for a decision that asks about the dismissed
+   * issue then asks only about the rest, its draft without that issue's line; with nothing left it is withdrawn, which
+   * leaves it out of every list. A decided request never changes.
+   */
+  private reviseRequests(packetId: string, findingId: string) {
+    for (const a of this.actions) {
+      if (a.packetId !== packetId || this.withdrawn.has(a.actionId) || !a.findingIds.includes(findingId)) continue;
+      if (a.status !== "PENDING_APPROVAL" && a.status !== "ESCALATED") continue;
+      const left = a.findingIds.filter((id) => id !== findingId);
+      if (left.length === 0) {
+        this.withdrawn.add(a.actionId);
+        this.log(packetId, "APPROVAL_WITHDRAWN",
+          "Document request withdrawn: every issue it asked about was dismissed. Nothing was saved to the outbox",
+          { actionId: a.actionId, removedFindingIds: [findingId] });
+        continue;
+      }
+      a.body = withoutListLine(a.body, a.findingIds.indexOf(findingId), a.findingIds.length);
+      a.findingIds = left;
+      a.findingLabels = a.findingLabels?.filter((l) => left.includes(l.findingId));
+      this.log(packetId, "APPROVAL_REVISED", `Document request updated: it no longer asks about issue ${findingId}`,
+        { actionId: a.actionId, findingIds: left, removedFindingIds: [findingId] });
+    }
   }
 
   async listUsers() {
@@ -457,13 +485,15 @@ export class MockApiClient implements ApiClient {
 
   async listApprovals() {
     await wait();
-    return clone(this.actions).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return clone(this.actions.filter((a) => !this.withdrawn.has(a.actionId))).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
   async decide(actionId: string, d: Parameters<ApiClient["decide"]>[1]) {
     await wait(400);
     const a = this.actions.find((x) => x.actionId === actionId);
     if (!a) throw new Error("not-found");
+    if (this.withdrawn.has(actionId))
+      throw new ApiError(409, "This document request was withdrawn. Nothing will be saved to the outbox.");
     // Same answers as the server (ApprovalController): an escalated request is for an Org admin only.
     if (a.status === "ESCALATED" && this.user.role !== "ORG_ADMIN")
       throw new ApiError(403, "This document request was escalated. Only an Org admin can decide it now.");
@@ -502,6 +532,22 @@ export class MockApiClient implements ApiClient {
       payload,
     });
   }
+}
+
+/**
+ * The draft without the dismissed issue's line: when the draft lists one line per issue ("1. …" or "- …", in issue
+ * order), that line goes and the rest are numbered again. Any other draft is left as it is.
+ */
+export function withoutListLine(body: string, index: number, count: number): string {
+  const lines = body.split("\n");
+  const listed = lines.map((l, i) => (/^(\d+\.|-) /.test(l) ? i : -1)).filter((i) => i >= 0);
+  if (index < 0 || listed.length !== count) return body;
+  const drop = listed[index]!;
+  let n = 0;
+  return lines
+    .filter((_, i) => i !== drop)
+    .map((l) => (/^\d+\. /.test(l) ? l.replace(/^\d+\./, `${++n}.`) : l))
+    .join("\n");
 }
 
 const AS: Record<string, CurrentUser["role"]> = { staff: "STAFF", "org-admin": "ORG_ADMIN", "platform-admin": "PLATFORM_ADMIN" };

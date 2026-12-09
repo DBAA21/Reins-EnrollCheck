@@ -48,6 +48,8 @@ public final class AuditRows {
       case FINDING_DISMISSED -> new Row("Issue dismissed", "user-check", "", "");
       case FINDING_REVIEWED -> new Row("Issue marked reviewed", "user-check", "", "");
       case VALUE_REVEALED -> new Row("Hidden value shown", "eye", "", "");
+      case APPROVAL_REVISED -> new Row("Document request updated", "file-pen", "", "");
+      case APPROVAL_WITHDRAWN -> new Row("Document request withdrawn", "circle-x", "", "");
     };
   }
 
@@ -89,6 +91,11 @@ public final class AuditRows {
       case FINDING_DISMISSED -> b.with(str(p, "user") + " dismissed issue " + str(p, "findingId") + ": " + str(p, "reason"));
       case FINDING_REVIEWED -> b.with(str(p, "user") + " marked issue " + str(p, "findingId") + " as reviewed");
       case VALUE_REVEALED -> b.with(str(p, "user") + " showed " + str(p, "label"));
+      // DESIGN.md pattern e: the actor is the person who dismissed the issue.
+      case APPROVAL_REVISED -> new Row(b.label(), b.icon(), str(p, "user"),
+          "It no longer asks about " + issues(p.get("removedFindingIds")));
+      case APPROVAL_WITHDRAWN -> new Row(b.label(), b.icon(), str(p, "user"),
+          "Every issue it asked about was dismissed. Nothing was saved to the outbox");
     };
   }
 
@@ -141,6 +148,12 @@ public final class AuditRows {
       return Html.humanize(String.valueOf(m.get("actionType"))) + " to " + m.get("recipientRole");
     }
     return "Document request";
+  }
+
+  /** "issue 3" or "issues 3, 4": the ids a revised document request no longer asks about. */
+  private static String issues(Object ids) {
+    List<String> list = ids instanceof Collection<?> c ? c.stream().map(String::valueOf).toList() : List.of();
+    return (list.size() == 1 ? "issue " : "issues ") + String.join(", ", list);
   }
 
   private static String tool(Map<String, Object> p) {

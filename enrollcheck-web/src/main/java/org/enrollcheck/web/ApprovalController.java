@@ -47,12 +47,26 @@ public class ApprovalController {
   /** The decision may or may not have been saved (an ask timeout, or a commit whose answer was lost). */
   static final String NOT_CONFIRMED = "We couldn't confirm your decision. Refresh to see whether it was saved.";
 
+  /** The request was withdrawn: every issue it asked about was dismissed, or its review failed. */
+  static final String WITHDRAWN = "This document request was withdrawn. Nothing will be saved to the outbox.";
+  /** The request still asked about a dismissed issue; it was brought up to date instead of decided. */
+  static final String CHANGED =
+      "This document request changed because an issue was dismissed. Look at it again before deciding.";
+
   private final PacketRepository store;
   private final ReviewService reviews;
+  /** Null where no dismissal can happen (hand-built rigs): the safety net still refuses, without revising. */
+  private final RequestRevisions revisions;
 
   public ApprovalController(PacketRepository store, ReviewService reviews) {
+    this(store, reviews, null);
+  }
+
+  @org.springframework.beans.factory.annotation.Autowired
+  public ApprovalController(PacketRepository store, ReviewService reviews, RequestRevisions revisions) {
     this.store = store;
     this.reviews = reviews;
+    this.revisions = revisions;
   }
 
   /** {@code decision}: APPROVE or REJECT. {@code editedDraft} (FR-19) only with APPROVE. */
@@ -70,6 +84,9 @@ public class ApprovalController {
         continue;
       }
       for (var v : actions(orgId, s, plugin.get())) {
+        if (v.status().equals(ApiViews.WITHDRAWN)) {
+          continue;  // audit log only (DESIGN.md pattern d)
+        }
         (v.status().equals("PENDING_APPROVAL") || v.status().equals("ESCALATED") ? waiting : decided).add(v);
       }
     }
@@ -148,8 +165,29 @@ public class ApprovalController {
     if (row.isEmpty() || packet.isEmpty() || store.report(orgId, packet.get().packetId()).isEmpty()) {
       return error(HttpStatus.NOT_FOUND, NOT_WAITING);
     }
+    if (row.get().state() == PendingApproval.State.WITHDRAWN) {
+      return error(HttpStatus.CONFLICT, WITHDRAWN);
+    }
     if (!row.get().state().decidable()) {
       return error(HttpStatus.CONFLICT, ALREADY_DECIDED);
+    }
+    // Safety net: a request that still asks about a dismissed issue (its revision failed or raced) is brought up to
+    // date, never approved as it stood. A rejection saves nothing, so it always goes through: a request that can't be
+    // rebuilt (its type no longer listed, the store failing) can still be closed.
+    if (decision.outcome() == Decision.Outcome.APPROVED
+        && RequestRevisions.asksAboutDismissed(store, orgId, row.get(), packet.get())) {
+      if (revisions != null) {
+        revisions.afterDismissal(orgId, packet.get());
+      }
+      var now = store.approval(orgId, actionId);
+      if (now.isPresent() && now.get().state() == PendingApproval.State.WITHDRAWN) {
+        return error(HttpStatus.CONFLICT, WITHDRAWN);
+      }
+      if (now.isPresent() && now.get().version() != row.get().version()) {
+        return error(HttpStatus.CONFLICT, CHANGED);
+      }
+      // Nothing changed: the approval isn't saved.
+      return error(HttpStatus.SERVICE_UNAVAILABLE, NOT_SAVED);
     }
     Role role = role(principal);
     if (row.get().state() == PendingApproval.State.ESCALATED && role != Role.ORG_ADMIN) {
@@ -187,7 +225,8 @@ public class ApprovalController {
     var refused = ((ApprovalActor.Refused) reply).reason();
     return switch (refused) {
       case NOT_FOUND -> error(HttpStatus.NOT_FOUND, NOT_WAITING);
-      case ALREADY_DECIDED -> error(HttpStatus.CONFLICT, ALREADY_DECIDED);
+      case ALREADY_DECIDED -> error(HttpStatus.CONFLICT, store.approval(orgId, actionId)
+          .filter(r -> r.state() == PendingApproval.State.WITHDRAWN).isPresent() ? WITHDRAWN : ALREADY_DECIDED);
       case NEEDS_ORG_ADMIN -> error(HttpStatus.FORBIDDEN, NEEDS_ORG_ADMIN);
       case STORE_UNAVAILABLE, NOT_READY, TOO_LATE -> error(HttpStatus.SERVICE_UNAVAILABLE, NOT_SAVED);
       case OUTCOME_UNKNOWN -> error(HttpStatus.SERVICE_UNAVAILABLE, NOT_CONFIRMED);

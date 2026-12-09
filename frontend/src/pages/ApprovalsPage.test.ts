@@ -36,3 +36,19 @@ describe("a decision that fails", () => {
     expect(decisionFailed(new TypeError("Failed to fetch"))).toEqual(generic);
   });
 });
+
+// Dismissing an issue can change or withdraw a waiting request; the server says so with a 409 and the list reloads.
+describe("a decision on a request changed by a dismissal", () => {
+  it("409 withdrawn: shows the server's copy and reloads the list", () => {
+    expect(decisionFailed(new ApiError(409, "This document request was withdrawn. Nothing will be saved to the outbox."))).toEqual({
+      toast: { tone: "danger", title: "This document request was withdrawn. Nothing will be saved to the outbox." },
+      reload: true,
+    });
+  });
+
+  it("409 changed: asks to look again and reloads the list", () => {
+    const r = decisionFailed(new ApiError(409, "This document request changed because an issue was dismissed. Look at it again before deciding."));
+    expect(r.toast.title).toBe("This document request changed because an issue was dismissed. Look at it again before deciding.");
+    expect(r.reload).toBe(true);
+  });
+});

@@ -41,8 +41,12 @@ public class AuditController {
 
   private final RequirementRepository requirements;
 
+  /** A dismissal revises or withdraws the waiting document requests built from the issue. */
+  private final RequestRevisions revisions;
+
   public AuditController(PacketRepository store, ReviewService reviews, KnowledgeRepository knowledge,
-      RequirementRepository requirements) {
+      RequirementRepository requirements, RequestRevisions revisions) {
+    this.revisions = revisions;
     this.knowledge = knowledge;
     this.requirements = requirements;
     this.store = store;
@@ -105,7 +109,10 @@ public class AuditController {
     return ResponseEntity.ok(out);
   }
 
-  /** UI-07: a person says a finding is wrong. The reason is required and logged. */
+  /**
+   * UI-07: a person says a finding is wrong. The reason is required and logged. A document request still waiting for
+   * a decision that asks about it is then revised, or withdrawn when it asks about nothing else (RequestRevisions).
+   */
   @PostMapping("/api/packets/{packetId}/findings/{findingId}/dismiss")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void dismiss(@PathVariable("packetId") String packetId, @PathVariable("findingId") String findingId,
@@ -117,6 +124,8 @@ public class AuditController {
     }
     Finding f = finding(orgId, packetId, findingId);
     mark(orgId, packetId, f, Annotation.Kind.DISMISSED, reason, principal, EventType.FINDING_DISMISSED);
+    // After the mark: a waiting document request built from this issue is revised, or withdrawn if nothing is left.
+    revisions.afterDismissal(orgId, packet(orgId, packetId));
   }
 
   /**

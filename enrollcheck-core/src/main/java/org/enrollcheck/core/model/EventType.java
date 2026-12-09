@@ -29,5 +29,12 @@ public enum EventType {
   /** After the review: a person marked a finding without a valid citation as reviewed (FR-28). */
   FINDING_REVIEWED,
   /** A person revealed a masked value (FR-30). */
-  VALUE_REVEALED
+  VALUE_REVEALED,
+  /**
+   * After a dismissal: a document request still waiting for a decision now asks only about its remaining issues,
+   * with its draft rebuilt. Not a decision.
+   */
+  APPROVAL_REVISED,
+  /** After a dismissal: every issue a waiting document request asked about was dismissed, so it is withdrawn. */
+  APPROVAL_WITHDRAWN
 }

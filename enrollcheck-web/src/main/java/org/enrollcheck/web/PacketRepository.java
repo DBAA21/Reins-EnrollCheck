@@ -105,6 +105,28 @@ public class PacketRepository {
         "web", EventType.ERROR, payload, clock.instant())).isPresent();
   }
 
+  /**
+   * A waiting request now asks about fewer issues (a person dismissed one): the row and its APPROVAL_REVISED event in
+   * one store transaction. Answers the stored row, or empty when the request had changed meanwhile (nothing written).
+   */
+  public Optional<org.enrollcheck.core.approval.PendingApproval> revise(
+      org.enrollcheck.core.approval.PendingApproval row, org.enrollcheck.core.approval.PendingApproval next,
+      Map<String, Object> payload) {
+    return approvals.transition(row, next, new org.enrollcheck.core.approval.ApprovalStore.AuditEntry(
+        "web", EventType.APPROVAL_REVISED, payload, clock.instant()));
+  }
+
+  /**
+   * Every issue a waiting request asked about was dismissed: it ends WITHDRAWN with an APPROVAL_WITHDRAWN event, in
+   * one store transaction. Answers the stored row, or empty when the request had changed meanwhile.
+   */
+  public Optional<org.enrollcheck.core.approval.PendingApproval> withdrawDismissed(
+      org.enrollcheck.core.approval.PendingApproval row, Map<String, Object> payload) {
+    return approvals.transition(row, row.withdrawn(RequestRevisions.WITHDRAWN_REASON),
+        new org.enrollcheck.core.approval.ApprovalStore.AuditEntry("web", EventType.APPROVAL_WITHDRAWN, payload,
+            clock.instant()));
+  }
+
   /** DR-10: the organization's system notices (escalations), newest first. */
   public List<org.enrollcheck.core.store.OutboxMessage> notices(OrgId orgId) {
     if (outbox == null) {

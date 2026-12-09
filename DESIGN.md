@@ -802,6 +802,7 @@ Every outbound email is a **document request** (see the glossary), and every doc
 - **EXECUTED** ("Saved to outbox"): read-only, on the Outbox screen (pattern l), not in the Approvals tabs.
 - **REJECTED** ("Rejected"): read-only, always with the reason.
 - **ESCALATED** ("Escalated"): in the queue for admins, always with why.
+- **WITHDRAWN** (see the glossary): never in the queue, the packet or the outbox; audit log only (pattern e). Deciding on one is refused with "This document request was withdrawn. Nothing will be saved to the outbox."
 
 - **Tabs**: Waiting for approval · Escalated · Rejected, each with a count. Approved document requests leave Approvals and appear on the Outbox screen.
 - **Queue**: a `list-group`, not a table, so nothing wraps in the narrow column. Each row is one button that selects it (selected: `{colors.surface-selected}` and the 3px ink left bar). First line: the packet's applicant name in `{typography.body-medium}`, and the waiting time ("Waiting 12 min") or decision time on the right. Second line, in `{typography.body-sm}` `{colors.ink-muted}`: the recipient ("To" role, name or email), then the status tag and approval-reminder badges on the right. FR-17 approval reminders show as a neutral `bell` tag, "Approval reminder 1 of 2" (UI-09).
@@ -825,6 +826,8 @@ Every outbound email is a **document request** (see the glossary), and every doc
 | Retrieval | Searched the regulations | `search` | "Automated review" |
 | Verdict | Second check | `shield-check` / `shield-alert` | "Automated second check" |
 | Approval decision | Decision | `user-check` | The person's name |
+| Document request updated (an issue it asked about was dismissed) | Document request updated | `file-pen` | The person's name |
+| Document request withdrawn (every issue it asked about was dismissed) | Document request withdrawn | `circle-x` | The person's name |
 | Approval reminder (FR-17) | Approval reminder | `bell` | "EnrollCheck" |
 | Escalation | Escalated | `circle-arrow-up` | "EnrollCheck" |
 | Action executed | Saved to outbox | `inbox` | "EnrollCheck" |
@@ -832,6 +835,7 @@ Every outbound email is a **document request** (see the glossary), and every doc
 | Error | Problem | `circle-alert` | "EnrollCheck" |
 
 - Summaries are plain: "Second check rejected issue 3: the quote wasn't found on the cited page."
+- Dismissing an issue changes a document request that is still waiting (Waiting for approval or Escalated) and was based on it: the request is rebuilt from its remaining issues ("Document request updated: it no longer asks about issue 3"), or, when none remain, withdrawn ("Document request withdrawn: every issue it asked about was dismissed. Nothing was saved to the outbox"). The actor is the person who dismissed the issue. A decided request never changes.
 - Each row ends in an icon-only ghost button (`chevron-down`, `aria-label` and tooltip "Show technical details", then "Hide technical details", with `aria-expanded`), collapsed by default. The details open inside the row, below it. They reveal internal component names (e.g. SessionActor, JudgeActor), IDs and seq numbers in `{typography.code}`, the model ID, tokens and latency, and the raw JSON in a `code-block`. Raw payloads follow pattern g.
 - Filters: event type and actor. "Download raw log" downloads the JSONL file (UI-10). The audit log is read-only.
 
@@ -869,6 +873,7 @@ Every outbound email is a **document request** (see the glossary), and every doc
 | Approval reminder | reminder (alone) | The FR-17 nudge to the approver that a document request is still waiting |
 | Escalated | timed out | No decision after the approval reminders, so an admin has to decide (FR-17) |
 | Saved to outbox | sent | v1 writes approved emails to a local outbox and sends nothing (FR-18) |
+| Withdrawn | cancelled, deleted | A document request that will never be decided or saved to the outbox: every issue it asked about was dismissed, or its review failed. It stays in the audit log |
 | Issue | finding (in staff copy) | One problem found in a packet. "Finding" is fine in technical details |
 | Second check | Judge | The automated check that verifies each issue |
 | Double-checked | verified | The second check confirmed the issue |

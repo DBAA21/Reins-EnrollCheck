@@ -329,7 +329,8 @@ public final class ApiViews {
         .map(f -> s.applicant().getOrDefault(f.id(), "")).orElse("");
     Instant created = report.map(ReviewReport::finishedAt).orElse(s.createdAt());
     List<ActionView> actions = report.isPresent() && !stored.isEmpty()
-        ? stored.stream().map(a -> a.addressed(p, s).flagged(sv).labelled(findings, sv)).toList()
+        ? stored.stream().filter(a -> !a.status().equals(WITHDRAWN))
+            .map(a -> a.addressed(p, s).flagged(sv).labelled(findings, sv)).toList()
         : report.isPresent()
         ? report.get().actions().stream().map(a -> action(a, s, sum.applicantName(), email, created, 0, maxReminders,
             null, decisions.get(a.actionId())).addressed(p, s).flagged(sv).labelled(findings, sv)).toList()
@@ -494,13 +495,21 @@ public final class ApiViews {
     Instant decidedAt = row.decidedAt() != null ? row.decidedAt() : decided == null ? null : decided.at();
     // A person's reason, or the escalation's; never a failure's technical cause (UI-12).
     String reason = decided != null ? decided.reason() : null;
+    String status = state == org.enrollcheck.core.approval.PendingApproval.State.WITHDRAWN ? WITHDRAWN
+        : a.status().name();
     return new ActionView(a.actionId(), s.packetId(), s.pluginId(), applicantName, a.actionType(), a.recipientRole(),
-        "", email, "", a.draft(), a.findingIds(), a.status().name(), row.createdAt(), row.reminders(), maxReminders,
+        "", email, "", a.draft(), a.findingIds(), status, row.createdAt(), row.reminders(), maxReminders,
         waiting ? row.escalatesAt(timing) : null, decidedBy, decidedAt, reason, row.outboxRef(), null,
-        decided != null && decided.edited() ? a.decidedBy() : null, staffNote(a.status().name()),
+        decided != null && decided.edited() ? a.decidedBy() : null, staffNote(status),
         state == org.enrollcheck.core.approval.PendingApproval.State.ESCALATED
             ? ActionView.escalationNote(row.reminders()) : null, null);
   }
+
+  /**
+   * The status of a WITHDRAWN request (FR-25, or every issue it asked about was dismissed). Its action keeps its last
+   * status, so the view says so itself; the Approvals list and the packet leave it out (audit log only).
+   */
+  static final String WITHDRAWN = "WITHDRAWN";
 
   /** One issue a document request is based on, by its plain summary (demo polish P2). */
   public record FindingLabel(String findingId, String label) {}
