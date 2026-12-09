@@ -68,7 +68,12 @@ class DurableApprovalTest {
     assertThat(f.row(r).action().status()).isEqualTo(ActionStatus.EXECUTED);
     assertThat(ApprovalAudit.violations(events)).isEmpty();
     assertThat(ApprovalAudit.unnamedDecisions(events, "u-1"::equals)).isEmpty();
+    // The row turns EXECUTED in the store before the actor handles the write's result and tells the listener, so
+    // wait for the callback instead of asserting it right after the row poll (flaked once in CI).
+    DurableFixture.eventually(() -> f.listener.calls.contains("executed " + r.actionId()));
+    f.sync(testKit, actor);
     assertThat(f.listener.calls).contains("decided " + r.actionId() + " APPROVED", "executed " + r.actionId());
+    assertThat(f.listener.count("executed")).isEqualTo(1);
   }
 
   @Test
