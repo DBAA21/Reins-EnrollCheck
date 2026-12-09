@@ -20,6 +20,11 @@ Milestones are defined in docs/requirements.md section 17 (v0.3, adopted 2026-12
 - Next:
 -->
 
+### 2026-12-08 — NFR-07: prompt hash, provider and settings per eval run (branch `nfr07-prompt-hash`)
+- Done: `PromptHash` in core (hash of the Reviewer and Judge prompt templates; own version with organization knowledge); eval `run.json` meta and `summary.md` record provider, model, settings sent per call, prompt hash and config hash (DECISIONS "Prompt hash per eval run"). `TruthLlmClient` reports provider `offline`.
+- Evidence: `mvn -q test -pl enrollcheck-core,enrollcheck-cli -am -Dtest='PromptHashTest,PromptByteIdentityTest,CoreBoundaryTest,EvalCommandTest,SummaryWriterTest' -Dsurefire.failIfNoSpecifiedTests=false` exit 0 (6 + 5 + 11 + 8 + 4 tests, 0 failures). Free offline run `java -jar enrollcheck-cli/target/enrollcheck.jar eval plugin-daycare-ma/testset --configs 2 --split dev --llm fake --out <tmp>`: exit 0; summary shows provider `offline`, settings "none (offline client)", config hash and prompt hash `b76d74847d40`.
+- Left / known issues: the prompt hash is not yet logged per review (SESSION_STARTED); user-message framing and tool definitions are pinned by `PromptByteIdentityTest`, not hashed. The paid eval run waits for the owner.
+
 ### 2026-12-08 — Line O: spec review fixes (findings 1–5; branch `m5-offboarding`)
 - Done (one commit, f8d47d9; DECISIONS "Line O" rows Guards, Late writes, Retry from VERIFY):
   - 1: StopOrganization waits for termination; DRAIN waits for live indexing claims, then fails and retries; active checks before the indexer's and a review's graph writes; SETTLE step with a final sweep.

@@ -31,6 +31,7 @@ import org.enrollcheck.cli.eval.SummaryWriter;
 import org.enrollcheck.cli.eval.SupportChecker;
 import org.enrollcheck.cli.eval.TestSet;
 import org.enrollcheck.cli.eval.TruthLlmClient;
+import org.enrollcheck.core.actors.PromptHash;
 import org.enrollcheck.core.actors.ReviewSupervisor;
 import org.enrollcheck.core.actors.ReviewSystem;
 import org.enrollcheck.core.actors.SessionDeps;
@@ -262,9 +263,11 @@ public final class EvalCommand implements Callable<Integer> {
     // NFR-07: the Judge's model is named when it differs from the Reviewer's.
     String model = judgeClient.model().equals(client.model()) ? client.model()
         : client.model() + " (judge: " + judgeClient.model() + ")";
-    var meta = new SummaryWriter.Meta(pluginId, runId, clock.instant().toString(), llm.name(), model,
-        settings.effort(), store.name(), configHash(config, client.model(), store.name()), testSet.toString(),
-        set.items().size(), note);
+    // NFR-07: provider, model, the settings each call sends, the prompt hash and the config hash.
+    var meta = new SummaryWriter.Meta(pluginId, runId, clock.instant().toString(), llm.name(), client.provider(), model,
+        settings.effort(), paid ? sentSettings(settings) : Map.of(), store.name(),
+        configHash(config, client.model(), store.name()), PromptHash.current(), testSet.toString(), set.items().size(),
+        note);
     Files.writeString(runDir.resolve("results.csv"), SummaryWriter.csv(rows), StandardCharsets.UTF_8);
     // NFR-01 over every trajectory the run wrote, including sessions whose reply never came back.
     var audit = auditAll(runDir.resolve("predictions").resolve("trajectories"));
@@ -394,6 +397,18 @@ public final class EvalCommand implements Callable<Integer> {
 
   private static ResultRow skipped(int config, TestSet.Item item, String why) {
     return failed(config, item, "SKIPPED", why);
+  }
+
+  /**
+   * NFR-07: what each call to the paid provider sends besides the model and the prompts: the connection's effort and
+   * accepted sampling settings (LM-05) and max_tokens. The Judge's connection differs only in its model.
+   */
+  static Map<String, Object> sentSettings(EnrollCheckSettings settings) {
+    Map<String, Object> out = new LinkedHashMap<>(settings.defaultConnection().sentSettings());
+    out.remove("provider");
+    out.remove("model");
+    out.put("max_tokens", settings.maxTokens());
+    return out;
   }
 
   /** NFR-07: a hash of every setting that can change results (not output paths or concurrency), the model and the store. */

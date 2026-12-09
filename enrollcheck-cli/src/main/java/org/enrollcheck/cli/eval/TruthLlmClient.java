@@ -55,6 +55,12 @@ public final class TruthLlmClient implements LlmClient {
     return MODEL;
   }
 
+  /** NFR-07: recorded in eval output; nothing is sent to a provider. */
+  @Override
+  public String provider() {
+    return "offline";
+  }
+
   @Override
   public CompletionStage<LlmResponse> complete(LlmRequest request) {
     List<ContentBlock> calls = new ArrayList<>();

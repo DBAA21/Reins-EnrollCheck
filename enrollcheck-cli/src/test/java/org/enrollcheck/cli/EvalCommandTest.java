@@ -135,6 +135,16 @@ class EvalCommandTest {
     assertThat(out.resolve("predictions").resolve("reports")).isDirectory();
     var meta = Json.mapper().readTree(out.resolve("run.json").toFile());
     assertThat(meta.at("/meta/configHash").asText()).hasSize(12);
+    // NFR-07: provider, model, settings, prompt hash and config hash per run; the offline client sends nothing.
+    assertThat(meta.at("/meta/provider").asText()).isEqualTo("offline");
+    assertThat(meta.at("/meta/model").asText()).isEqualTo("offline-truth");
+    assertThat(meta.at("/meta/settings").isObject()).isTrue();
+    assertThat(meta.at("/meta/settings").size()).isZero();
+    assertThat(meta.at("/meta/promptHash").asText()).isEqualTo(org.enrollcheck.core.actors.PromptHash.current())
+        .hasSize(12);
+    assertThat(summary).contains("provider `offline`, model `offline-truth`")
+        .contains("prompt hash: `" + org.enrollcheck.core.actors.PromptHash.current() + "`")
+        .contains("Settings sent per call: none (offline client)");
   }
 
   @Test
@@ -181,6 +191,11 @@ class EvalCommandTest {
     public String model() {
       return "priced";
     }
+
+    @Override
+    public String provider() {
+      return "priced-provider";
+    }
   }
 
   @Test
@@ -196,6 +211,20 @@ class EvalCommandTest {
     var csv = Files.readAllLines(out.resolve("results.csv"));
     assertThat(csv.stream().filter(l -> l.contains(",SKIPPED,"))).hasSize(2);
     assertThat(SpendLedger.load(ledger).totalUsd()).isEqualTo(1.8, org.assertj.core.data.Offset.offset(1e-9));
+    // NFR-07: a paid run records the client's provider and the settings each call sends.
+    var settings = org.enrollcheck.core.config.EnrollCheckSettings.from(com.typesafe.config.ConfigFactory.load());
+    var meta = Json.mapper().readTree(out.resolve("run.json").toFile()).path("meta");
+    assertThat(meta.path("provider").asText()).isEqualTo("priced-provider");
+    assertThat(meta.path("model").asText()).isEqualTo("priced");
+    assertThat(meta.path("settings").path("max_tokens").asInt()).isEqualTo(settings.maxTokens());
+    assertThat(meta.path("settings").has("provider")).isFalse();
+    if (settings.defaultConnection().effort() != null) {
+      assertThat(meta.path("settings").path("effort").asText()).isEqualTo(settings.defaultConnection().effort());
+    }
+    assertThat(meta.path("promptHash").asText()).isEqualTo(org.enrollcheck.core.actors.PromptHash.current());
+    assertThat(meta.path("configHash").asText()).hasSize(12);
+    assertThat(Files.readString(out.resolve("summary.md"))).contains("provider `priced-provider`, model `priced`")
+        .contains("`max_tokens=" + settings.maxTokens() + "`");
   }
 
   @Test

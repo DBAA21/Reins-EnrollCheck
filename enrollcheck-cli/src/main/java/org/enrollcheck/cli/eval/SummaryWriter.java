@@ -21,8 +21,18 @@ public final class SummaryWriter {
 
   private SummaryWriter() {}
 
-  public record Meta(String pluginId, String runId, String startedAt, String llm, String model, String effort,
-      String store, String configHash, String testSet, int packets, String note) {}
+  /**
+   * NFR-07: {@code provider}, {@code model} and {@code settings} (what each LLM call actually sends; empty for the
+   * offline clients, which send nothing), {@code promptHash} (the versioned prompt templates) and
+   * {@code configHash}.
+   */
+  public record Meta(String pluginId, String runId, String startedAt, String llm, String provider, String model,
+      String effort, Map<String, Object> settings, String store, String configHash, String promptHash, String testSet,
+      int packets, String note) {
+    public Meta {
+      settings = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(settings));
+    }
+  }
 
   /** With the audit counted from the rows' own trajectories. */
   public static String render(Meta meta, List<ResultRow> rows) {
@@ -34,10 +44,13 @@ public final class SummaryWriter {
     StringBuilder sb = new StringBuilder();
     sb.append("# Evaluation: ").append(meta.pluginId()).append("\n\n");
     sb.append("- Run: `").append(meta.runId()).append("`, started ").append(meta.startedAt()).append('\n');
-    sb.append("- LLM client: `").append(meta.llm()).append("`, model `").append(meta.model()).append("`, effort `")
-        .append(meta.effort()).append("`\n");
+    sb.append("- LLM client: `").append(meta.llm()).append("`, provider `").append(meta.provider())
+        .append("`, model `").append(meta.model()).append("`, effort `").append(meta.effort()).append("`\n");
+    sb.append("- Settings sent per call: ").append(meta.settings().isEmpty() ? "none (offline client)"
+        : meta.settings().entrySet().stream().map(e -> "`" + e.getKey() + "=" + e.getValue() + "`")
+            .collect(Collectors.joining(", "))).append('\n');
     sb.append("- Knowledge store: `").append(meta.store()).append("`; config hash: `").append(meta.configHash())
-        .append("`\n");
+        .append("`; prompt hash: `").append(meta.promptHash()).append("`\n");
     sb.append("- Test set: `").append(meta.testSet()).append("`, ").append(meta.packets()).append(" packets\n");
     if (meta.note() != null) {
       sb.append("- Note: ").append(meta.note()).append('\n');
