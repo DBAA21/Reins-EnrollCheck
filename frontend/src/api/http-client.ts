@@ -1,5 +1,5 @@
 import type { ApiClient } from "./client";
-import type { Action, AdminPlugin, AdminUser, AuditEvent, ConnectionInput, ConnectionTest, CurrentUser, DocumentPages, KnowledgeDoc, ModelConnection, ModelConnections, ModelRole, OrgPassage, OrgSettings, RequirementChange, RequirementGroup, NewOrganization, NewUser, Organization, PlatformPlugin, UserChange, Decision, NewPacket, Packet, PacketSummary, Passage, Plugin, ReviewPhase, SensitiveKind } from "./types";
+import type { Action, AdminPlugin, AdminUser, AuditEvent, ConnectionInput, ConnectionTest, CurrentUser, DocumentPages, KnowledgeDoc, ModelConnection, ModelConnections, ModelRole, OrgPassage, OrgSettings, RequirementChange, RequirementGroup, NewOrganization, NewUser, Organization, OrganizationDeletion, OrganizationUsage, PlatformPlugin, UserChange, Decision, NewPacket, Packet, PacketSummary, Passage, Plugin, ReviewPhase, SensitiveKind } from "./types";
 
 /** A failed request. `message` is the server's plain sentence (its `{message, problems}` body), safe to show. */
 export class ApiError extends Error {
@@ -190,6 +190,26 @@ export class HttpApiClient implements ApiClient {
 
   listPlatformPlugins() {
     return this.request<PlatformPlugin[]>("GET", "/api/platform/plugins");
+  }
+
+  listPlatformUsage(month: string) {
+    return this.request<OrganizationUsage[]>("GET", `/api/platform/usage?month=${encodeURIComponent(month)}`);
+  }
+
+  deleteOrganization(organizationName: string) {
+    return this.request<OrganizationDeletion>("POST", "/api/platform/organizations/delete", { organizationName });
+  }
+
+  listDeletions() {
+    return this.request<OrganizationDeletion[]>("GET", "/api/platform/organizations/deletions");
+  }
+
+  getDeletion(jobId: string) {
+    return this.request<OrganizationDeletion>("GET", `/api/platform/organizations/deletions/${encodeURIComponent(jobId)}`);
+  }
+
+  retryDeletion(jobId: string) {
+    return this.request<OrganizationDeletion>("POST", `/api/platform/organizations/deletions/${encodeURIComponent(jobId)}/retry`);
   }
 
   getDocumentPages(packetId: string, documentId: string) {

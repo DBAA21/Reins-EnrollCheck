@@ -28,7 +28,8 @@ const NAV: { to: string; label: string; end: boolean; roles: Role[] }[] = [
   { to: "/approvals", label: "Approvals", end: false, roles: ["STAFF", "ORG_ADMIN"] },
   { to: "/outbox", label: "Outbox", end: false, roles: ["STAFF", "ORG_ADMIN"] },
   { to: "/admin", label: "Admin", end: false, roles: ["ORG_ADMIN"] },
-  { to: "/", label: "Organizations", end: true, roles: ["PLATFORM_ADMIN"] },
+  // Organizations stays current on an Organization page too: it is the only platform screen.
+  { to: "/", label: "Organizations", end: false, roles: ["PLATFORM_ADMIN"] },
 ];
 
 /** The user menu: name, organization (or "Platform admin"), and "Sign out" (DESIGN.md app-header). */

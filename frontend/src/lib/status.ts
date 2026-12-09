@@ -46,6 +46,10 @@ export const INGEST_STATUS: Record<"READY" | "INDEXING" | "FAILED" | "NOT_INGEST
   NOT_INGESTED: { label: "Not ingested", tone: "attention", icon: CircleAlert, severity: 0 },
   FAILED: { label: "Couldn't ingest", tone: "attention", icon: CircleAlert, severity: 0 },
 };
+/** Organizations list (DR-16): a deletion in progress, or one that stopped and needs a platform admin. */
+export const DELETION_STATUS = (d: { state: "QUEUED" | "RUNNING" | "FAILED" | "DONE" }): StatusInfo =>
+  d.state === "FAILED" ? { label: "Deletion stopped", tone: "attention", icon: CircleAlert, severity: 0 }
+  : { label: "Deleting", tone: "neutral", icon: Loader, severity: 0 };
 export const USER_DISABLED: StatusInfo = { label: "Disabled", tone: "neutral", icon: CircleMinus, severity: 0 };
 export const CHECKLIST_ON: StatusInfo = { label: "On", tone: "success", icon: CircleCheck, severity: 0 };
 export const CHECKLIST_OFF: StatusInfo = { label: "Off", tone: "neutral", icon: CircleMinus, severity: 0 };
