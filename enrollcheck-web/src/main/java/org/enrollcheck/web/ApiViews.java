@@ -82,17 +82,41 @@ public final class ApiViews {
   }
 
   public static PacketSummary summary(StoredPacket s, List<Finding> findings, Optional<EnrollCheckPlugin> p) {
-    int applicant = 0;
     int staff = 0;
     for (Finding f : findings) {
-      if (f.status() == FindingStatus.VERIFIED && APPLICANT_ACTS.contains(f.type())) {
-        applicant++;
-      } else if (f.status() == FindingStatus.VERIFIED || f.status() == FindingStatus.UNVERIFIED) {
+      boolean applicantActs = f.status() == FindingStatus.VERIFIED && APPLICANT_ACTS.contains(f.type());
+      if (!applicantActs && (f.status() == FindingStatus.VERIFIED || f.status() == FindingStatus.UNVERIFIED)) {
         staff++;
       }
     }
-    return new PacketSummary(s.packetId(), s.pluginId(), applicantName(s, p), s.status(), applicant, staff,
-        s.createdAt());
+    return new PacketSummary(s.packetId(), s.pluginId(), applicantName(s, p), s.status(), documentsNeeded(findings),
+        staff, s.createdAt());
+  }
+
+  /**
+   * DESIGN.md pattern a (demo polish round 2): how many distinct documents the applicant has to provide, by the same
+   * rule as the packet page ({@code lib/labels.ts} neededDocumentKey). Two requirements that report the same missing
+   * document (a checklist requirement and an organization's added one for the same document type) count once: a
+   * MISSING finding names its document only in its summary, so the summary is the key; any other finding the
+   * applicant acts on is about the document its evidence points at.
+   */
+  static int documentsNeeded(List<Finding> findings) {
+    Set<String> keys = new java.util.HashSet<>();
+    for (Finding f : findings) {
+      if (f.status() != FindingStatus.VERIFIED || !APPLICANT_ACTS.contains(f.type())) {
+        continue;
+      }
+      String documentId = f.evidence().stream().map(Evidence::documentId).filter(d -> d != null).findFirst()
+          .orElse(null);
+      keys.add(f.type() == FindingType.MISSING || documentId == null ? "missing:" + norm(f.summary())
+          : "doc:" + documentId);
+    }
+    return keys.size();
+  }
+
+  /** As {@code lib/labels.ts} norm: trimmed, single spaces, no final period, lower case. */
+  private static String norm(String s) {
+    return s.strip().replaceAll("\\s+", " ").replaceAll("\\.$", "").toLowerCase(Locale.ROOT);
   }
 
   /** The first text field of the plugin's form names the applicant (a domain-free rule; empty if there is none). */
@@ -161,10 +185,11 @@ public final class ApiViews {
 
     /**
      * Demo polish P1: shown to staff next to the draft, never part of it (the body is the email exactly as it will be
-     * saved to the outbox).
+     * saved to the outbox). Round 2: it names no role, so it holds for an escalated request too, where only an admin
+     * may decide (the decision note says so).
      */
     static final String STAFF_NOTE =
-        "This is a draft for staff review. Nothing is saved to the outbox until a staff member approves it.";
+        "This is a draft for review. Nothing is saved to the outbox until it is approved.";
 
     /**
      * Demo polish P2 (DESIGN.md pattern d and h): why an escalated request is waiting, in one plain sentence. The raw

@@ -118,6 +118,8 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
 
   const visible = packet.findings.filter(shown);
   const dismissed = packet.findings.filter((f) => f.status !== "REJECTED" && f.dismissedBy);
+  // A merged row dismissed as one (the same missing document) is listed once here too.
+  const dismissedRows = mergeMissing(dismissed);
   const finished = packet.status !== "UPLOADED"; // REVIEWING and FAILED returned above
   const tones = { applicant: documentsNeeded(visible), staff: issuesToDecide(visible) };
   const waiting = packet.actions.filter((a) => a.status === "PENDING_APPROVAL").length;
@@ -127,8 +129,7 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
   const open = (c: Citation, opener: HTMLElement, f: Finding) => setCitation({ c, opener, requirementId: f.requirementId });
   const dismiss = async (findingIds: string[], reason: string) => {
     try {
-      // One row can stand for several findings about the same document; dismissing it dismisses each of them.
-      for (const id of findingIds) await api.dismissFinding(packet.packetId, id, reason);
+      await dismissEach((id) => api.dismissFinding(packet.packetId, id, reason), findingIds);
       toast({ tone: "success", title: "Issue dismissed. It no longer counts for this packet." });
       reload();
     } catch (e) {
@@ -197,10 +198,10 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
           {dismissed.length > 0 && (
             <details>
               <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-sm px-sm text-button hover:bg-surface-hover">
-                Dismissed ({dismissed.length})
+                Dismissed ({dismissedRows.length})
               </summary>
               <ul className="mt-sm overflow-hidden rounded-lg border border-hairline">
-                {dismissed.map((f) => (
+                {dismissedRows.map(({ lead: f }) => (
                   <li key={f.findingId} className="grid gap-xxs border-b border-hairline px-lg py-md last:border-b-0">
                     <span className="text-body-medium">{f.summary}</span>
                     <span className="text-body-sm text-ink-muted">
@@ -255,6 +256,14 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
  * DESIGN.md pattern b: one list group per document, titled with its name, and one "Not in packet" group for every
  * finding that isn't about a document in the packet (its rows merge findings about the same missing document).
  */
+/**
+ * One row can stand for several findings about the same document (owner-confirmed): dismissing it dismisses each of
+ * them, one after another, so a failure stops at the finding it failed on.
+ */
+export async function dismissEach(dismissOne: (findingId: string) => Promise<void>, findingIds: string[]) {
+  for (const id of findingIds) await dismissOne(id);
+}
+
 export function groupByDocument(findings: Finding[], packet: Packet) {
   const groups = new Map<string, { key: string; label: string; missing: boolean; findings: Finding[] }>();
   for (const f of findings) {

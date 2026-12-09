@@ -41,9 +41,11 @@ export function FindingRow({
   const doc = packet.documents.find((d) => d.documentId === f.documentId);
   const check = secondCheck(f.status);
   const all = [f, ...others];
+  // One line per cited rule (demo polish round 2): findings merged into one row, or one rule citing several passages,
+  // would otherwise repeat the same "Regulation: [rule] · Rule X" line. The first passage opens in the side panel.
   const citations = all
     .flatMap((x) => x.citations.filter((c) => c.resolves).map((c) => ({ c, owner: x })))
-    .filter((x, i, list) => list.findIndex((y) => y.c.chunkId === x.c.chunkId && y.c.ruleId === x.c.ruleId) === i);
+    .filter((x, i, list) => list.findIndex((y) => citationKey(y.c) === citationKey(x.c)) === i);
 
   return (
     <li
@@ -121,6 +123,9 @@ export function FindingRow({
     </li>
   );
 }
+
+/** What a citation line shows: its source, rule ID (without the check suffix) and rule name. */
+const citationKey = (c: Citation) => `${citationSource(c)}|${ruleRef(c.ruleId)}|${c.ruleName}`;
 
 function Evidence({ finding: f, packet, onReveal }: { finding: Finding; packet: Packet; onReveal: (k: SensitiveKind, l: string) => void }) {
   const doc = (id: string | null) => packet.documents.find((d) => d.documentId === id);

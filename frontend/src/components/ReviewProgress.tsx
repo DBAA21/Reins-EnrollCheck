@@ -42,20 +42,29 @@ export function ReviewProgress({ phase, startedAt, finished = false }: { phase: 
   const at = STEPS.findIndex((s) => s.phase === phase);
   const current = phase === "DONE" ? STEPS.length : finished && at >= 0 ? at + 1 : at;
   const elapsed = startedAt ? Math.max(0, Math.round((now - Date.parse(startedAt)) / 1000)) : 0;
+  const complete = current >= STEPS.length;
+  const waiting = complete && phase === "PREPARING";
   const label =
-    current < STEPS.length ? STEPS[current]!.label
-    : phase === "PREPARING" ? "Review finished. Its document requests are waiting for approval."
+    !complete ? STEPS[current]!.label
+    : waiting ? "Review finished. Its document requests are waiting for approval."
     : "Review finished";
 
+  // Demo polish round 2: once every step is done, the heading says so instead of "Reviewing the packet". The live
+  // line keeps announcing the change; it is visually hidden then, so the heading isn't repeated on screen.
   return (
     <section aria-labelledby="progress-title" className="grid gap-md rounded-lg border border-hairline p-xl">
       <h2 id="progress-title" className="text-heading-md">
-        Reviewing the packet
+        {complete ? "Review finished" : "Reviewing the packet"}
       </h2>
-      <p aria-live="polite" className="text-body-medium">
-        {reduced && current < STEPS.length ? "Working… " : ""}
+      <p aria-live="polite" className={complete ? "sr-only" : "text-body-medium"}>
+        {reduced && !complete ? "Working… " : ""}
         {label}
       </p>
+      {waiting && (
+        <p aria-hidden="true" className="text-body-medium">
+          Its document requests are waiting for approval.
+        </p>
+      )}
       <ol className="grid gap-xs">
         {STEPS.map((s, i) => {
           const done = i < current;
