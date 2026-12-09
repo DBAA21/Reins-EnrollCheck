@@ -200,7 +200,11 @@ export type AuditEventType =
   | "ERROR"
   | "BUDGET_EXCEEDED"
   | "SESSION_COMPLETED"
-  | "FINDING_DISMISSED";
+  | "FINDING_DISMISSED"
+  /** A waiting document request now asks only about the issues left after a dismissal. */
+  | "APPROVAL_REVISED"
+  /** Every issue a waiting document request asked about was dismissed. */
+  | "APPROVAL_WITHDRAWN";
 
 export interface AuditEvent {
   seq: number;

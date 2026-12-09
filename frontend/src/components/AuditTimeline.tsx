@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import {
-  ArrowDownUp, Bell, Bot, ChevronDown, CircleAlert, CircleArrowUp, CircleCheck, Clock, Copy, Eye, FileText, Inbox, ListChecks,
+  ArrowDownUp, Bell, Bot, ChevronDown, CircleAlert, CircleArrowUp, CircleCheck, CircleX, Clock, Copy, Eye, FilePen, FileText, Inbox, ListChecks,
   Search, ShieldAlert, ShieldCheck, UserCheck, Wrench, type LucideIcon,
 } from "lucide-react";
 import type { AuditEvent, AuditEventType } from "@/api/types";
@@ -27,6 +27,9 @@ const EVENT: Record<AuditEventType, { label: string; icon: LucideIcon; actor?: s
   REMINDER: { label: "Approval reminder", icon: Bell, actor: "EnrollCheck", group: "Approvals" },
   ESCALATED: { label: "Escalated", icon: CircleArrowUp, actor: "EnrollCheck", group: "Approvals" },
   ACTION_EXECUTED: { label: "Saved to outbox", icon: Inbox, actor: "EnrollCheck", group: "Approvals" },
+  // The person who dismissed the issue is the actor (the server sends their name as `user`).
+  APPROVAL_REVISED: { label: "Document request updated", icon: FilePen, group: "Approvals" },
+  APPROVAL_WITHDRAWN: { label: "Document request withdrawn", icon: CircleX, group: "Approvals" },
   FINDING_REVIEWED: { label: "Marked as reviewed", icon: UserCheck, group: "Decisions" },
   FINDING_DISMISSED: { label: "Issue dismissed", icon: UserCheck, group: "Decisions" },
   VALUE_REVEALED: { label: "Sensitive detail shown", icon: Eye, group: "Decisions" },
@@ -46,6 +49,7 @@ const eventInfo = (t: AuditEventType) => EVENT[t] ?? OTHER;
 const MAIN_STEPS: ReadonlySet<AuditEventType> = new Set<AuditEventType>([
   "SESSION_STARTED", "FINDING_PROPOSED", "VERDICT", "ACTION_PROPOSED", "APPROVAL_DECIDED", "REMINDER", "ESCALATED",
   "ACTION_EXECUTED", "FINDING_REVIEWED", "FINDING_DISMISSED", "VALUE_REVEALED", "ERROR", "BUDGET_EXCEEDED", "SESSION_COMPLETED",
+  "APPROVAL_REVISED", "APPROVAL_WITHDRAWN",
 ]);
 const MAIN = "Issues and decisions";
 const ALL = "All events";
@@ -137,7 +141,10 @@ export function rowSummary(
   const text = eventSummary(e, findings).trim();
   if (text === label) return "";
   const prefix = `${label}: `;
-  return text.toLowerCase().startsWith(prefix.toLowerCase()) ? text.slice(prefix.length) : text;
+  if (!text.toLowerCase().startsWith(prefix.toLowerCase())) return text;
+  // The rest reads as its own sentence ("Document request updated: it no longer asks…" → "It no longer asks…").
+  const rest = text.slice(prefix.length);
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
 }
 
 /** Issue events: the same issue reported by two requirements (the same missing document) reads the same. */

@@ -113,4 +113,14 @@ public class WebApprover implements ApprovalListener {
   public void failed(PendingApproval row) {
     changed(row);
   }
+
+  @Override
+  public void revised(PendingApproval row) {
+    changed(row);
+  }
+
+  @Override
+  public void withdrawn(PendingApproval row) {
+    changed(row);
+  }
 }

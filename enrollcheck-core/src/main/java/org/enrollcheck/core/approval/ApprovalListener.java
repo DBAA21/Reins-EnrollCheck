@@ -22,4 +22,10 @@ public interface ApprovalListener {
   default void executed(PendingApproval row) {}
 
   default void failed(PendingApproval row) {}
+
+  /** A waiting request now asks about fewer issues (a person dismissed one); told by the writer of that change. */
+  default void revised(PendingApproval row) {}
+
+  /** A waiting request was withdrawn (every issue it asked about was dismissed); told by the writer of that change. */
+  default void withdrawn(PendingApproval row) {}
 }

@@ -45,7 +45,7 @@ public record PendingApproval(
     REJECTED,
     /** Approved, but it could not run (executor attempts used up, approval missing from the audit log, type unlisted). */
     FAILED,
-    /** Withdrawn without a decision (its packet failed, FR-25). */
+    /** Withdrawn without a decision (its packet failed, FR-25, or every issue it asked about was dismissed). */
     WITHDRAWN;
 
     /** Still owned by the ApprovalActor. */
@@ -139,6 +139,18 @@ public record PendingApproval(
   public PendingApproval failed(String why) {
     return new PendingApproval(orgId, actionId, sessionId, packetId, pluginId, action, State.FAILED, createdAt,
         reminders, nextDueAt, decidedBy, decidedById, decidedAt, why, attempts, outboxRef, version);
+  }
+
+  /**
+   * A request still waiting for a decision, with its action replaced by {@code next} (fewer issues, rebuilt draft):
+   * state, request time, reminders and due time stay as they are.
+   */
+  public PendingApproval revised(Action next) {
+    if (!next.actionId().equals(actionId)) {
+      throw new IllegalArgumentException("action id " + next.actionId() + " does not match " + actionId);
+    }
+    return new PendingApproval(orgId, actionId, sessionId, packetId, pluginId, next, state, createdAt, reminders,
+        nextDueAt, decidedBy, decidedById, decidedAt, reason, attempts, outboxRef, version);
   }
 
   public PendingApproval withdrawn(String why) {

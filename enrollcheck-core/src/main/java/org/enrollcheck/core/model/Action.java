@@ -38,6 +38,14 @@ public record Action(
     return new Action(actionId, actionType, recipientRole, newDraft, findingIds, status, decidedBy, outboxFile);
   }
 
+  /**
+   * The same action asking about fewer issues, with the draft rebuilt for them: a person dismissed one of its issues
+   * before anyone decided on it.
+   */
+  public Action revised(List<String> newFindingIds, String newDraft) {
+    return new Action(actionId, actionType, recipientRole, newDraft, newFindingIds, status, decidedBy, outboxFile);
+  }
+
   public Action withStatus(ActionStatus newStatus, String by) {
     return new Action(actionId, actionType, recipientRole, draft, findingIds, newStatus, by, outboxFile);
   }

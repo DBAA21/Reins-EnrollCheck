@@ -18,7 +18,8 @@ public final class AuditLines {
     Map<String, Object> p = payload(e);
     return switch (e.eventType()) {
       case APPROVAL_DECIDED -> decidedByPerson(str(p, "decidedBy"));
-      case FINDING_DISMISSED, FINDING_REVIEWED, VALUE_REVEALED -> emptyToNull(str(p, "user"));
+      case FINDING_DISMISSED, FINDING_REVIEWED, VALUE_REVEALED, APPROVAL_REVISED, APPROVAL_WITHDRAWN ->
+          emptyToNull(str(p, "user"));
       default -> null;
     };
   }
@@ -62,6 +63,9 @@ public final class AuditLines {
       case FINDING_DISMISSED -> str(p, "user") + " dismissed issue " + str(p, "findingId") + reason(p);
       case FINDING_REVIEWED -> str(p, "user") + " marked issue " + str(p, "findingId") + " as reviewed";
       case VALUE_REVEALED -> str(p, "user") + " showed a hidden value: " + str(p, "label");
+      case APPROVAL_REVISED -> "Document request updated: it no longer asks about " + issues(p.get("removedFindingIds"));
+      case APPROVAL_WITHDRAWN -> "Document request withdrawn: every issue it asked about was dismissed. "
+          + "Nothing was saved to the outbox";
     };
   }
 
@@ -110,6 +114,12 @@ public final class AuditLines {
       return s == null ? "" : String.valueOf(s);
     }
     return "";
+  }
+
+  /** "issue 3" or "issues 3, 4". */
+  private static String issues(Object ids) {
+    var list = ids instanceof Collection<?> c ? c.stream().map(String::valueOf).toList() : java.util.List.<String>of();
+    return (list.size() == 1 ? "issue " : "issues ") + String.join(", ", list);
   }
 
   private static String reason(Map<String, Object> p) {
