@@ -145,6 +145,11 @@ export class HttpApiClient implements ApiClient {
     return this.request<void>("POST", `/api/packets/${enc(packetId)}/findings/${enc(findingId)}/dismiss`, { reason });
   }
 
+  dismissFindings(packetId: string, findingIds: string[], reason: string) {
+    const lead = findingIds[0] ?? "";
+    return this.request<void>("POST", `/api/packets/${enc(packetId)}/findings/${enc(lead)}/dismiss`, { reason, findingIds });
+  }
+
   listUsers() {
     return this.request<AdminUser[]>("GET", "/api/admin/users");
   }

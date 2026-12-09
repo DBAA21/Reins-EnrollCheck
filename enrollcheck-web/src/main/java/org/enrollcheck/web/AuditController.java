@@ -59,6 +59,12 @@ public class AuditController {
 
   public record Note(String reason) {}
 
+  /**
+   * A dismissal (UI-07). {@code findingIds} names the other issues of a merged row, dismissed with the one in the path
+   * as one step; left out, only that one is dismissed.
+   */
+  public record Dismissal(String reason, List<String> findingIds) {}
+
   public record Reveal(String field, String label) {}
 
   /**
@@ -110,21 +116,23 @@ public class AuditController {
   }
 
   /**
-   * UI-07: a person says a finding is wrong. The reason is required and logged. A document request still waiting for
-   * a decision that asks about it is then revised, or withdrawn when it asks about nothing else (RequestRevisions).
+   * UI-07: a person says a finding is wrong. The reason is required and logged. A merged issue row names its other
+   * findings in {@code findingIds}: they are dismissed together, all or none, as one audit event. A document request
+   * still waiting for a decision that asks about them is then revised once, or withdrawn when it asks about nothing
+   * else (RequestRevisions).
    */
   @PostMapping("/api/packets/{packetId}/findings/{findingId}/dismiss")
   @ResponseStatus(HttpStatus.NO_CONTENT)
   public void dismiss(@PathVariable("packetId") String packetId, @PathVariable("findingId") String findingId,
-      @RequestBody(required = false) Note note, Principal principal) {
+      @RequestBody(required = false) Dismissal body, Principal principal) {
     var orgId = CurrentOrg.of(principal);
-    String reason = note == null || note.reason() == null ? "" : note.reason().strip();
+    String reason = body == null || body.reason() == null ? "" : body.reason().strip();
     if (reason.isEmpty()) {
       throw new UploadException("Say why this issue is wrong.");
     }
-    Finding f = finding(orgId, packetId, findingId);
-    mark(orgId, packetId, f, Annotation.Kind.DISMISSED, reason, principal, EventType.FINDING_DISMISSED);
-    // After the mark: a waiting document request built from this issue is revised, or withdrawn if nothing is left.
+    List<Finding> fs = findings(orgId, packetId, findingId, body.findingIds());
+    mark(orgId, packetId, fs, Annotation.Kind.DISMISSED, reason, principal, EventType.FINDING_DISMISSED);
+    // After the marks: a waiting document request built from these issues is revised, or withdrawn if nothing is left.
     revisions.afterDismissal(orgId, packet(orgId, packetId));
   }
 
@@ -144,7 +152,7 @@ public class AuditController {
       throw new ConflictException("This issue's sources check out, so there is nothing to mark as reviewed.");
     }
     String reason = note == null || note.reason() == null ? null : note.reason().strip();
-    mark(orgId, packetId, f, Annotation.Kind.REVIEWED, reason, principal, EventType.FINDING_REVIEWED);
+    mark(orgId, packetId, List.of(f), Annotation.Kind.REVIEWED, reason, principal, EventType.FINDING_REVIEWED);
   }
 
   /** FR-30: a person revealed a masked value; the audit log names them and the field. */
@@ -214,26 +222,31 @@ public class AuditController {
 
   /**
    * Synchronized: two people marking the same issue at once must not both get through (one mark, one event). Across
-   * server instances the database's unique constraint keeps the one mark.
+   * server instances the database's unique constraint keeps the one mark. Several findings (a merged row dismissed as
+   * one) are checked first and marked all or none, under one event whose {@code findingId} is the row's lead.
    */
-  private synchronized void mark(org.enrollcheck.core.store.OrgId orgId, String packetId, Finding f,
+  private synchronized void mark(org.enrollcheck.core.store.OrgId orgId, String packetId, List<Finding> fs,
       Annotation.Kind kind, String reason, Principal principal, EventType type) {
     StoredPacket s = finished(orgId, packetId);
     String user = SignedInUser.nameOf(principal);
-    if (store.annotations(orgId, packetId).stream()
-        .anyMatch(a -> a.kind() == kind && a.findingId().equals(f.findingId()))) {
+    List<String> ids = fs.stream().map(Finding::findingId).toList();
+    if (store.annotations(orgId, packetId).stream().anyMatch(a -> a.kind() == kind && ids.contains(a.findingId()))) {
       throw new ConflictException(kind == Annotation.Kind.DISMISSED
           ? "This issue was already dismissed." : "This issue was already marked as reviewed.");
     }
     Map<String, Object> payload = new LinkedHashMap<>();
-    payload.put("findingId", f.findingId());
+    payload.put("findingId", ids.get(0));
+    if (kind == Annotation.Kind.DISMISSED) {
+      payload.put("findingIds", ids);
+    }
     payload.put("user", user);
     if (reason != null) {
       payload.put("reason", reason);
     }
     var event = store.appendToAudit(orgId, s, type, payload);
     try {
-      store.annotate(orgId, packetId, new Annotation(kind, f.findingId(), user, event.timestamp(), reason));
+      store.annotateAll(orgId, packetId,
+          ids.stream().map(id -> new Annotation(kind, id, user, event.timestamp(), reason)).toList());
     } catch (IllegalStateException alreadyMarked) {
       // Another server instance got there first; the database keeps one mark per finding and kind (V4).
       throw new ConflictException(kind == Annotation.Kind.DISMISSED
@@ -253,6 +266,31 @@ public class AuditController {
       throw new ConflictException("Wait until the review has finished.");
     }
     return s;
+  }
+
+  /**
+   * The path's finding first, then the other ones named, each once, in the order given. All are checked before anything
+   * is written: a blank entry or more ids than the report has issues is a bad request, an id the report doesn't have
+   * is not found. Whether they form one row is not checked: each is a finding of this packet anyway.
+   */
+  private List<Finding> findings(org.enrollcheck.core.store.OrgId orgId, String packetId, String lead,
+      List<String> others) {
+    finished(orgId, packetId);
+    List<Finding> report = store.report(orgId, packetId).orElseThrow().findings();
+    if (others != null && (others.size() > report.size() || others.stream().anyMatch(id -> id == null || id.isBlank()))) {
+      throw new UploadException("Name each issue to dismiss, and only issues of this packet.");
+    }
+    java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
+    ids.add(lead);
+    if (others != null) {
+      ids.addAll(others);
+    }
+    List<Finding> out = new ArrayList<>();
+    for (String id : ids) {
+      out.add(report.stream().filter(x -> x.findingId().equals(id)).findFirst()
+          .orElseThrow(() -> new NotFoundException("Packet " + packetId + " has no issue " + id + ".")));
+    }
+    return out;
   }
 
   private Finding finding(org.enrollcheck.core.store.OrgId orgId, String packetId, String findingId) {

@@ -64,4 +64,17 @@ class AuditLinesTest {
     assertThat(AuditLines.user(e)).isEqualTo("dana");
     assertThat(AuditLines.user(event(EventType.APPROVAL_WITHDRAWN, Map.of()))).isNull();
   }
+
+  @Test
+  void aMergedRowDismissedAsOneNamesEachIssueOnceAndAnOlderEventStillReads() {
+    var merged = event(EventType.FINDING_DISMISSED, Map.of("findingId", "a", "findingIds", List.of("a", "b"),
+        "user", "dana", "reason", "both are in the folder"));
+    assertThat(AuditLines.summary(merged)).isEqualTo("dana dismissed issues a, b: both are in the folder");
+    assertThat(AuditLines.user(merged)).isEqualTo("dana");
+    var one = event(EventType.FINDING_DISMISSED, Map.of("findingId", "a", "findingIds", List.of("a"),
+        "user", "dana", "reason", "on file"));
+    assertThat(AuditLines.summary(one)).isEqualTo("dana dismissed issue a: on file");
+    var older = event(EventType.FINDING_DISMISSED, Map.of("findingId", "a", "user", "dana", "reason", "on file"));
+    assertThat(AuditLines.summary(older)).isEqualTo("dana dismissed issue a: on file");
+  }
 }

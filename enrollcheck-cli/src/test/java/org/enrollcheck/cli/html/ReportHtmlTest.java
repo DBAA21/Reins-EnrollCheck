@@ -351,4 +351,14 @@ class ReportHtmlTest {
       assertThat(AuditRows.row(ev(1, "x", t, Map.of())).summary()).as(t.name()).isNotNull();
     }
   }
+
+  /** A merged issue row dismissed as one is one audit row naming every issue; an older single-id event still reads. */
+  @Test
+  void aDismissalOfSeveralIssuesNamesThemAll() {
+    assertThat(AuditRows.row(ev(1, "web", EventType.FINDING_DISMISSED, Map.of("findingId", "a", "findingIds",
+        java.util.List.of("a", "b"), "user", "dana", "reason", "on file"))).summary())
+        .isEqualTo("dana dismissed issues a, b: on file");
+    assertThat(AuditRows.row(ev(1, "web", EventType.FINDING_DISMISSED, Map.of("findingId", "a", "user", "dana",
+        "reason", "on file"))).summary()).isEqualTo("dana dismissed issue a: on file");
+  }
 }

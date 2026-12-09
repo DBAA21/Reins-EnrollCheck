@@ -192,6 +192,12 @@ public class PacketRepository {
         new ReviewStore.Mark(a.kind().name(), a.findingId(), a.user(), a.at(), a.reason()));
   }
 
+  /** Several marks at once, all or none (a merged issue row dismissed as one); a mark already there throws. */
+  public void annotateAll(OrgId orgId, String packetId, List<Annotation> marks) {
+    reviews.addMarks(orgId, UUID.fromString(packetId), marks.stream()
+        .map(a -> new ReviewStore.Mark(a.kind().name(), a.findingId(), a.user(), a.at(), a.reason())).toList());
+  }
+
   // ---- audit log
 
   /** The packet's latest session's audit log, in order; empty before its review has a session. */

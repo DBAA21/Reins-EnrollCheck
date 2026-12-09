@@ -77,6 +77,11 @@ export interface ApiClient {
   listOutbox(): Promise<Action[]>;
   /** POST /api/packets/{id}/findings/{findingId}/dismiss (UI-07) */
   dismissFinding(packetId: string, findingId: string, reason: string): Promise<void>;
+  /**
+   * The same endpoint for a merged issue row: the first id in the path, every id in `findingIds`. One step, all or
+   * none, one audit row; a waiting document request changes once.
+   */
+  dismissFindings(packetId: string, findingIds: string[], reason: string): Promise<void>;
 
   // Org admin (DESIGN.md pattern l). Staff calls get 403 (AC-04).
   /** GET /api/admin/users */

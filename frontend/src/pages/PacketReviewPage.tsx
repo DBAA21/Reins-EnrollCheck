@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { CircleCheck, Eye, FileX, SearchX } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router";
+import type { ApiClient } from "@/api/client";
 import type { Citation, Finding, Packet, Plugin, ReviewPhase } from "@/api/types";
 import { useApi, useLoad } from "@/api/context";
 import { PageHeader, useActivePlugin } from "@/components/AppShell";
@@ -129,7 +130,7 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
   const open = (c: Citation, opener: HTMLElement, f: Finding) => setCitation({ c, opener, requirementId: f.requirementId });
   const dismiss = async (findingIds: string[], reason: string) => {
     try {
-      await dismissEach((id) => api.dismissFinding(packet.packetId, id, reason), findingIds);
+      await dismissRow(api, packet.packetId, findingIds, reason);
       toast({ tone: "success", title: "Issue dismissed. It no longer counts for this packet." });
       reload();
     } catch (e) {
@@ -257,11 +258,11 @@ function Review({ packet, plugin, reload }: { packet: Packet; plugin: Plugin | n
  * finding that isn't about a document in the packet (its rows merge findings about the same missing document).
  */
 /**
- * One row can stand for several findings about the same document (owner-confirmed): dismissing it dismisses each of
- * them, one after another, so a failure stops at the finding it failed on.
+ * One row can stand for several findings about the same document (owner-confirmed): dismissing it dismisses all of
+ * them in one call, all or none, so the audit log has one row and a waiting document request changes once.
  */
-export async function dismissEach(dismissOne: (findingId: string) => Promise<void>, findingIds: string[]) {
-  for (const id of findingIds) await dismissOne(id);
+export function dismissRow(api: Pick<ApiClient, "dismissFindings">, packetId: string, findingIds: string[], reason: string) {
+  return api.dismissFindings(packetId, findingIds, reason);
 }
 
 export function groupByDocument(findings: Finding[], packet: Packet) {

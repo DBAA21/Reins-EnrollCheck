@@ -60,7 +60,7 @@ public final class AuditLines {
         case "BUDGET_EXCEEDED" -> "Review stopped at its limit";
         default -> "Review stopped before it finished";
       };
-      case FINDING_DISMISSED -> str(p, "user") + " dismissed issue " + str(p, "findingId") + reason(p);
+      case FINDING_DISMISSED -> str(p, "user") + " dismissed " + dismissed(p) + reason(p);
       case FINDING_REVIEWED -> str(p, "user") + " marked issue " + str(p, "findingId") + " as reviewed";
       case VALUE_REVEALED -> str(p, "user") + " showed a hidden value: " + str(p, "label");
       case APPROVAL_REVISED -> "Document request updated: it no longer asks about " + issues(p.get("removedFindingIds"));
@@ -114,6 +114,11 @@ public final class AuditLines {
       return s == null ? "" : String.valueOf(s);
     }
     return "";
+  }
+
+  /** The issues of one dismissal: {@code findingIds} (a merged row dismissed as one), or the older single {@code findingId}. */
+  private static String dismissed(Map<String, Object> p) {
+    return p.get("findingIds") instanceof Collection<?> c && !c.isEmpty() ? issues(c) : "issue " + str(p, "findingId");
   }
 
   /** "issue 3" or "issues 3, 4". */

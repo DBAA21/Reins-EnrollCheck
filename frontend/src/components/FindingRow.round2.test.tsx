@@ -4,7 +4,7 @@ import { MemoryRouter } from "react-router";
 import { describe, expect, it, vi } from "vitest";
 import type { Finding } from "@/api/types";
 import { citation, finding, packet } from "@/test-data";
-import { dismissEach } from "@/pages/PacketReviewPage";
+import { dismissRow } from "@/pages/PacketReviewPage";
 import { FindingRow } from "./FindingRow";
 
 // The dismiss dialog needs a browser to open; here it hands its confirm callback to the test instead.
@@ -74,9 +74,10 @@ describe("dismissing a merged row", () => {
     expect(onDismiss).toHaveBeenCalledWith(["A-01:presence#1", "A-02:presence#1"], "Both are in the folder");
   });
 
-  it("dismisses each of them on the server", async () => {
-    const dismissed: string[] = [];
-    await dismissEach(async (id) => void dismissed.push(id), ["A-01:presence#1", "A-02:presence#1"]);
-    expect(dismissed).toEqual(["A-01:presence#1", "A-02:presence#1"]);
+  it("dismisses all of them on the server in one call", async () => {
+    const dismissFindings = vi.fn(async () => {});
+    await dismissRow({ dismissFindings }, "pk-1", ["A-01:presence#1", "A-02:presence#1"], "Both are in the folder");
+    expect(dismissFindings).toHaveBeenCalledTimes(1);
+    expect(dismissFindings).toHaveBeenCalledWith("pk-1", ["A-01:presence#1", "A-02:presence#1"], "Both are in the folder");
   });
 });
