@@ -121,6 +121,44 @@ public final class PgPacketData implements PacketStore, ReviewStore, AuditStore,
     }
   }
 
+  /** One transaction: a mark already there (V4's finding_marks_once) rolls back every mark of the list. */
+  @Override
+  public void addMarks(OrgId orgId, UUID packetId, List<Mark> marks) {
+    // Ids drawn once, so a retry after a commit whose answer was lost finds its own rows (like append).
+    List<UUID> ids = marks.stream().map(m -> UUID.randomUUID()).toList();
+    try {
+      jdbc.withRetry(c -> Pg.inTransaction(c, conn -> {
+        try (var ps = conn.prepareStatement(INSERT_MARK)) {
+          for (int i = 0; i < marks.size(); i++) {
+            bindMark(ps, ids.get(i), orgId, packetId, marks.get(i));
+            ps.executeUpdate();
+          }
+        }
+        return null;
+      }));
+    } catch (StoreUnavailableException e) {
+      if (Jdbc.violated(e, "finding_marks_once")) {
+        throw new IllegalStateException("a finding of the list is already marked");
+      }
+      throw e;
+    }
+  }
+
+  private static final String INSERT_MARK = "insert into finding_marks (id, org_id, packet_id, kind, finding_id, "
+      + "user_name, marked_at, reason) values (?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do nothing";
+
+  private static void bindMark(java.sql.PreparedStatement ps, UUID id, OrgId orgId, UUID packetId, Mark m)
+      throws SQLException {
+    ps.setObject(1, id);
+    ps.setObject(2, orgId.value());
+    ps.setObject(3, packetId);
+    ps.setString(4, m.kind());
+    ps.setString(5, m.findingId());
+    ps.setString(6, m.user());
+    ps.setTimestamp(7, Jdbc.ts(m.at()));
+    ps.setString(8, m.reason());
+  }
+
   private void insertMark(OrgId orgId, UUID packetId, Mark m) {
     UUID id = UUID.randomUUID();
     jdbc.update("insert into finding_marks (id, org_id, packet_id, kind, finding_id, user_name, marked_at, reason) "

@@ -88,7 +88,7 @@ public final class AuditRows {
         case "BUDGET_EXCEEDED" -> "The review stopped at its spending limit";
         default -> "The review stopped before it finished";
       });
-      case FINDING_DISMISSED -> b.with(str(p, "user") + " dismissed issue " + str(p, "findingId") + ": " + str(p, "reason"));
+      case FINDING_DISMISSED -> b.with(str(p, "user") + " dismissed " + dismissed(p) + ": " + str(p, "reason"));
       case FINDING_REVIEWED -> b.with(str(p, "user") + " marked issue " + str(p, "findingId") + " as reviewed");
       case VALUE_REVEALED -> b.with(str(p, "user") + " showed " + str(p, "label"));
       // DESIGN.md pattern e: the actor is the person who dismissed the issue.
@@ -151,6 +151,11 @@ public final class AuditRows {
   }
 
   /** "issue 3" or "issues 3, 4": the ids a revised document request no longer asks about. */
+  /** The issues of one dismissal: {@code findingIds} (a merged row dismissed as one), or the older single {@code findingId}. */
+  private static String dismissed(Map<String, Object> p) {
+    return p.get("findingIds") instanceof Collection<?> c && !c.isEmpty() ? issues(c) : "issue " + str(p, "findingId");
+  }
+
   private static String issues(Object ids) {
     List<String> list = ids instanceof Collection<?> c ? c.stream().map(String::valueOf).toList() : List.of();
     return (list.size() == 1 ? "issue " : "issues ") + String.join(", ", list);

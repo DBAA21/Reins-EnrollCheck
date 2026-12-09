@@ -225,6 +225,23 @@ class PgStoresIT {
         new org.enrollcheck.core.store.ReviewStore.Mark("DISMISSED", "f1", "alex", t, "again")))
         .isInstanceOf(IllegalStateException.class);
     data.addMark(a, p, new org.enrollcheck.core.store.ReviewStore.Mark("REVIEWED", "f1", "alex", t, null));
+    // A merged issue row: its marks go in all or none (one transaction).
+    assertThatThrownBy(() -> data.addMarks(a, p, java.util.List.of(
+        new org.enrollcheck.core.store.ReviewStore.Mark("DISMISSED", "f3", "sam", t, "x"),
+        new org.enrollcheck.core.store.ReviewStore.Mark("DISMISSED", "f1", "sam", t, "x"))))
+        .isInstanceOf(IllegalStateException.class);
+    assertThat(data.marks(a, p)).noneMatch(m -> m.findingId().equals("f3"));
+    assertThatThrownBy(() -> data.addMarks(a, p, java.util.List.of(
+        new org.enrollcheck.core.store.ReviewStore.Mark("DISMISSED", "f3", "sam", t, "x"),
+        new org.enrollcheck.core.store.ReviewStore.Mark("DISMISSED", "f3", "sam", t, "x"))))
+        .isInstanceOf(IllegalStateException.class);
+    assertThat(data.marks(a, p)).noneMatch(m -> m.findingId().equals("f3"));
+    data.addMarks(a, p, java.util.List.of(
+        new org.enrollcheck.core.store.ReviewStore.Mark("DISMISSED", "f3", "sam", t, "x"),
+        new org.enrollcheck.core.store.ReviewStore.Mark("DISMISSED", "f4", "sam", t, "x")));
+    assertThat(data.marks(a, p)).filteredOn(m -> m.kind().equals("DISMISSED"))
+        .extracting(org.enrollcheck.core.store.ReviewStore.Mark::findingId).containsExactlyInAnyOrder("f1", "f3", "f4");
+    assertThat(data.marks(b, p)).isEmpty();
 
     // V4: a row of organization B can't point at A's packet (TI-01, in the schema too).
     String other = UUID.randomUUID().toString();

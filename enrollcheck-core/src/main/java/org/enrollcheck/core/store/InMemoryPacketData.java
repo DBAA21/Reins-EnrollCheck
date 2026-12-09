@@ -76,6 +76,19 @@ public final class InMemoryPacketData implements PacketStore, ReviewStore, Audit
   }
 
   @Override
+  public synchronized void addMarks(OrgId orgId, UUID packetId, List<Mark> add) {
+    var list = marks.computeIfAbsent(new Key(orgId, packetId), k -> new java.util.concurrent.CopyOnWriteArrayList<>());
+    var seen = new java.util.HashSet<String>();
+    for (Mark mark : add) {
+      if (!seen.add(mark.kind() + "|" + mark.findingId()) || list.stream()
+          .anyMatch(m -> m.kind().equals(mark.kind()) && m.findingId().equals(mark.findingId()))) {
+        throw new IllegalStateException("finding " + mark.findingId() + " is already marked " + mark.kind());
+      }
+    }
+    list.addAll(add);
+  }
+
+  @Override
   public List<Mark> marks(OrgId orgId, UUID packetId) {
     return List.copyOf(marks.getOrDefault(new Key(orgId, packetId), List.of()));
   }

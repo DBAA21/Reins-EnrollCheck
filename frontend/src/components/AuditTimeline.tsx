@@ -99,8 +99,20 @@ export function eventSummary(
 }
 
 function namedIssues(text: string, findings: { findingId: string; summary: string }[]) {
+  const known = [...findings].filter((f) => f.findingId).sort((a, b) => b.findingId.length - a.findingId.length);
+  const quote = (f: { summary: string }) => `“${f.summary.trim().replace(/\.$/, "")}”`;
   let out = text;
-  for (const f of [...findings].sort((a, b) => b.findingId.length - a.findingId.length)) {
+  // "issues A, B" (a merged row dismissed as one): a sentence the issues share is named once (DESIGN.md pattern e).
+  if (known.length > 0) {
+    const id = known.map((f) => f.findingId.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|");
+    // Each id ends where the text says it does (a comma, colon, space or the end), so "x#1" never matches inside "x#10".
+    const one = `(?:${id})(?=$|[,:\\s])`;
+    out = out.replace(new RegExp(`issues (${one}(?:, ${one})+)(?!, )`, "g"), (_, list: string) => {
+      const names = [...new Set(list.split(", ").map((x) => quote(known.find((f) => f.findingId === x)!)))];
+      return names.length === 1 ? `the issue ${names[0]}` : `the issues ${names.join(", ")}`;
+    });
+  }
+  for (const f of known) {
     if (!f.findingId || !out.includes(f.findingId)) continue;
     const quoted = `“${f.summary.trim().replace(/\.$/, "")}”`;
     out = out.split(`issue ${f.findingId}`).join(`the issue ${quoted}`).split(f.findingId).join(quoted);

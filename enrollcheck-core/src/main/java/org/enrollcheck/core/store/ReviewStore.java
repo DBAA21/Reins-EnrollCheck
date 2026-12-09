@@ -21,5 +21,11 @@ public interface ReviewStore {
   /** Adds a person's mark; a finding has at most one mark of each kind, and a second throws IllegalStateException. */
   void addMark(OrgId orgId, UUID packetId, Mark mark);
 
+  /**
+   * Adds several marks all or none: if any of them is already there (or repeated in the list), none is added and it
+   * throws IllegalStateException.
+   */
+  void addMarks(OrgId orgId, UUID packetId, List<Mark> marks);
+
   List<Mark> marks(OrgId orgId, UUID packetId);
 }

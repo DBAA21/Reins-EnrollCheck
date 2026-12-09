@@ -40,6 +40,26 @@ class InMemoryPacketDataTest {
     assertThat(data.marks(b, p)).isEmpty();
   }
 
+  /** A merged issue row is dismissed as one: its marks are added all or none. */
+  @Test
+  void severalMarksAreAddedAllOrNone() {
+    var data = new InMemoryPacketData();
+    var a = OrgId.random();
+    var p = UUID.randomUUID();
+    data.addMark(a, p, new ReviewStore.Mark("DISMISSED", "f2", "dana", T, "wrong"));
+
+    assertThatThrownBy(() -> data.addMarks(a, p, List.of(new ReviewStore.Mark("DISMISSED", "f1", "sam", T, "x"),
+        new ReviewStore.Mark("DISMISSED", "f2", "sam", T, "x")))).isInstanceOf(IllegalStateException.class);
+    assertThatThrownBy(() -> data.addMarks(a, p, List.of(new ReviewStore.Mark("DISMISSED", "f3", "sam", T, "x"),
+        new ReviewStore.Mark("DISMISSED", "f3", "sam", T, "x")))).isInstanceOf(IllegalStateException.class);
+    assertThat(data.marks(a, p)).extracting(ReviewStore.Mark::findingId).containsExactly("f2");
+
+    data.addMarks(a, p, List.of(new ReviewStore.Mark("DISMISSED", "f1", "sam", T, "x"),
+        new ReviewStore.Mark("DISMISSED", "f3", "sam", T, "x"), new ReviewStore.Mark("REVIEWED", "f2", "sam", T, null)));
+    assertThat(data.marks(a, p)).extracting(ReviewStore.Mark::findingId).containsExactly("f2", "f1", "f3", "f2");
+    assertThat(data.marks(OrgId.random(), p)).isEmpty();
+  }
+
   @Test
   void theAuditLogIsAppendOnlyAndBelongsToOneOrganization() {
     var data = new InMemoryPacketData();

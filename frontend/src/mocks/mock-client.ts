@@ -276,14 +276,28 @@ export class MockApiClient implements ApiClient {
   }
 
   async dismissFinding(packetId: string, findingId: string, reason: string) {
+    await this.dismissFindings(packetId, [findingId], reason);
+  }
+
+  /** Like the server: every issue is checked before any is marked, then one audit row and one revision pass. */
+  async dismissFindings(packetId: string, findingIds: string[], reason: string) {
     await wait();
-    const f = this.packets.find((p) => p.packetId === packetId)?.findings.find((x) => x.findingId === findingId);
-    if (!f) throw new ApiError(404, "This issue doesn't exist.");
-    if (f.dismissedBy) throw new ApiError(409, "This issue was already dismissed.");
-    f.dismissedBy = this.user.name;
-    f.dismissReason = reason;
-    this.log(packetId, "FINDING_DISMISSED", `Dismissed issue ${findingId}: ${reason}`, { findingId, reason });
-    this.reviseRequests(packetId, findingId);
+    if (!reason.trim()) throw new ApiError(400, "Say why this issue is wrong.");
+    const all = this.packets.find((p) => p.packetId === packetId)?.findings ?? [];
+    if (findingIds.length === 0 || findingIds.length > all.length + 1 || findingIds.some((id) => !id?.trim()))
+      throw new ApiError(400, "Name each issue to dismiss, and only issues of this packet.");
+    const ids = [...new Set(findingIds)];
+    const unknown = ids.find((id) => !all.some((x) => x.findingId === id));
+    if (unknown) throw new ApiError(404, `Packet ${packetId} has no issue ${unknown}.`);
+    const found = ids.map((id) => all.find((x) => x.findingId === id));
+    if (found.some((f) => f!.dismissedBy)) throw new ApiError(409, "This issue was already dismissed.");
+    for (const f of found) {
+      f!.dismissedBy = this.user.name;
+      f!.dismissReason = reason;
+    }
+    this.log(packetId, "FINDING_DISMISSED", `Dismissed ${ids.length === 1 ? "issue" : "issues"} ${ids.join(", ")}: ${reason}`,
+      { findingId: ids[0], findingIds: ids, reason });
+    this.reviseRequests(packetId, ids);
   }
 
   /**
@@ -291,23 +305,29 @@ export class MockApiClient implements ApiClient {
    * issue then asks only about the rest, its draft without that issue's line; with nothing left it is withdrawn, which
    * leaves it out of every list. A decided request never changes.
    */
-  private reviseRequests(packetId: string, findingId: string) {
+  private reviseRequests(packetId: string, dismissed: string[]) {
     for (const a of this.actions) {
-      if (a.packetId !== packetId || this.withdrawn.has(a.actionId) || !a.findingIds.includes(findingId)) continue;
+      const removed = a.findingIds.filter((id) => dismissed.includes(id));
+      if (a.packetId !== packetId || this.withdrawn.has(a.actionId) || removed.length === 0) continue;
       if (a.status !== "PENDING_APPROVAL" && a.status !== "ESCALATED") continue;
-      const left = a.findingIds.filter((id) => id !== findingId);
+      const left = a.findingIds.filter((id) => !dismissed.includes(id));
       if (left.length === 0) {
         this.withdrawn.add(a.actionId);
         this.log(packetId, "APPROVAL_WITHDRAWN",
           "Document request withdrawn: every issue it asked about was dismissed. Nothing was saved to the outbox",
-          { actionId: a.actionId, removedFindingIds: [findingId] });
+          { actionId: a.actionId, removedFindingIds: removed });
         continue;
       }
-      a.body = withoutListLine(a.body, a.findingIds.indexOf(findingId), a.findingIds.length);
-      a.findingIds = left;
+      // One line at a time, last first, so each index still points at its line.
+      for (const id of [...removed].reverse()) {
+        const ids = a.findingIds;
+        a.body = withoutListLine(a.body, ids.indexOf(id), ids.length);
+        a.findingIds = ids.filter((x) => x !== id);
+      }
       a.findingLabels = a.findingLabels?.filter((l) => left.includes(l.findingId));
-      this.log(packetId, "APPROVAL_REVISED", `Document request updated: it no longer asks about issue ${findingId}`,
-        { actionId: a.actionId, findingIds: left, removedFindingIds: [findingId] });
+      this.log(packetId, "APPROVAL_REVISED",
+        `Document request updated: it no longer asks about ${removed.length === 1 ? "issue" : "issues"} ${removed.join(", ")}`,
+        { actionId: a.actionId, findingIds: left, removedFindingIds: removed });
     }
   }
 
