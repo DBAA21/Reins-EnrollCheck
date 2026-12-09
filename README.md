@@ -44,6 +44,7 @@ organization turns on the domains it needs and works only with its own data.
 - [A tour of the web app](#a-tour-of-the-web-app)
 - [Architecture](#architecture)
 - [Organizations and isolation](#organizations-and-isolation)
+- [Storage](#storage)
 - [Write a plugin](#write-a-plugin)
 - [Quickstart](#quickstart)
 - [Repository layout](#repository-layout)
@@ -184,6 +185,18 @@ blocks. Files, models, email and encryption each sit behind one adapter (`FileSt
 - An organization may **add or tighten** requirements, each citing its own policy. Loosening a plugin requirement is
   refused when saved.
 - An automated isolation suite calls every endpoint as one organization and checks that the other's data never appears.
+
+## Storage
+
+<p align="center">
+  <img src="docs/assets/readme/storage.svg" alt="Hand-drawn storage diagram. The app reaches three stores only through three doors: one org-scoped data layer to PostgreSQL, named parameterized queries to Neo4j, and the FileStore interface to file storage. PostgreSQL holds accounts, packets, findings, approvals and an insert-only audit log. Neo4j holds knowledge chunks with a vector index and the requirement graph. File storage holds uploads in a folder per organization. orgId partitions every store." width="100%" />
+</p>
+
+Three stores, each for what it does best, and each reached through exactly one door. **PostgreSQL** is the record of
+truth; the app's database role cannot update or delete audit events. **Neo4j** holds the knowledge chunks with their
+vector index and the requirement graph; the model only calls named queries and never writes Cypher. **File storage**
+keeps uploads and policy files in a folder per organization, and the database stores only their paths. Swapping the
+local folder for S3, or a model provider for another, is one adapter and some configuration.
 
 ## Write a plugin
 

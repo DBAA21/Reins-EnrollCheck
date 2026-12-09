@@ -741,11 +741,113 @@ def roles():
     return s.svg()
 
 
+# ================================================================ storage
+def folder(s, cx, cy, label, c, l):
+    d = (f"M{cx - 50} {cy - 26}h34l8 -10h20l8 10h30v62h-100z")
+    s.add(f'<path d="{d}" fill="{l}"/>')
+    s.stroke(d, INK, 2.4)
+    s.rrect(cx - 30, cy - 46, 40, 34, "#fff", INK, 1.8, 4)
+    s.rline(cx - 22, cy - 36, cx + 2, cy - 36, MUTE, 1.6, 1)
+    s.rline(cx - 22, cy - 28, cx - 4, cy - 28, c, 2, 1)
+    s.text(cx, cy + 62, label, 17, True)
+
+
+def storage():
+    s = Svg(1280, 680, 81, "Storage architecture",
+            "Hand-drawn storage diagram. The app reaches three stores only through three doors: one org-scoped data "
+            "layer to PostgreSQL, named parameterized queries to Neo4j, and the FileStore interface to file storage. "
+            "PostgreSQL holds accounts, packets, findings, approvals and an insert-only audit log. Neo4j holds "
+            "knowledge chunks with a vector index and the requirement graph. File storage holds uploads under a "
+            "folder per organization. orgId partitions every store.")
+    s.css = (".row{animation:row 3.6s ease-in-out infinite}"
+             "@keyframes row{0%,15%{opacity:0;transform:translate(0,-10px)}35%,85%{opacity:1;transform:translate(0,0)}"
+             "100%{opacity:0}}")
+    # app bar
+    s.rrect(60, 26, 1160, 64, OAT, INK, 2.8, 22)
+    s.icon("browser", 112, 58, 0.7, accent=SKY)
+    s.icon("terminal", 168, 58, 0.7)
+    s.text(640, 68, "EnrollCheck: web layer · actors · CLI", 26, True)
+    doors = [(230, "one org-scoped data layer", CLAY, CLAY_L), (640, "named, parameterized queries", SKY, SKY_L),
+             (1050, "FileStore interface", OLIVE, OLIVE_L)]
+    for i, (cx, label, c, l) in enumerate(doors):
+        d = s.arrow([(cx, 92), (cx + 2, 106), (cx, 122)], INK, 2.4)
+        s.rrect(cx - 150, 124, 300, 50, "#fff", c, 2.6, 18)
+        s.text(cx, 156, label, 20, True)
+        d2 = s.arrow([(cx, 176), (cx - 2, 200), (cx, 226)], c, 2.6, dashed=True)
+        s.dot(s.smooth([(cx, 92), (cx, 124), (cx, 176), (cx, 228)]), c, 6.5, 2.4, i * 0.8, ring=False)
+    # PostgreSQL
+    x0, y0, w, h = 60, 230, 370, 350
+    s.rrect(x0, y0, w, h, CLAY_L, INK, 2.8, 22)
+    s.icon("db", x0 + 46, y0 + 42, 0.9, accent=CLAY)
+    s.text(x0 + 86, y0 + 40, "PostgreSQL", 27, True, anchor="start")
+    s.text(x0 + 86, y0 + 64, "the record of truth", 16, muted=True, anchor="start")
+    rows = ["organizations · users · roles", "packets · findings · actions", "approvals · outbox · usage",
+            "sign-in sessions", "model keys, encrypted"]
+    for i, t in enumerate(rows):
+        y = y0 + 110 + i * 32
+        s.add(f'<circle cx="{x0 + 32}" cy="{y - 6}" r="4" fill="{CLAY}"/>')
+        s.text(x0 + 46, y, t, 19, anchor="start")
+    # audit ledger
+    ay = y0 + 278
+    s.rrect(x0 + 22, ay - 24, w - 44, 50, "#fff", INK, 2.2, 12)
+    s.text(x0 + 40, ay + 8, "audit events: insert-only", 19, True, anchor="start")
+    for k in range(3):
+        s.rline(x0 + 268 + k * 20, ay + 10, x0 + 268 + k * 20, ay - 10, MUTE, 3, 1)
+    s.add(f'<g class="row"><line x1="{x0 + 328}" y1="{ay + 10}" x2="{x0 + 328}" y2="{ay - 10}" stroke="{CLAY}" '
+          f'stroke-width="4" stroke-linecap="round"/></g>')
+    s.text(x0 + w / 2, y0 + h + 0 - 12, "Flyway, additive migrations", 15, muted=True)
+    # Neo4j
+    x0, w = 466, 348
+    s.rrect(x0, y0, w, h, SKY_L, INK, 2.8, 22)
+    s.icon("graph", x0 + 46, y0 + 42, 0.9, accent=SKY)
+    s.text(x0 + 86, y0 + 40, "Neo4j 5", 27, True, anchor="start")
+    s.text(x0 + 86, y0 + 64, "knowledge + graph", 16, muted=True, anchor="start")
+    N = {"packet": (x0 + 80, y0 + 116), "document": (x0 + 268, y0 + 116), "requirement": (x0 + 90, y0 + 206),
+         "rule": (x0 + 272, y0 + 206), "chunk": (x0 + 196, y0 + 262)}
+    for a, b, lab in [("packet", "document", "contains"), ("packet", "requirement", "subject to"),
+                      ("requirement", "rule", "checked by"), ("requirement", "chunk", "cites")]:
+        (x1, y1), (x2, y2) = N[a], N[b]
+        s.rline(x1, y1, x2, y2, MUTE, 2, 1)
+        s.text((x1 + x2) / 2 + {"cites": 26, "subject to": -32}.get(lab, 0), (y1 + y2) / 2 + (18 if lab == "subject to" else -6), lab, 14, muted=True,
+               anchor="end" if lab == "subject to" else "middle")
+    s.add(f'<circle cx="{N["chunk"][0]}" cy="{N["chunk"][1]}" r="34" fill="{SKY}" class="pulse"/>')
+    for name, (x, y) in N.items():
+        fill = "#fff" if name != "chunk" else SKY
+        s.rellipse(x, y, 20, 20, fill, INK, 2.2)
+        s.text(x, y + 40, "knowledge chunk" if name == "chunk" else name, 16, True)
+    path = s.smooth([N["packet"], N["requirement"], N["chunk"]])
+    s.dot(path, CLAY, 6, 3.2, 0, back=True, ring=False)
+    s.sparkle(N["chunk"][0], N["chunk"][1], 8, "#fff", 0)
+    s.text(x0 + w / 2, y0 + h - 12, "vector index · packet nodes rebuild from PostgreSQL", 14, muted=True)
+    # Files
+    x0, w = 850, 370
+    s.rrect(x0, y0, w, h, OLIVE_L, INK, 2.8, 22)
+    s.icon("doc", x0 + 44, y0 + 42, 0.8, accent=OLIVE)
+    s.text(x0 + 86, y0 + 40, "File storage", 27, True, anchor="start")
+    s.text(x0 + 86, y0 + 64, "uploads · policy files", 16, muted=True, anchor="start")
+    s.add('<g class="bob2">')
+    folder(s, x0 + 105, y0 + 160, "data/org-A/", CLAY, CLAY_L)
+    s.add("</g><g class=\"bob3\">")
+    folder(s, x0 + 265, y0 + 160, "data/org-B/", SKY, SKY_L)
+    s.add("</g>")
+    for i, t in enumerate(["the database keeps paths,", "never file bytes", "local folder today; S3 later is",
+                           "one new class + config"]):
+        s.text(x0 + w / 2, y0 + 270 + i * 22, t, 17, muted=i >= 2, bold=i < 2)
+    # ribbon
+    s.rrect(60, 606, 1160, 50, "#fff", INK, 2.4, 24)
+    s.rellipse(66, 631, 13, 25, OAT)
+    s.rellipse(1214, 631, 13, 25, OAT)
+    s.text(640, 638, "orgId on every organization-owned row, node and file path", 22, True)
+    s.sparkle(1240, 140, 8, CLAY, .4)
+    s.sparkle(36, 200, 7, SKY, 1.2)
+    return s.svg()
+
+
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "docs", "assets", "readme")
     os.makedirs(out, exist_ok=True)
     for name, fn in [("banner", banner), ("pipeline", pipeline), ("architecture", architecture),
-                     ("isolation", isolation), ("plugins", plugins), ("lifecycle", lifecycle), ("roles", roles)]:
+                     ("isolation", isolation), ("plugins", plugins), ("lifecycle", lifecycle), ("roles", roles), ("storage", storage)]:
         p = os.path.join(out, name + ".svg")
         with open(p, "w") as f:
             f.write(fn())
