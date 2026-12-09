@@ -12,7 +12,7 @@ npm ci
 npm run dev          # mock data: http://127.0.0.1:5173 (the /design route shows every token and component)
 ```
 
-In mock mode, `?as=staff`, `?as=org-admin`, `?as=platform-admin` or `?as=signed-out` picks who is signed in (DESIGN.md pattern k); the choice sticks for the browser tab. Staff is the default.
+In mock mode, `?as=staff`, `?as=org-admin`, `?as=platform-admin` or `?as=signed-out` picks who is signed in (DESIGN.md pattern k); the choice sticks for the browser tab. Staff is the default. Demo changes (a checklist turned off, a new packet, a decision) are saved in the browser's localStorage, so they survive a reload and show up in other tabs; `?demo=reset` starts again from the fixtures. Uploaded files are kept only until the page reloads.
 
 Against the real API (offline LLM unless the web app is started with `--enrollcheck.web.llm=claude`):
 

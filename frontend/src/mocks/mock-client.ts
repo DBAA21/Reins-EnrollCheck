@@ -2,6 +2,7 @@ import type { ApiClient } from "@/api/client";
 import type { Action, AdminUser, AuditEvent, ConnectionInput, CurrentUser, DocumentPages, KnowledgeDoc, ModelConnection, ModelRole, OrgSettings, RequirementChange, NewOrganization, NewUser, Organization, Packet, ReviewPhase, UserChange } from "@/api/types";
 import { ApiError } from "@/api/http-client";
 import * as fixtures from "./fixtures/data";
+import { samplePdf } from "./sample-pdf";
 
 /** In-memory stand-in for the enrollcheck-web REST API. Synthetic data only; nothing leaves the browser. */
 const PHASES: ReviewPhase[] = ["READING", "LOOKING_UP", "CHECKING", "DOUBLE_CHECKING", "PREPARING", "DONE"];
@@ -9,6 +10,26 @@ const STEP_MS = 1200;
 
 const clone = <T,>(v: T): T => structuredClone(v);
 const wait = (ms = 150) => new Promise((r) => setTimeout(r, ms));
+
+/** The end of mock indexing: a file name with "scan" fails, anything else is ready. */
+function finishIndexing(d: KnowledgeDoc) {
+  if (/scan/i.test(d.fileName)) {
+    d.status = "FAILED";
+    d.error = "This PDF has no text layer. Upload a text-based PDF, a TXT or an MD file.";
+  } else {
+    d.status = "READY";
+    d.passageCount = Math.max(1, Math.round(d.sizeBytes / 4000));
+  }
+}
+
+/** Bump when the fixtures or the saved shape change, so old demo state in a browser is dropped. */
+const STATE_KEY = "enrollcheck-demo-state";
+const STATE_VERSION = 1;
+type SavedState = {
+  version: number; packets: Packet[]; actions: Action[]; audit: Record<string, AuditEvent[]>; users: AdminUser[];
+  enabled: string[]; knowledge: KnowledgeDoc[]; orgs: Organization[]; requirements: typeof fixtures.requirementGroups;
+  settings: OrgSettings; models: typeof fixtures.modelConnections; counter: number;
+};
 
 export class MockApiClient implements ApiClient {
   readonly demo = true;
@@ -23,6 +44,8 @@ export class MockApiClient implements ApiClient {
   private settings = clone(fixtures.settings);
   private models = clone(fixtures.modelConnections);
   private counter = 2000;
+  /** Files uploaded in this tab, so "Download original" returns the file the person chose. */
+  private uploads = new Map<string, File>();
 
   /**
    * The signed-in mock person: `?as=staff|org-admin|platform-admin` picks one and sticks for the tab;
@@ -31,6 +54,77 @@ export class MockApiClient implements ApiClient {
   private picked = pickUser();
   private user: CurrentUser = this.picked ?? fixtures.users[0]!;
   private signedIn = this.picked !== null;
+
+  /**
+   * Demo changes survive a reload and reach other tabs, like a server would: every call first reads the
+   * state another tab may have saved to localStorage, and saves right after it changes anything.
+   * `?demo=reset` starts again from the fixtures. Uploaded files stay in memory only, so after a reload
+   * their download is a sample PDF.
+   */
+  private lastSaved: string | null = null;
+
+  constructor() {
+    if (typeof window === "undefined" || typeof window.addEventListener !== "function") return;
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.get("demo") === "reset") {
+        localStorage.removeItem(STATE_KEY);
+        // Drop the flag, so a later reload keeps the demo changes.
+        url.searchParams.delete("demo");
+        window.history.replaceState(window.history.state, "", url);
+      }
+    } catch { /* no storage */ }
+    this.pull();
+    window.addEventListener("storage", (e) => e.key === STATE_KEY && this.pull());
+    // Methods run on the unwrapped object, so their own `this.x()` calls aren't synced twice.
+    return new Proxy(this, {
+      get: (target, key, receiver) => {
+        const v = Reflect.get(target, key, receiver);
+        if (typeof v !== "function" || key === "constructor") return v;
+        return (...args: unknown[]) => {
+          target.pull();
+          const result = Reflect.apply(v, target, args);
+          if (result instanceof Promise) return result.finally(() => target.save());
+          target.save();
+          return result;
+        };
+      },
+    });
+  }
+
+  private snapshot(): string {
+    const state: SavedState = {
+      version: STATE_VERSION, packets: this.packets, actions: this.actions, audit: this.audit, users: this.users,
+      enabled: [...this.enabled], knowledge: this.knowledge, orgs: this.orgs, requirements: this.requirements,
+      settings: this.settings, models: this.models, counter: this.counter,
+    };
+    return JSON.stringify(state);
+  }
+
+  private save() {
+    try {
+      const raw = this.snapshot();
+      if (raw === this.lastSaved) return;
+      localStorage.setItem(STATE_KEY, raw);
+      this.lastSaved = raw;
+    } catch { /* storage blocked or full: the demo still works, it just forgets on reload */ }
+  }
+
+  /** Takes the saved state when it is newer than what this tab last saw. */
+  private pull() {
+    try {
+      const raw = localStorage.getItem(STATE_KEY);
+      if (!raw || raw === this.lastSaved) return;
+      const state = JSON.parse(raw) as SavedState;
+      if (state.version !== STATE_VERSION) return;
+      Object.assign(this, { ...state, enabled: new Set(state.enabled) });
+      this.lastSaved = raw;
+      // Indexing timers don't survive a reload: settle what was still running.
+      for (const d of this.knowledge) {
+        if (d.status === "QUEUED" || d.status === "INDEXING") finishIndexing(d);
+      }
+    } catch { /* no storage (tests, private mode) or a bad entry: keep what this tab has */ }
+  }
 
   async currentUser() {
     if (!this.signedIn) throw new ApiError(401, "Sign in to continue.");
@@ -93,6 +187,7 @@ export class MockApiClient implements ApiClient {
       })),
       actions: [],
     };
+    input.files.forEach((file, i) => this.uploads.set(`${packetId}/d${i + 1}`, file));
     this.packets.push(packet);
     this.audit[packetId] = [];
     return { packetId };
@@ -114,13 +209,17 @@ export class MockApiClient implements ApiClient {
     let i = Math.max(0, PHASES.indexOf(p.phase));
     onPhase(PHASES[i]!);
     const timer = setInterval(() => {
-      i += 1;
-      const phase = PHASES[i]!;
-      p.phase = phase;
+      this.pull();
+      const q = this.packets.find((x) => x.packetId === packetId);
+      if (!q) return clearInterval(timer);
+      i = Math.max(i, PHASES.indexOf(q.phase)) + 1;
+      const phase = PHASES[Math.min(i, PHASES.length - 1)]!;
+      q.phase = phase;
       if (phase === "DONE") {
-        p.status = "NEEDS_APPROVAL";
+        q.status = "NEEDS_APPROVAL";
         clearInterval(timer);
       }
+      this.save();
       onPhase(phase);
     }, STEP_MS);
     return () => clearInterval(timer);
@@ -251,16 +350,14 @@ export class MockApiClient implements ApiClient {
     }));
     this.knowledge.push(...added);
     for (const d of added) {
-      setTimeout(() => (d.status = "INDEXING"), 1500);
-      setTimeout(() => {
-        if (/scan/i.test(d.fileName)) {
-          d.status = "FAILED";
-          d.error = "This PDF has no text layer. Upload a text-based PDF, a TXT or an MD file.";
-        } else {
-          d.status = "READY";
-          d.passageCount = Math.max(1, Math.round(d.sizeBytes / 4000));
-        }
-      }, 3500);
+      const settle = (f: (doc: KnowledgeDoc) => void) => () => {
+        this.pull();
+        const doc = this.knowledge.find((k) => k.documentId === d.documentId);
+        if (doc) f(doc);
+        this.save();
+      };
+      setTimeout(settle((d) => d.status === "QUEUED" && (d.status = "INDEXING")), 1500);
+      setTimeout(settle(finishIndexing), 3500);
     }
     return clone(added);
   }
@@ -305,7 +402,7 @@ export class MockApiClient implements ApiClient {
     const p = this.packets.find((x) => x.packetId === packetId);
     const doc = p?.documents.find((d) => d.documentId === documentId);
     if (!p || !doc) throw new ApiError(404, "This document doesn't exist.");
-    const texts = fixtures.documentText[`${packetId}/${documentId}`] ?? Array.from({ length: doc.pages }, () => "");
+    const texts = this.pageTexts(packetId, documentId, doc.label, doc.pages);
     return {
       documentId, typeId: doc.typeId, label: doc.label, fileName: doc.fileName,
       pages: texts.map((text, i) => {
@@ -321,9 +418,17 @@ export class MockApiClient implements ApiClient {
     };
   }
 
+  /** Fixture text when there is some; otherwise a made-up page per page, so the viewer is never empty in demo mode. */
+  private pageTexts(packetId: string, documentId: string, label: string, pages: number) {
+    return fixtures.documentText[`${packetId}/${documentId}`]
+      ?? Array.from({ length: Math.max(pages, 1) }, (_, i) => `${label.toUpperCase()}\n\nSample page ${i + 1} of ${Math.max(pages, 1)}.\nDemo data: this text is made up.`);
+  }
+
   documentDownloadUrl(packetId: string, documentId: string) {
-    const texts = fixtures.documentText[`${packetId}/${documentId}`] ?? [];
-    return URL.createObjectURL(new Blob([texts.join("\f")], { type: "text/plain" }));
+    const upload = this.uploads.get(`${packetId}/${documentId}`);
+    if (upload) return URL.createObjectURL(upload);
+    const doc = this.packets.find((x) => x.packetId === packetId)?.documents.find((d) => d.documentId === documentId);
+    return URL.createObjectURL(samplePdf(this.pageTexts(packetId, documentId, doc?.label ?? "Document", doc?.pages ?? 1)));
   }
 
   async listRequirements() {
