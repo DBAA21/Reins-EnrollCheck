@@ -19,9 +19,6 @@
 
 </div>
 
-> [!TIP]
-> **🎤 1 · What it is** · _~20 s_
->
 > EnrollCheck reviews a document packet — an applicant's forms and records — against a set of
 > requirements, and tells staff what is **missing, expired, late, unsigned or inconsistent**.
 > It's for small organizations that check paperwork by hand today and can't afford an AI that guesses.
@@ -42,9 +39,6 @@ organization turns on the domains it needs and works only with its own data.
 </p>
 <p align="center"><sub>The packet review screen: who has to act, each issue with its citation and evidence, and the issues the second check still disputes shown first. All data is synthetic.</sub></p>
 
-> [!TIP]
-> **🎤 2 · Why you can trust it — three guarantees** · _~30 s_
->
 > 1. **Every finding is cited** — it carries the quote and the regulation passage it rests on.
 > 2. **Every finding is verified** — code checks the quote really exists, then a second model double-checks it.
 > 3. **Nothing goes out without a human** — every email waits for a person's approval, and a timeout never approves.
@@ -95,9 +89,6 @@ exactly one organization.
   <img src="docs/assets/readme/pipeline.svg" alt="Seven steps: packet, retrieve, review, pre-check, judge, approve, outbox. Rejected findings go back from the judge to the reviewer for at most two rounds. A person approves every outbound action. Every step is logged to an append-only trajectory." width="100%" />
 </p>
 
-> [!TIP]
-> **🎤 3 · How one review runs (point at the seven boxes)** · _~30 s_
->
 > Packet → retrieve the rules → the reviewer model checks, with the standard checks running **in code** →
 > a code pre-check drops fabricated quotes → a judge model verifies each finding, at most two revision rounds →
 > a person approves → outbox.
@@ -174,9 +165,6 @@ to the `ApprovalActor`, and stops itself once the report is stored.
   <img src="docs/assets/readme/architecture.svg" alt="Hand-drawn actor diagram. The web app and CLI submit work through the web layer and the supervisor, which spawns one SessionActor per packet. The session asks the Retriever, Reviewer and Judge, sends actions to the ApprovalActor and tells the TrajectoryLogger every step. Stores: Neo4j, the LLM client, PostgreSQL and the outbox." width="100%" />
 </p>
 
-> [!TIP]
-> **🎤 4 · Architecture (point at the actor diagram)** · _~30 s_
->
 > Built on **Akka Typed**: a supervisor spawns **one SessionActor per packet**, which asks three workers —
 > Retriever, Reviewer, Judge. No actor blocks; every external call is piped back to the actor.
 > Models sit behind one `LlmClient` interface, so it's **model-agnostic**: the platform default,
@@ -212,9 +200,6 @@ blocks. Files, models, email and encryption each sit behind one adapter (`FileSt
   <img src="docs/assets/readme/isolation.svg" alt="Two organizations, A and B. Their requests pass through the sign-in session, which supplies the orgId, and one org-scoped data layer, into separate stores. A request from B toward A's data is stopped at a wall. Both read the same shared regulations, stored once per plugin and read-only." width="100%" />
 </p>
 
-> [!TIP]
-> **🎤 5a · Many organizations (point at the wall)** · _~20 s_
->
 > It's **multi-tenant**: each organization sees only its own data — every row carries an orgId,
 > and an isolation test suite calls every endpoint to prove it.
 
@@ -242,9 +227,6 @@ local folder for S3, or a model provider for another, is one adapter and some co
   <img src="docs/assets/readme/plugins.svg" alt="Hand-drawn plugin pieces, domain A, domain B and your domain, above the EnrollCheck core. Your domain slides into its socket. Each plugin brings requirements.yaml, review rules, a regulation corpus and approval actions." width="100%" />
 </p>
 
-> [!TIP]
-> **🎤 5b · Domains are plugins — then switch to the demo** · _~20 s_
->
 > The core knows **nothing about any domain**: childcare and employee onboarding are both plugins.
 > Adding a domain needs **no frontend change** — same screens, different domain. I'll show that in the demo.
 >
